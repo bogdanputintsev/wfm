@@ -262,6 +262,11 @@ The app has failed, even if it technically works, when:
   1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The package is called `wfm-app` (the name `wfm` is already taken on PyPI) while the command stays `wfm`; the same on Windows, macOS and Linux,
   2. AI plugins (Claude Code, Codex): thin entry points that call the installed app,
   3. later: a downloadable installer.
+- **Free and paid parts.** Some parts may be paid later (for example team features). The decision is not made, but the design keeps it possible:
+  - **One direction only.** Paid modules use the free core. The core never needs a paid part to work.
+  - **Paid parts are separate.** A paid module is its own package, installed on top (for example `wfm-pro`), and plugs in through the same extension contract as every other extension. The contract must be good enough for our own parts; if we cannot build a paid module with it, it is not good enough for anyone.
+  - **Free and paid code never share a folder.** Free core and modules live in this repository. Paid ones live elsewhere, so license, history and releases stay easy to split.
+  - **A locked module is a normal case.** A module may be installed but not unlocked, and the page says so plainly instead of failing. How unlocking works (a key or something else) is not designed now; the design only leaves room for it.
 
 ## 14. Constraints carried over
 
@@ -308,6 +313,8 @@ Known small problems of today's tool (listed in `docs/known-problems.md`) are fi
 
 ## 17. Open
 
+- The license. Today the repository has none (all rights reserved). Candidates: Apache-2.0 with paid extras as separate modules, a source-available license, or others. Decide before the first real code (step 2).
+- Which features, if any, are paid, and how a paid module is unlocked.
 - The spec workflow in detail, and how it relates to the brainstorming skill.
 - The full orchestrator.
 - How the memory map looks, and how it is stored.
