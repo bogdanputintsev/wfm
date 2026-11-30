@@ -1,0 +1,318 @@
+# Vision
+
+Where the project is going, in full. It is the base for the architecture design (step 1 of the roadmap). It was written while the old plugin still existed. Written 2026-11-29 from a long talk with the project owner. Things marked **(proposal)** came from that talk as a suggestion and were accepted; things under **Open** are not decided yet.
+
+## 1. What this is
+
+Today the project is one Claude Code skill, `review`, that turns a GitLab merge request or a local diff into a guided review page. The goal is much bigger.
+
+**The app** is called **wfm** ("works for me"; a neutral name, not the company's). It is the place where a developer spends the working day in an AI-first world. Most developers today spend most of their time in an AI chat and then check what the AI did. The app makes that work easier, faster and more pleasant. It connects three things:
+
+- **AI** (Claude Code, Codex, …) through their own CLI and the user's own login,
+- **git hosts** (GitLab, Azure DevOps, GitHub, …) through their own CLI,
+- **our own parts**: modules with pages, deterministic scripts and checks, project actions.
+
+It is tool agnostic: no part may depend on one AI, one git host or one operating system.
+
+**It does not rebuild the editor or the debugger.** The IDE stays as one more outside program the app can call (for example "open this file at line 42"). Whatever can be run as a command (start the application, automated tests, sanitizers) the project registers as an **action**, and workflows use it.
+
+**Why now:** the current tool works but is one skill, has hardcoded parts (the company logo and name in about 390 places), starts a new server for every review, cannot run more than one thing at a time, and its architecture does not reflect this goal.
+
+## 2. Principles
+
+These four are fixed. They go into the README and CLAUDE.md of the new repository.
+
+1. **Flexibility.** Any project can set up the workflow that suits it: turn modules on or off, change prompts, writing styles, output, preferences, look and language, and write its own workflows, modules, views and blocks. Some parts cannot change, and flexibility must never make the app hard to use. **The default config must already give a great result**; config only adjusts on top of good defaults. Nobody should need to read docs before the first review.
+2. **Deterministic where possible.** Anything that can be deterministic must be deterministic. Assume the AI will get things wrong and give it deterministic tools and checks (example: code checks that every changed line is on the review page). Only the parts that cannot be deterministic (explanations, writing style) are left to the AI.
+3. **Token efficiency.** Wasting tokens is unacceptable. Every feature is designed with this in mind.
+4. **Satisfaction.** The user should love working with the app. It makes work easier, never more complicated. It should feel satisfying, even a bit addictive.
+
+Rules that follow from them:
+
+- **Checks are cheap, AI steps and questions are expensive.** Deterministic checks cost no tokens; add them freely. Each extra AI step, heavy action (like a full test suite after every small change) or question to the user must earn its place.
+- **Nothing goes out without the user seeing it.** Nothing is posted to a git host, and nothing enters shared memory, without the user's action.
+- **Nothing is hidden.** Memory notes, agent work, token use and time are visible on the page.
+- **Never quietly half-working.** If something is missing (a login, the code, a tool), the user sees one clear line about it instead of an agent that wanders around.
+- **Never block the user.** Write protective code and think through every possible outcome (a crash, a killed process, a lost login, a broken file, a full disk). Whatever goes wrong, the user is told what happened and can always go on: retry, skip, stop or throw away.
+- **Works with every AI, not only Claude.** Every agent feature goes through the AI connector and must work with at least Claude and Codex before it counts as done. When an AI lacks something, the app falls back to another way or tells the user plainly.
+
+## 3. Ways to run
+
+There is always **one app**. Every entry point starts it if it is not running, or uses the one that is.
+
+- **Terminal command:** `wfm` starts the app (or opens the running one) in the browser.
+- **Skills / commands inside an AI chat** (Claude Code plugin, Codex plugin): thin entry points that call the installed app and open a new session in it. They never contain the app. The app works without any of them.
+- **Hosted:** today this means **one long-running app per developer**, on their machine or their own dev box. A shared team server installed once on a host is possible later, but not built now. To keep it possible, three rules hold from day one:
+  - never assume the browser and the app run on the same machine,
+  - login and permissions live in one replaceable layer,
+  - all app data lives under one data folder, never scattered next to the user's files.
+
+## 4. Words
+
+Agreed terminology. Code, docs and talks use these words.
+
+| Word | Meaning | Examples |
+|---|---|---|
+| **App** | the whole product | wfm |
+| **Project** | one folder the app is opened in, like a Claude Code project; a subfolder is a different project | `C:\Projects\MyGame` |
+| **Module** | one developer job with its own page | review, diff, explain, spec, debug |
+| **Service** | a shared part with no job of its own, used by modules and agents | memory, config |
+| **Shell** | the app's own frame around the modules | hub, orchestrator |
+| **Session** | one run of a module on one thing | review of MR !123, my current diff |
+| **Task** | one piece of work with a goal; it can go through several sessions | "fix the importer bug" → debug → diff |
+| **Workflow** | a configurable chain of steps a task follows | idea → questions → spec → plan → implement → diff → test |
+| **Step** | one stage of a workflow; it runs one module or one action | the spec step |
+| **View** | another way to show the same session | walk-through, architecture diagram |
+| **Block** | one piece of a page | brief, watch-outs, code block, diagram |
+| **Agent** | one running AI process doing work | a Claude Code or Codex process |
+| **Connector** | the adapter to an outside CLI: **AI connector** or **host connector** | `claude`, `codex` / `glab`, `az`, `gh` |
+| **Action** | a deterministic command the project registers, called by name by steps and agents | build, run app, tests, sanitizers, lint |
+| **Check** | deterministic code that checks or fixes what the AI made | every changed line is on the page |
+| **Entry point** | how the user starts the app | terminal command, skill, web page |
+| **Profile** | the settings for one project, in layers: built-in → user → project | |
+| **Extension** | anything a user or project adds: workflow, view, block, module, connector, action, prompt | |
+
+We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI tools like Read and Grep already use it). "Skill" only means the thin entry point inside an AI chat.
+
+## 5. Agents
+
+- **An agent always runs in the background** for a task, through the AI connector set for the project (Claude, Codex, …). The person may choose another AI or model than the project suggests.
+- **One agent per task, not per project.** Tasks running in parallel must not share one conversation.
+- **A fresh agent for each heavy step,** handed a small file (for example the approved spec and plan) instead of a long chat history. This saves tokens, makes results steadier and lets steps use different models (cheap for routing, strong for implementing). **(proposal)**
+- **Subagents are our feature, not one AI's.** The app starts and tracks subagents through the connector, so every AI behaves the same.
+- **Permissions are set by the workflow author.** Each step lists what its agent may do without asking (for example: read only; or edit inside the task folder and run named actions). Anything outside that list shows on the page as a request the user approves or denies. This must work the same with Claude, Codex and later AIs.
+- **Agents use the app through our own terminal command** (`wfm …`): run actions, read and write memory, start subagents. Any AI that can run a shell can use it, and it costs almost no tokens. **No MCP server for now:** our agents are started by the app and told about the command in their instructions, so MCP would add nothing for them. It only makes sense later if the user's own plain AI chat, outside the app, should use app parts like memory. The agent-facing commands sit behind one layer, so an MCP wrapper can be added then without changes elsewhere.
+- **AI work is a job.** A module's AI work is always: instructions and context in, a result file out, then our checks. The app's background agent and the agent of an AI chat run the same job. **When a session starts from an AI chat, the chat's own agent does the work** (it already has the context, and a second agent would pay twice). There is no second mode per module.
+- **Tasks survive restarts, crashes and updates.** State is saved to files after every step. After a restart, a step that was running shows as "interrupted"; resume either continues the AI's own conversation through its CLI's resume feature (when the connector supports it, to save tokens) or runs the step again from the saved files. **Updating the app while agents work:** a new version needs the app to restart. If steps are running, the app asks: restart now (the running steps are interrupted and resume after the restart) or restart by itself as soon as they finish.
+- **Stop works everywhere.** The user can stop a whole task or one step at any moment, also when the agent is stuck: the app ends the agent process and all its subagents itself. What was done so far is kept; the user can resume or throw it away (throwing away also removes the task's worktree).
+- **Health check** when the app starts and before a task begins: AI CLI installed and logged in, host CLI logged in, the agent's folder really holds the code. Problems show as one clear line with the fix (for example "Codex is not logged in, run `codex login`").
+- **Agents see the project rules** from the files the project already has (CLAUDE.md, AGENTS.md, …) plus the memory notes that matter for the step. We do not invent a new rules file. Our own config only adds what is ours (for example "this step must run the `tests` action").
+
+## 6. Parallel work on one project
+
+Most steps only read (review, explain, spec, plan, debug analysis, reviewing a colleague's MR; review already reads from its own `git archive` copy). Only implement and fix steps write.
+
+- **By default a task works in the project folder**, like an AI chat does today.
+- **A worktree is optional**: a task can work in its own git worktree on its own branch (the user chooses per task; a project can make it its default). **Writing in parallel means worktrees.**
+- If a task wants to write in the project folder while another task is already writing there, the app says so and offers: start it in a worktree, or wait. Two tasks never write into the same folder silently.
+- **The diff always shows exactly what git shows**: all uncommitted changes of the task's folder, as today. No filtering by "who changed what", so what the user sees is what a commit contains.
+
+**How a writing task ends.** In the project folder the changes simply stay there, and the user diffs and commits as usual. In a worktree the user chooses at the end: merge into my branch, open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
+
+**Code without a local checkout.** To review a colleague's MR when the user has no checkout of that repository, the app may keep its own clone in its data folder, so the agent always sees the full code.
+
+## 7. Config, layers, sharing and trust
+
+**Three layers**, later ones win:
+
+1. **built-in**: shipped with the app, replaced on every update, never edited by the user,
+2. **user**: `~/.wfm/`,
+3. **project**: a folder inside the repository.
+
+Our updates never touch the user or project layer. Defaults and user settings never live in the same place.
+
+**Config covers:** which modules are on, connectors and models, workflows, actions, prompts and writing styles, rules, preferences, look (colors, logo, favicon; company branding is just a theme), and **language** (the UI language and the AI's writing language are separate settings). Workflows can be edited on the page with blocks, not only in files.
+
+**Shared vs private:**
+
+| Thing | Where |
+|---|---|
+| Project workflows, rules, actions, custom modules, general project settings | shared (repo) |
+| Project memory notes (tech debt, decisions) | shared (repo, plain text) |
+| Memory map / index | private, rebuilt locally (it is generated; committing it gives big files and merge conflicts) |
+| Personal notes and preferences | private |
+| Which AI and model | the project suggests, the person decides |
+| UI language, look, AI writing language | private |
+| History: reviews, diffs, chats, drafts | private |
+| Specs | drafts private; an approved spec can be saved to the repo |
+| Token and time stats | private |
+| Secrets | never in config; only references like "use `glab`'s login" |
+
+**Trust.** Opening a colleague's or a client's repository must not run their code. Project extensions that run code stay off until the user trusts the project (like VS Code's "Do you trust this folder?"):
+
+| Extension | Made of | Runs code on your machine? |
+|---|---|---|
+| Rules, writing styles, prompts | markdown | no |
+| Action definition | one command line in config | defining no, running yes |
+| Workflow | a file with steps, the module or action of each step, skip conditions; also editable on the page | no |
+| View | which blocks it shows, what the AI fills in (a schema), a writing style | no |
+| Block | a small JS file that draws it from data, plus CSS | yes |
+| Module | Python for the deterministic part, JS for its page, prompts | yes |
+| Connector | Python, one file | yes |
+
+With AI writing most code, "do you need to program?" matters little; "does it run code?" decides trust.
+
+**Extension contract.** The extension API has a version. Within one major version we never break it; anything we plan to remove warns for a while first. The **extension check** is deterministic code that validates an extension (files, schema, API version) and says exactly what is wrong; the AI may help fix what it reports. An **extension guide** explains how to write each kind, written for agents as much as for people, and it matches the API version. It must survive updates (the user and project layers keep their own copies where needed). The app ships a **create extension** workflow: describe what you want, the agent writes it, the extension check proves it fits, you see it live.
+
+## 8. Memory
+
+- Stored per project, in the project folder or the user folder (the user chooses).
+- **Map:** a map of the project that lets agents find what they need quickly from a local database instead of reading files. The goal is to save a lot of tokens. Like graphify, the base map is built from the files **without AI** and rebuilt when files change; AI only adds deeper links where needed. The user can see the map of the whole project (its look is open).
+- **Notes:** the user can write notes (for example technical debt) and they are available everywhere. Agents get only the notes that matter for the step, not all of them.
+- **The AI may write to the user's private notes freely. A note becomes shared only after the user approves it** (a suggestion accepted with one click; it goes in with the next commit).
+- **Memory is never hidden.** The memory page lists every note with who wrote it (the user or the AI), when, and which tasks used it, with edit and delete right there.
+- Optional, like every module and service.
+
+## 9. Modules and shell parts
+
+What is known now. Each module gets its own deep design right before it is built (see section 13).
+
+### Review (exists)
+
+- Add host connectors: **Azure DevOps first**, then GitHub.
+- Many sessions in one running app: from the web page the user opens a review, a diff, another review, all without starting anything again. Starting from an AI chat stays possible.
+- More views, for example a picture of the architecture and how parts talk to each other (also for diff).
+- Everything the current review promises stays: every change is on the page, proven by code; binary and LFS files are never guessed about; chapters for new pushes; nothing is posted without the reviewer acting.
+
+### Diff (exists inside review today)
+
+- Becomes its own module.
+- The user writes comments for the agent on lines and files ("fix this"), like review comments on an MR.
+- **Finish** sends all comments to the agent as one fix round.
+  - Started from an AI chat: the comments go back to the agent in the chat that started it.
+  - Started in the app: the task's agent gets them, and the page shows the progress (details open).
+- After a fix round the user can diff again, write PR notes and send the next round.
+
+### Explain (new)
+
+- Works like diff and review: a page with blocks and views.
+- Helps the user understand a hard topic in their project (for example "how does the importer work").
+- The user can ask the AI about a specific line.
+
+### Spec (new)
+
+- Write specifications together with the AI in the browser, seeing the document grow on the screen like co-working.
+- Comment on a specific sentence to disagree or ask for a change.
+- Can be a step of a bigger workflow (idea, questions, spec, plan, implementation, testing; all configurable).
+- Initial idea: replace the brainstorming skill, or use it inside the app as a web workflow. Details open.
+
+### Debug (new)
+
+- Based on the systematic-debugging skill: find the root cause of a problem, then a fix.
+
+### Memory (new service)
+
+See section 8.
+
+### Hub (shell)
+
+- The home page: a calm, good-looking page with one input box, like Claude Code's input.
+- The user either picks a workflow or uses **auto mode**: type the problem ("question", "new feature", "fix this bug") and the app picks the workflow. Auto mode always shows what it chose, with a one-click switch.
+- There is always a way with **no workflow**: just talk to the agent, keeping all the app's parts (memory, diff, actions) without ceremony.
+- Merge requests from colleagues (for review, and comments on the user's own) appear in the hub **in real time**, so the user can open and review them directly. The exact form is designed with the hub.
+
+### Git (shell part, new)
+
+- The user can work with git from the app: status, stage, commit, push, pull, fetch, checkout, branches, stash, merge, and the rest of daily git.
+- Plain deterministic code over the `git` command, no AI. The AI may only suggest a commit message, using a cheap model.
+- The same git layer serves the rest of the app: task worktrees, the diff module, ending a task (section 6).
+- Anything that leaves the machine (push) or loses work (discard changes, hard reset, force push, deleting a branch) happens only on the user's action, and the risky ones ask for confirmation first.
+
+### Workflows
+
+- Different workflows for different jobs (design a new feature, small tweak, bug fix, …). The project and the user can add their own.
+- A step can say **when it is skipped**, in plain words, checked by code when possible (example: skip the spec when the task touches one file). The user can always press **Skip**. There is no separate "quick path" idea.
+- The workflow decides when heavy actions run (for example a fast targeted test after a change, the full suite once at the end).
+
+### Orchestrator (shell)
+
+- Switch between many tasks inside the app (like the back button in Claude Code). Every task uses the app's modules.
+- The new base has a simple session and task list; the full orchestrator comes last. Details open.
+
+### Config (service)
+
+See section 7. A very important part: it is how a project makes the app its own.
+
+## 10. Look and feel
+
+- **Keep today's design:** calm, focused, nothing pulling the eye, never sloppy. GitLab is the reference for a tidy developer tool; Dribbble and Behance are sources of ideas, not a style to copy.
+- **Two moods:**
+  - **focus screens** (reviewing code, writing a spec, reading a diff) stay quiet: nothing moves that the user did not cause,
+  - **waiting and hub screens** may have some decoration, always next to real information.
+- **Animation where it helps understanding** (example: the code block opening into full mode, a new step sliding in). Nothing loops or bounces for fun. Motion is off when the system asks for reduced motion.
+- **Pleasant waiting comes from information:** what the agent does right now ("reading `Importer.cpp`", "running tests 34/120"), how far the step is, tokens and time so far.
+
+## 11. Anti-goals
+
+The app has failed, even if it technically works, when:
+
+1. **core features break**: the core must be boring and solid,
+2. **an agent cannot do its job** because it cannot see the code or cannot answer,
+3. **it is overengineered**: too many tokens or too much time for a simple task, extra AI steps or heavy actions where they are not needed, too many questions,
+4. **features have to be rebuilt** because the architecture was not thought through: this is why the base is designed in full depth before anything is built.
+
+## 12. Testing
+
+- **Quick suite:** runs every time, stays under a minute.
+- **Slow tests:** git, worktrees, project copies; run before a merge.
+- **Live tests:** against real hosts and tools, only on demand, never in the normal run. The owner provides a fake GitLab repository (later a fake Azure DevOps one) and tests Codex with its free version.
+- Tests written while building may be temporary. When a feature is done, each test must earn its place (20/80):
+  - a test **stays** if it guards a **contract** (interfaces, the extension API, file formats), a **promise** (for example "every changed line is on the page"), or a **bug we once had**,
+  - a test **goes** if it repeats another test or only checks plain wiring.
+- **Promises are the exception to 20/80**: the small part of the code that keeps them is tested thoroughly, otherwise principle 2 is just "trust the AI" again.
+
+## 13. Product and install
+
+- **Built like a product, released internally first.** The owner has not decided yet whether it becomes a real product. Building as one costs little now:
+  - a neutral name, no company branding in the code (any company can get its own theme in config),
+  - English in code, docs and default texts; other languages through the language setting,
+  - only permissive licenses (MIT, Apache, BSD) for bundled parts, no GPL/AGPL in the app,
+  - no internal URLs, hosts or company assumptions in defaults.
+- **Install:**
+  1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The name `wfm` is already taken on PyPI, so the package needs another name (for example `wfm-app`) while the command stays `wfm`; the same on Windows, macOS and Linux,
+  2. AI plugins (Claude Code, Codex): thin entry points that call the installed app,
+  3. later, if it becomes a product: a downloadable installer.
+
+## 14. Constraints carried over
+
+These hold today and stay unless the architecture work gives a strong reason to change them:
+
+- Python 3.10+ standard library only, no pip packages at runtime (keeps install to one line). The page is plain JS and CSS with no outside files at runtime (no CDN).
+- Git hosts and AI tools only through their own CLI, using the user's own login. The app never reads, stores or asks for tokens.
+- Content from merge requests, diffs and repositories is untrusted data in prompts: fenced and labeled, never instructions. Untrusted text is escaped before it becomes HTML.
+- The local server only answers its own pages (session token and origin check on every API call).
+- Windows first; child processes run without opening console windows. macOS and Linux must work too.
+
+## 15. Approaches for the move
+
+| Approach | Trade-off | Decision |
+|---|---|---|
+| **New repository, carry over the good parts** | clean structure and name from day one; costs moving and adapting code | **chosen** |
+| Reshape this repository in place | keeps history; the rename alone touches almost every file, and the old structure keeps pulling the new design back | rejected |
+| Start from zero | cleanest, but throws away proven parts (diff model, coverage checks, page engine, file cards, connectors) | rejected |
+
+No migration: the current plugin keeps working from this repository until the new review module replaces it, then this plugin is deleted. Saved reviews of the old tool are not moved over, so carried-over code can be reshaped freely.
+
+Parts worth carrying over (the architecture step maps each to the new words): the diff model, coverage and placement checks, the page engine and blocks, file cards for binary and LFS files, the theme, the safe markdown renderer, the GitLab connector, the local diff source, the project copy, the long-running AI chat process, the fixtures (`mr1`, `mr2`, `diff1`).
+
+## 16. Roadmap
+
+0. **Project preparation:** the name is chosen (wfm); create the new repository, move docs and specs there.
+1. **Architecture.** The most important step. The base is designed in full depth so agents can later build without coming back: who owns what, interfaces, classes and how they connect, config, services, folder structure, the extension contract, and how today's code maps to the new words. Every module (also the later ones) gets a short sketch that proves the base can hold it without changes: its sessions, blocks, views, what it needs from services and connectors, what it stores. Before the base design is final, small throwaway tests settle the risky unknowns, for example:
+   - driving Claude and Codex the same way as background agents,
+   - handing Finish results back to the AI chat that started a session,
+   - task worktrees on a real repository.
+2. **New base:** one running app, session and task list, config layers, health check, trust, extension contract v1, the git layer.
+3. **Review, diff and git** on the new base (diff as its own module, comments for the agent, Finish with fix rounds; the git page next to diff, since commit follows a diff).
+4. **Hub and workflows** (auto mode, skip conditions, editing on the page).
+5. **Azure DevOps** connector.
+6. **Explain.**
+7. **Spec.**
+8. **Debug.**
+9. **Codex** connector.
+10. **GitHub** connector.
+11. **Memory.** (Note: memory makes every other module cheaper, so it may move earlier once token numbers are known.)
+12. **Full orchestrator.**
+
+Known small problems of today's tool (listed in `docs/known-problems.md`) are fixed while moving the parts they belong to.
+
+## 17. Open
+
+- Product or internal only.
+- The spec workflow in detail, and how it relates to the brainstorming skill.
+- The full orchestrator.
+- How the memory map looks, and how it is stored.
+- How the hub looks, and how colleagues' merge requests appear in it in real time (the app has no webhooks on a local machine, so probably by asking the host CLI regularly).
+- How skip conditions are written and checked.
+- How Finish hands comments back to the AI chat that started a session (settled by a throwaway test in step 1).
+- A shared team server later: install service, logins, permissions.
