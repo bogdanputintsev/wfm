@@ -253,15 +253,15 @@ The app has failed, even if it technically works, when:
 
 ## 13. Product and install
 
-- **Built like a product, released internally first.** The owner has not decided yet whether it becomes a real product. Building as one costs little now:
+- **Built like a product and open from the start.** The repository is public. Building as a product costs little now:
   - a neutral name, no company branding in the code (any company can get its own theme in config),
   - English in code, docs and default texts; other languages through the language setting,
   - only permissive licenses (MIT, Apache, BSD) for bundled parts, no GPL/AGPL in the app,
   - no internal URLs, hosts or company assumptions in defaults.
 - **Install:**
-  1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The name `wfm` is already taken on PyPI, so the package needs another name (for example `wfm-app`) while the command stays `wfm`; the same on Windows, macOS and Linux,
+  1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The package is called `wfm-app` (the name `wfm` is already taken on PyPI) while the command stays `wfm`; the same on Windows, macOS and Linux,
   2. AI plugins (Claude Code, Codex): thin entry points that call the installed app,
-  3. later, if it becomes a product: a downloadable installer.
+  3. later: a downloadable installer.
 
 ## 14. Constraints carried over
 
@@ -308,7 +308,6 @@ Known small problems of today's tool (listed in `docs/known-problems.md`) are fi
 
 ## 17. Open
 
-- Product or internal only.
 - The spec workflow in detail, and how it relates to the brainstorming skill.
 - The full orchestrator.
 - How the memory map looks, and how it is stored.
