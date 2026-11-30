@@ -12,6 +12,8 @@ The old tool is a Claude Code plugin with one skill, `review`. Good parts are ca
 
 Design phase. There is no code, build or test setup yet. The next step is the architecture (step 1 of the roadmap in `docs/vision.md`).
 
+Decided after the vision was written: every feature supports all connectors from the start (AI: Claude Code and Codex; hosts: GitLab, GitHub and Azure DevOps). The roadmap in `docs/vision.md` is updated once the architecture is settled. The results of the step 1 throwaway tests are in `docs/architecture/test-findings.md`; read them before designing agents, processes, worktrees or host connectors. `docs/live-tests.md` says how to set up a machine for live tests.
+
 ## Hard constraints (from section 14 of the vision)
 
 - Python 3.10+ standard library only, no pip packages at runtime. The page is plain JS and CSS, no outside files at runtime (no CDN).
