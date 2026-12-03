@@ -21,6 +21,9 @@ and open `http://localhost:8000/pages/home.html`. To see the light theme, change
 | `pages/home.html` | the home page: task list on the left, the start box, the tool strip with a dot on Tasks |
 | `pages/review.html` | a review task (one step, no steps bar): today's review look with the new top bar |
 | `pages/diff.html` | the diff step of a task with five steps, with the Tasks panel open |
+| `pages/settings.html` | Settings, Me › General: the user's own settings for all projects |
+| `pages/settings-project.html` | Settings, MyGame › Project: settings for this project, with trust and "Same as all projects" |
+| `pages/settings-workflows.html` | Settings, MyGame › Workflows: built-in, team and own workflows in one list |
 
 ## How it is built
 
@@ -38,7 +41,7 @@ The same way the app will build its pages, so these files can become the app's r
 
 **Templates are small JavaScript functions** with a prefix: `shell.` for the frame, `blocks.` for shared parts, `<module>.` for a module's own. All text is escaped; HTML only comes from a template, never from data.
 
-These pages only show the look. The app will build pages differently: HTML template files, names starting with `wfm.` and behaviors (`../architecture/04-page.md`). The design pages are not rebuilt for that; the app's real files are written when building starts.
+These pages only show the look. The app will build pages differently: HTML template files, names starting with `wfm.` and behaviors (`../architecture/04-page.md`). The design pages are not rebuilt for that now. **Turning them into HTML template files is the first job of step 2**; do not copy their JavaScript templates into the app.
 
 **Ways to make it your own,** from small to large:
 

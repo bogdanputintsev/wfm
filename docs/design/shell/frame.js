@@ -49,6 +49,7 @@
    * homeLink    where the logo and the project name lead
    * heading     { project, number, title, author }: number and author are optional (a review shows "Review !123")
    * mainButton  { label, icon }: the module's main action, for example Finish
+   * settingsLink  where the Settings button leads
    */
   wfm.define("shell.topbar", function (part) {
     const heading = part.heading || {};
@@ -75,7 +76,7 @@
           ${heading.title ? html`<span class="task-title">${heading.title}</span>` : ""}
           ${heading.author ? html`<span class="task-author">· ${heading.author}</span>` : ""}
         </div>
-        <button class="icon-button" type="button" aria-label="Settings">${icon("gear")}</button>
+        <a class="icon-button" href="${part.settingsLink || "#"}" aria-label="Settings" title="Settings">${icon("gear")}</a>
         ${mainButton}
       </header>`;
   });

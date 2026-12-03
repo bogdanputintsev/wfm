@@ -67,7 +67,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## Actions
 
-An **action** is a name for a command line in the project config:
+An **action** is a name for a command line in the project config (the file format, parameters and outside tools: `05-config-and-extensions.md`):
 
 ```
 actions:
@@ -87,7 +87,7 @@ actions:
 - **Output to the agent is short:** exit code, the last lines and the path to the full log. An action may set an **important lines** pattern (for example `Error|FAILED`); our code pulls those lines out of the log and adds them. The agent opens the full log with its normal tools when it needs more.
 - **The full log is always saved, never cut,** and shown on the page.
 - **A project may name an action to run when a new worktree is created** (for example `npm install`). Projects where worktrees do not fit (for example Unreal, with its large build folders that are not committed) simply turn worktrees off.
-- Actions run code. The user's own actions (user and local layers) need no trust question; actions from the shared project layer run only in trusted projects (topic 5). **Open test:** does Codex load anything from a project folder that runs code without asking?
+- Actions run code. Nothing of a project runs before the user trusts it (`05-config-and-extensions.md`). **Open test:** does Codex load anything from a project folder that runs code without asking?
 
 ## Left for later topics
 

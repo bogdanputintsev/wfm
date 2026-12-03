@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project · Settings · wfm</title>
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../theme/default-colors.css">
+  <link rel="stylesheet" href="../shell/base.css">
+  <link rel="stylesheet" href="../shell/frame.css">
+  <link rel="stylesheet" href="../blocks/blocks.css">
+  <link rel="stylesheet" href="../modules/settings/settings.css">
+</head>
+<body>
+  <div class="app" id="app"></div>
+
+  <!-- Settings, MyGame > Project: the user's own settings for this project. A personal setting can differ here: 'Same as all projects' goes back. -->
+  <script type="application/json" id="page-data">
+  {
+    "template": "shell.frame",
+    "topbar": {
+      "template": "shell.topbar",
+      "railToggle": "Hide the settings groups",
+      "homeLink": "home.html",
+      "settingsLink": "settings.html",
+      "heading": {
+        "project": "MyGame",
+        "title": "Settings"
+      }
+    },
+    "rail": {
+      "template": "settings.groups",
+      "label": "Settings groups",
+      "sections": [
+        {
+          "heading": "Me",
+          "groups": [
+            {
+              "label": "General",
+              "link": "settings.html",
+              "current": false
+            },
+            {
+              "label": "AI",
+              "link": "#",
+              "current": false
+            },
+            {
+              "label": "Tools",
+              "link": "#",
+              "current": false
+            }
+          ]
+        },
+        {
+          "heading": "MyGame",
+          "groups": [
+            {
+              "label": "Project",
+              "link": "settings-project.html",
+              "current": true
+            },
+            {
+              "label": "Git and hosts",
+              "link": "#",
+              "current": false
+            },
+            {
+              "label": "Workflows",
+              "link": "settings-workflows.html",
+              "current": false
+            },
+            {
+              "label": "Actions",
+              "link": "#",
+              "current": false
+            },
+            {
+              "label": "Memory",
+              "link": "#",
+              "current": false
+            },
+            {
+              "label": "Modules",
+              "link": "#",
+              "current": false
+            }
+          ]
+        }
+      ]
+    },
+    "content": [
+      {
+        "template": "blocks.page-header",
+        "eyebrow": "MyGame · only you",
+        "title": "Project",
+        "lead": "Your settings for this project. Nobody else sees them."
+      },
+      {
+        "template": "settings.rows",
+        "rows": [
+          {
+            "label": "Trust",
+            "about": "This project's files may run commands on this machine.",
+            "value": "Trusted",
+            "button": "Stop trusting"
+          },
+          {
+            "label": "Where tasks work",
+            "about": "Worktrees keep each task's changes apart.",
+            "value": "Project folder",
+            "options": [
+              "Project folder",
+              "A worktree per task"
+            ]
+          },
+          {
+            "label": "Permission mode",
+            "about": "What agents may do without asking.",
+            "value": "Same as all projects (Auto)",
+            "options": [
+              "Same as all projects (Auto)",
+              "Follow the AI's setting",
+              "Always ask",
+              "Auto"
+            ]
+          },
+          {
+            "label": "When another task needs you",
+            "value": "A dot and a browser notification",
+            "options": [
+              "Same as all projects (A dot on the Tasks icon)",
+              "A dot on the Tasks icon",
+              "A dot and a browser notification",
+              "Nothing"
+            ]
+          }
+        ]
+      }
+    ],
+    "strip": {
+      "template": "shell.tool-strip",
+      "tools": [
+        {
+          "icon": "list-check",
+          "label": "Tasks"
+        },
+        {
+          "icon": "robot",
+          "label": "Agent activity"
+        },
+        {
+          "icon": "terminal",
+          "label": "Actions"
+        },
+        {
+          "icon": "note-sticky",
+          "label": "Memory"
+        }
+      ]
+    }
+  }
+  </script>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../shell/templates.js"></script>
+  <script src="../shell/frame.js"></script>
+  <script src="../blocks/blocks.js"></script>
+  <script src="../modules/settings/settings.js"></script>
+  <script src="../shell/page.js"></script>
+</body>
+</html>
