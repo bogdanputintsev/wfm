@@ -1,0 +1,73 @@
+/* Colors of the default theme: the old review page's calm look (theme-calm.json), dark and light. Generated; a theme replaces this file. */
+
+:root[data-theme="dark"] {
+  --bg: #1A1A1A;
+  --panel: #222222;
+  --panel-border: #3A3A3A;
+  --text: #ECECEC;
+  --text-muted: #A3A3A3;
+  --accent: #86E500;
+  --progress-mark: #9DA798;
+  --accent-text: #0C1400;
+  --button-border: #4A4A4A;
+  --hover-bg: #2C2C2C;
+  --selected-bg: #323232;
+  --link: #9CCF5F;
+  --highlight: #9CCF5F;
+  --primary-bg: #386D07;
+  --primary-text: #FFFFFF;
+  --added-bg: #5BB80014;
+  --added-text-bg: #5BB8001F;
+  --added-gutter: #5BB800;
+  --removed-bg: #E5534B14;
+  --removed-text-bg: #E5534B1F;
+  --removed-gutter: #E5534B;
+  --ai: #6DB8BD;
+  --ai-bg: #1F2627;
+  --comment: #8CC152;
+  --ok: #7DC23A;
+  --warning: #D9A440;
+  --danger: #E5534B;
+  --syn-keyword: #A9D46F;
+  --syn-string: #D8BC82;
+  --syn-comment: #7C7C7C;
+  --syn-number: #80BFC4;
+  --syn-type: #C3DE9A;
+  --syn-function: #ECECEC;
+}
+
+:root[data-theme="light"] {
+  --bg: #FFFFFF;
+  --panel: #FAFAFA;
+  --panel-border: #E3E3E3;
+  --text: #262626;
+  --text-muted: #646464;
+  --accent: #5BB800;
+  --progress-mark: #67705F;
+  --accent-text: #0C1400;
+  --button-border: #CFCFCF;
+  --hover-bg: #F0F0F0;
+  --selected-bg: #EBEBEB;
+  --link: #386D07;
+  --highlight: #386D07;
+  --primary-bg: #386D07;
+  --primary-text: #FFFFFF;
+  --added-bg: #5BB8000F;
+  --added-text-bg: #5BB8001F;
+  --added-gutter: #4A9700;
+  --removed-bg: #CF222E0D;
+  --removed-text-bg: #CF222E1A;
+  --removed-gutter: #CF222E;
+  --ai: #2F7F86;
+  --ai-bg: #F1F6F6;
+  --comment: #4A9700;
+  --ok: #4A9700;
+  --warning: #A86F12;
+  --danger: #C42B2B;
+  --syn-keyword: #386D07;
+  --syn-string: #8A5A00;
+  --syn-comment: #7A7A7A;
+  --syn-number: #2F7F86;
+  --syn-type: #4A7A1A;
+  --syn-function: #262626;
+}

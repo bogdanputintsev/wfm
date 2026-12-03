@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fix importer crash · wfm</title>
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../theme/default-colors.css">
+  <link rel="stylesheet" href="../shell/base.css">
+  <link rel="stylesheet" href="../shell/frame.css">
+  <link rel="stylesheet" href="../blocks/blocks.css">
+</head>
+<body>
+  <div class="app" id="app"></div>
+
+  <!-- The diff step of a task with five steps, with the Tasks panel open. No agent works right now, so the steps bar shows no status. -->
+  <script type="application/json" id="page-data">
+  {
+    "template": "shell.frame",
+    "topbar": {
+      "template": "shell.topbar",
+      "railToggle": "Hide the page list",
+      "homeLink": "home.html",
+      "heading": { "project": "MyGame", "title": "Fix importer crash" },
+      "mainButton": { "label": "Finish", "icon": "flag-checkered" }
+    },
+    "steps": {
+      "template": "shell.steps",
+      "steps": [
+        { "label": "Questions", "state": "done" },
+        { "label": "Plan", "state": "done" },
+        { "label": "Implement", "state": "done" },
+        { "label": "Diff", "state": "current" },
+        { "label": "Tests", "state": "todo" }
+      ]
+    },
+    "rail": {
+      "template": "blocks.rail",
+      "label": "Diff pages",
+      "items": [
+        { "number": "1", "label": "Overview", "state": "current" },
+        { "number": "2", "label": "Importer.cpp", "state": "todo", "code": true },
+        { "number": "3", "label": "AssetCache.cpp", "state": "todo", "code": true },
+        { "number": "4", "label": "ImportTests.cpp", "state": "todo", "code": true },
+        { "number": "5", "label": "Finish", "state": "todo" }
+      ],
+      "footer": { "icon": "pen", "text": "Comments for the agent: 0" }
+    },
+    "content": [
+      {
+        "template": "blocks.page-header",
+        "eyebrow": "Diff · round 1",
+        "title": "What the agent changed",
+        "lead": "3 files, 42 lines added, 7 removed. Comment on a line, then press Finish to send one fix round."
+      },
+      {
+        "template": "blocks.code-view",
+        "file": "Source/Import/Importer.cpp",
+        "stats": "+18 −4",
+        "lines": [
+          { "number": "41", "kind": "same", "text": "bool Importer::Load(const FString& Path)" },
+          { "number": "42", "kind": "same", "text": "{" },
+          { "number": "43", "kind": "removed", "text": "    auto* Asset = Cache.Find(Path);" },
+          { "number": "43", "kind": "added", "text": "    if (Path.IsEmpty())" },
+          { "number": "44", "kind": "added", "text": "    {" },
+          { "number": "45", "kind": "added", "text": "        return false;" },
+          { "number": "46", "kind": "added", "text": "    }" },
+          { "number": "47", "kind": "added", "text": "    auto* Asset = Cache.Find(Path);" },
+          { "number": "48", "kind": "same", "text": "    return Asset->Open();" },
+          { "number": "49", "kind": "same", "text": "}" }
+        ]
+      }
+    ],
+    "pager": { "template": "shell.pager" },
+    "panel": {
+      "template": "shell.panel",
+      "title": "Tasks",
+      "body": {
+        "template": "blocks.task-list",
+        "groups": [
+          {
+            "tasks": [
+              { "state": "waiting", "title": "Add controller rumble", "detail": "Wants to run a command · 3 min" },
+              { "state": "waiting", "title": "Fix importer crash", "detail": "Diff to read", "here": true },
+              { "state": "running", "title": "Review !123 Save slots per profile", "detail": "Preparing the review · 2 min", "link": "review.html" },
+              { "state": "interrupted", "title": "Update the build script", "detail": "Stopped when the app restarted" },
+              { "state": "done", "title": "Explain the asset loader", "detail": "Finished 10 min ago" }
+            ]
+          }
+        ]
+      }
+    },
+    "strip": {
+      "template": "shell.tool-strip",
+      "tools": [
+        { "icon": "list-check", "label": "Tasks", "open": true },
+        { "icon": "robot", "label": "Agent activity" },
+        { "icon": "terminal", "label": "Actions" },
+        { "icon": "note-sticky", "label": "Memory" }
+      ]
+    }
+  }
+  </script>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../shell/templates.js"></script>
+  <script src="../shell/frame.js"></script>
+  <script src="../blocks/blocks.js"></script>
+  <script src="../shell/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,329 @@
+/* Shared building blocks every module can use. The list on the left, page header, cards and code view
+   are taken from the old review page (app.css) without changes; the task list is new. */
+
+/* --- list on the left (rail) --- */
+
+.rail-list,
+.rail-sublist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-sublist {
+  margin: 2px 0 6px 22px;
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rail-item:hover {
+  background: var(--text-soft);
+}
+
+.rail-item.is-current {
+  background: var(--selected-bg);
+  font-weight: 600;
+}
+
+.rail-item.is-todo {
+  color: var(--text-muted);
+}
+
+.rail-group-item {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.rail-step {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 13.5px;
+}
+
+.rail-number {
+  min-width: 26px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-draft {
+  color: var(--comment);
+}
+
+.mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.mark-todo {
+  border: 2px solid var(--text-muted);
+}
+
+/* The grey fallback covers colors without progress-mark. */
+.mark-current {
+  border: 2px solid var(--progress-mark, var(--text-muted));
+  background: radial-gradient(circle, var(--progress-mark, var(--text-muted)) 0 3px, transparent 3.5px);
+}
+
+.mark-done {
+  color: var(--progress-mark, var(--text-muted));
+}
+
+.rail-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 16px 10px 4px;
+  border-top: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* --- page parts --- */
+
+.page-header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: var(--highlight);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lead {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--text-soft);
+}
+
+.lead-prose {
+  font-size: 17px;
+}
+
+.panel,
+.card {
+  padding: 20px 22px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.panel > *,
+.card > * {
+  margin-bottom: 0;
+}
+
+.panel > :first-child,
+.card > :first-child {
+  margin-top: 0;
+}
+
+.panel > * + *,
+.card > * + * {
+  margin-top: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin-bottom: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.is-ok {
+  color: var(--ok);
+}
+
+.is-warning {
+  color: var(--warning);
+}
+
+.is-danger {
+  color: var(--danger);
+}
+
+.is-muted {
+  color: var(--text-muted);
+}
+
+/* --- code view: the frame around Monaco. Design pages show plain lines where the app shows Monaco. --- */
+
+.code-view {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+
+.code-view-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.code-view-file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.code-lines {
+  padding: 8px 0;
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.code-line {
+  display: flex;
+  gap: 16px;
+  padding: 0 14px;
+  white-space: pre;
+}
+
+.code-line.is-added {
+  background: var(--added-bg);
+  box-shadow: inset 3px 0 var(--added-gutter);
+}
+
+.code-line.is-removed {
+  background: var(--removed-bg);
+  box-shadow: inset 3px 0 var(--removed-gutter);
+}
+
+.code-line-number {
+  flex: none;
+  width: 3ch;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+/* --- task list: the home page's list and the Tasks panel --- */
+
+.task-group-label {
+  margin: 14px 10px 4px;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.task-group-label:first-child {
+  margin-top: 0;
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.task-row:hover {
+  background: var(--text-soft);
+}
+
+.task-row.is-here {
+  background: var(--selected-bg);
+}
+
+/* Each state has its own icon shape, so it reads without color too. */
+.task-state {
+  flex: none;
+  display: inline-flex;
+  margin-top: 3px;
+  font-size: 15px;
+}
+
+.task-state.is-running {
+  color: var(--ai);
+}
+
+.task-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-here {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.task-detail {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}

@@ -1,0 +1,51 @@
+/* The default theme: fonts, sizes and color roles. Colors themselves are in default-colors.css.
+   A custom theme (for example a company look) replaces these two files and keeps the variable names. */
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("fonts/Montserrat%5Bwght%5D.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Albert Sans";
+  src: url("fonts/AlbertSans%5Bwght%5D.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-heading: "Montserrat", "Segoe UI", sans-serif;
+  --font-text: "Albert Sans", "Segoe UI", sans-serif;
+  --font-code: "Cascadia Mono", Consolas, monospace;
+  --topbar-height: 64px;
+  --rail-width: 300px;
+  --panel-width: 360px;
+  --strip-width: 48px;
+  --radius-panel: 14px;
+  --radius-small: 6px;
+  --surface: color-mix(in srgb, var(--panel) 82%, transparent);
+  --surface-strong: color-mix(in srgb, var(--panel) 94%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --text-soft: color-mix(in srgb, var(--text) 8%, transparent);
+  /* Color roles. A colors file may set them; if it does not, they fall back to the accent. */
+  --bg-gradient: none;
+  --button-border: var(--accent);
+  --hover-bg: var(--accent-soft);
+  --selected-bg: var(--accent-soft);
+  --link: var(--accent);
+  --highlight: var(--accent);
+  --primary-bg: var(--accent);
+  --primary-text: var(--accent-text);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
