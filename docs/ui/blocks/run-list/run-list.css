@@ -1,0 +1,96 @@
+.run-list-group + .run-list-group {
+  margin-top: var(--space-5);
+}
+
+/* The same heading as a group of the task list, with Clear all at its end. */
+.run-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 0 0 var(--space-1);
+  padding: 0 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-family: var(--font-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.run-list-heading .button {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.run-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-small);
+}
+
+.run-list-item:hover {
+  background: var(--text-soft);
+}
+
+.run-list-row {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 7px var(--space-2);
+  color: var(--text);
+}
+
+.run-list-row:hover {
+  text-decoration: none;
+}
+
+.run-list-row .status {
+  margin-top: 3px;
+}
+
+.run-list-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.run-list-title,
+.run-list-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-list-detail {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Remove shows on the row under the mouse; Stop always shows. */
+.run-list-item [data-run-remove] {
+  opacity: 0;
+}
+
+.run-list-item:hover [data-run-remove],
+.run-list-item [data-run-remove]:focus-visible {
+  opacity: 1;
+}
+
+.run-list-item > .button {
+  margin-right: var(--space-1);
+}
+
+.run-list-empty {
+  padding: 0 var(--space-2);
+  font-size: 13px;
+}

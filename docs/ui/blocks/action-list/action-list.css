@@ -1,0 +1,89 @@
+.action-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action-list-item + .action-list-item {
+  border-top: 1px solid var(--panel-border);
+}
+
+.action-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.action-list-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+a.action-list-text {
+  color: var(--text);
+}
+
+a.action-list-text:hover {
+  text-decoration: none;
+}
+
+a.action-list-text:hover .action-list-title {
+  text-decoration: underline;
+}
+
+.action-list-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Edit shows under the mouse, so the list stays quiet. */
+.action-list-row [data-action-edit] {
+  opacity: 0;
+}
+
+.action-list-row:hover [data-action-edit],
+.action-list-row [data-action-edit]:focus-visible {
+  opacity: 1;
+}
+
+.action-list-item.is-running .action-list-row {
+  align-items: center;
+}
+
+.action-list-command {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-list-detail {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-list-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-3);
+}
+
+.action-list-buttons {
+  display: flex;
+  gap: var(--space-2);
+}

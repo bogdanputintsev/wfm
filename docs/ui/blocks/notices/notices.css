@@ -1,0 +1,90 @@
+.notices {
+  position: fixed;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 300;
+  display: flex;
+  width: 360px;
+  flex-direction: column-reverse;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: var(--shadow-float);
+  font-size: 14px;
+  animation: notice-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.notice.is-leaving {
+  animation: notice-out 200ms ease-in both;
+}
+
+.notice-icon {
+  margin-top: 3px;
+  color: var(--text-muted);
+}
+
+.notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: 1px;
+}
+
+.notice-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.notice > .button {
+  margin-top: -3px;
+}
+
+/* wfm is busy with it: a soft pulse, the one thing that moves. */
+.notice-pulse {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  margin: 6px 3px 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: notice-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes notice-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+
+@keyframes notice-out {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}

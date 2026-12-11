@@ -1,0 +1,63 @@
+/* The default theme: fonts, sizes, corners, shadows and color roles. Colors themselves are in colors.css.
+   A custom theme replaces these two files and keeps the variable names. */
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("fonts/Montserrat%5Bwght%5D.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Albert Sans";
+  src: url("fonts/AlbertSans%5Bwght%5D.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-heading: "Montserrat", "Segoe UI", sans-serif;
+  --font-text: "Albert Sans", "Segoe UI", sans-serif;
+  --font-code: "Cascadia Mono", Consolas, monospace;
+
+  /* Sizes of the frame. */
+  --topbar-height: 56px;
+  --sidebar-width: 280px;
+  --strip-width: 52px;
+
+  /* Spacing: always one of these. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Three corner sizes only. */
+  --radius-small: 6px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+
+  /* Color roles built from colors.css. */
+  --text-soft: color-mix(in srgb, var(--text) 7%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --scrim: rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.12);
+
+  /* Motion: only where the user waits, or as a short answer to a click. */
+  --motion-fast: 120ms;
+  --motion-normal: 200ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --scrim: rgba(20, 20, 20, 0.3);
+}

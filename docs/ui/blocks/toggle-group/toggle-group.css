@@ -1,0 +1,11 @@
+.toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toggle-group [aria-pressed="true"] {
+  border-color: var(--highlight);
+  background: var(--selected-bg);
+  color: var(--text);
+}

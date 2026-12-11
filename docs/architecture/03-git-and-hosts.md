@@ -14,7 +14,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## The git layer
 
-- **One git layer for the whole app**: plain code over the `git` command. The git page, worktrees, diff and the end of a task all use it.
+- **One git layer for the whole app**: plain code over the `git` command (`wfm.services.git`). Worktrees, diff, the built-in git actions and the end of a task all use it.
 - **Our git commands never wait for a password.** Prompts are turned off, so a missing login fails with a clear message instead of hanging.
 - **Our background reads take no lock.** Read-only commands (status, diff) run with `--no-optional-locks`, so they never make the user's own `git commit` fail on `index.lock`.
 - **One writing git command at a time per folder.** The app's own writes wait in a queue instead of clashing.
@@ -70,7 +70,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 ## Which host a project uses
 
 - MRs come from the `origin` remote. A local-layer setting can name another remote. Forks are not a use case for now.
-- **The user confirms the host once per project**, on the project setup page (see "Setup" below). The app never silently decides it. The answer is saved in the **local layer**, like every project setting unless the user chooses to share it (`01-core-model.md`).
+- **The user confirms the host once per project**, on the project setup page (see "Setup" below). The app never silently decides it. The answer is saved in the **local layer**, like every project setting (`01-core-model.md`).
 - The app preselects its best guess, and the user confirms with one click:
   - the server name says it (`github.com`, `gitlab.com`, `dev.azure.com`, `*.visualstudio.com`, or a name containing `gitlab`, `github` or `azure`),
   - otherwise, the host CLI that is logged in to that server (`glab auth status --hostname <server>`, `gh auth status --hostname <server>`).
@@ -97,16 +97,14 @@ Rules:
 | App drafts on every host | the same on all hosts, one way in the code; drafts on the page and in the GitLab website do not see each other | **chosen** |
 | GitLab server drafts (as the old tool), app drafts elsewhere | GitLab users keep page and website in sync; two ways to keep drafts | rejected: the owner does not mix the page and the website |
 
-## Setup (a shell part, designed later)
+## Setup
 
-The setup pages are part of the **shell**. What they show and save goes through the **config service** and the **health check** (a service too: the hub and `wfm status` use it as well). The idea, to be designed with the shell (topic 4 or 6):
+The setup pages are part of the core. What they show and save goes through the **config service** and the **health check** (a service too: the hub and `wfm status` use it as well). **The final design is in `06-modules-and-folders.md`, "Setup"**: five pages, the same for every project (trust, git host, AI, health check, theme), and what works without a host.
 
-- **First start of the app**: a setup page in the browser. The user picks their AIs (Claude Code, Codex) and the health check shows whether everything needed is there (`claude`, `codex`, `gh`, `glab`, `az`, git, the logins).
-- **First time a project opens**: a short project setup. It shows the remote and the preselected host to confirm, and the trust question (topic 5). More questions will likely join it.
 - The health check also runs later (on start, and from the page), because logins expire.
 
 ## Left for later topics
 
-- The setup pages and the health check: with the shell (topic 4 or 6).
-- Trust of a shared project layer, and the config format of actions and their parameters: topic 5.
+- The setup pages and the health check: settled in `06-modules-and-folders.md`.
+- Trust, and the config format of actions and their parameters: topic 5.
 - Updating the vision: section 6 (the worktree endings), section 9 (the git page is dropped, the hub's MR list) and section 4 (the local layer in "Profile").

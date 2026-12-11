@@ -1,0 +1,61 @@
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.result h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.result-text {
+  color: var(--text-muted);
+}
+
+.result-facts {
+  margin-top: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+}
+
+.result-body {
+  margin-top: var(--space-4);
+}
+
+/* The check draws itself once: the circle, then the mark. */
+.result-check {
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-2);
+}
+
+.result-check-circle,
+.result-check-mark {
+  fill: none;
+  stroke: var(--ok);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.result-check-circle {
+  stroke-width: 2;
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: result-draw 600ms ease-out 150ms forwards;
+}
+
+.result-check-mark {
+  stroke-width: 3;
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: result-draw 350ms ease-out 650ms forwards;
+}
+
+@keyframes result-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

@@ -1,0 +1,6 @@
+.callout {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--highlight);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--selected-bg);
+}

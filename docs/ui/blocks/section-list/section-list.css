@@ -1,0 +1,146 @@
+/* Fills the side list's height, so the drafts line sits at the bottom. */
+.section-list {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.section-list-rows,
+.section-list-children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-list-children {
+  margin: 2px 0 var(--space-2) 22px;
+}
+
+.section-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-small);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.section-list-row:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.section-list-row.is-current {
+  background: var(--selected-bg);
+  font-weight: 600;
+}
+
+.section-list-row.is-child {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.section-list-row.is-child.is-current {
+  color: var(--text);
+}
+
+.section-list-number {
+  min-width: 22px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-list-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-list-count {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* A group: a heading over a run of sections (a round of the review). */
+.section-list-group {
+  margin-top: var(--space-4);
+}
+
+.section-list-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.section-list-chevron {
+  margin-left: auto;
+  font-size: 10px;
+  transition: transform var(--motion-normal) ease;
+}
+
+.section-list-group.is-folded .section-list-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Folding slides the rows closed. */
+.section-list-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-normal) ease;
+}
+
+.section-list-fold > ul {
+  overflow: hidden;
+}
+
+.section-list-group.is-folded .section-list-fold {
+  grid-template-rows: 0fr;
+}
+
+/* An older round, kept as a record. */
+.section-list-group.is-muted .section-list-rows {
+  opacity: 0.6;
+}
+
+.section-list-drafts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: var(--space-4) 10px var(--space-1);
+  border-top: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.section-list-drafts:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.section-list > .section-list-rows {
+  margin-bottom: var(--space-5);
+}
+
+.section-list-top {
+  margin: 0 var(--space-1) var(--space-4);
+}
+
+/* Being written: readable soon, quieter until then. */
+.section-list-row.is-writing .section-list-label {
+  color: var(--text-muted);
+}

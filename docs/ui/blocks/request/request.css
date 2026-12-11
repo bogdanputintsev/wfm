@@ -1,0 +1,33 @@
+.request {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.request-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.request-text {
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.request-follow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.request-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.request-buttons[hidden],
+.request-follow[hidden] {
+  display: none;
+}

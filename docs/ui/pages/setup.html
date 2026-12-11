@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open MyGame · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/callout/callout.css">
+  <link rel="stylesheet" href="../blocks/choices/choices.css">
+  <link rel="stylesheet" href="../blocks/setting-list/setting-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* Setup's own layout: one narrow column, the buttons at the bottom. */
+    .setup {
+      display: flex;
+      width: min(600px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: var(--space-7) auto;
+    }
+
+    .setup-buttons {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+
+    /* The main button is always on the right, with or without Back. */
+    .setup-buttons-main {
+      display: flex;
+      gap: var(--space-2);
+      margin-left: auto;
+    }
+
+    .setup-list-head {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: calc(var(--space-2) * -1);
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/callout/callout.js"></script>
+  <script src="../blocks/choices/choices.js"></script>
+  <script src="../blocks/setting-list/setting-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const PROJECT = "MyGame";
+    const FOLDER = "C:/Projects/MyGame";
+    const PAGE_COUNT = 5;
+
+    function hrefOf(stateId) {
+      return "setup.html" + (stateId ? "?state=" + stateId : "");
+    }
+
+    /** A drop-down that picks one value; the button shows the picked one. */
+    function choice(current, options) {
+      return ui.use("dropdown", {
+        button: { label: current, small: true },
+        items: options.map(function (option) {
+          return { label: option, current: option === current };
+        }),
+        choose: true,
+        align: "end",
+        width: 220
+      });
+    }
+
+    // --- 1. Introduction and trust ---
+
+    function trustPage() {
+      return {
+        step: 1, title: "Open " + PROJECT + "?",
+        text: "wfm helps you work on this project with your AI: tasks, diffs, reviews and your own workflows.",
+        meta: [{ icon: "folder", text: FOLDER }],
+        body: ui.use("callout", {
+          text: PROJECT + "'s own files can run commands on this computer: your AI's project settings and hooks, and the scripts "
+            + "its actions run. Open it only if you trust where it comes from."
+        }),
+        quiet: { label: "Not now", href: hrefOf("not-opened") },
+        next: { label: "Trust and continue", href: hrefOf("host") }
+      };
+    }
+
+    // On the very first project there is no other project to go back to.
+    function notOpenedPage() {
+      return { title: PROJECT + " was not opened", text: "Nothing ran. You can close this tab." };
+    }
+
+    // --- 2. Git host ---
+
+    const HOSTS = [
+      { title: "GitHub", text: "Pull requests through gh" },
+      { title: "GitLab", text: "Merge requests through glab" },
+      { title: "Azure DevOps", text: "Pull requests through az" },
+      { title: "Not listed, or local only", text: "Everything works except reviews and merge requests" }
+    ];
+
+    function hostChoices(picked) {
+      return ui.use("choices", { items: HOSTS.map(function (host) {
+        return { title: host.title, text: host.text, selected: host.title === picked };
+      }) });
+    }
+
+    function hostPage(text, picked) {
+      return {
+        step: 2, title: "Git host", text: text, body: hostChoices(picked),
+        back: "", next: { label: "Continue", href: hrefOf("ai") }
+      };
+    }
+
+    function noGitPage() {
+      return {
+        step: 2, title: "Git host",
+        body: ui.use("setting-list", { items: [
+          { title: FOLDER, code: true, warning: "Not a git repository. wfm needs git; it doesn't need a host.",
+            control: ui.use("button", { label: "Create a git repository here", small: true }) }
+        ] }),
+        back: "", next: { label: "Continue", disabled: true }
+      };
+    }
+
+    // --- 3. AI ---
+
+    /** One AI for all of wfm's work; each task only picks its level. */
+    function aiPage(text) {
+      return {
+        step: 3, title: "AI", text: text,
+        body: ui.use("choices", { items: [
+          { title: "Claude Code", text: "Found on this computer", selected: true },
+          { title: "Codex", text: "Not found on this computer" }
+        ] }),
+        back: "host", next: { label: "Continue", href: hrefOf("health") }
+      };
+    }
+
+    // --- 4. Health check ---
+
+    const CHECK_AGAIN = html`<div class="setup-list-head">${ui.use("button", { label: "Check again", icon: "arrows-rotate", small: true })}</div>`;
+
+    function healthPage() {
+      return {
+        step: 4, title: "Health check",
+        text: "Only what you picked: git, Claude Code and GitLab. It checks again by itself when you come back to this tab.",
+        body: html`
+          ${CHECK_AGAIN}
+          ${ui.use("setting-list", { items: [
+            { title: "git", code: true, text: "Found" },
+            { title: "Claude Code", text: "Found and logged in" },
+            { title: "GitLab", text: "glab is found",
+              warning: "Not logged in to gitlab.example.com, so reviews and merge requests are off. Run this in a terminal, then check again.",
+              body: ui.use("command", { text: "glab auth login --hostname gitlab.example.com" }), open: true }
+          ] })}`,
+        back: "ai", next: { label: "Continue", href: hrefOf("look") }
+      };
+    }
+
+    // Continue needs git and the AI; a missing host login only turns reviews and merge requests off.
+    function healthBlockedPage() {
+      return {
+        step: 4, title: "Health check",
+        text: "wfm needs git and your AI to go on.",
+        body: html`
+          ${CHECK_AGAIN}
+          ${ui.use("setting-list", { items: [
+            { title: "git", code: true, text: "Found" },
+            { title: "Claude Code", text: "Found", warning: "Not logged in. Start claude in a terminal and log in, then check again." },
+            { title: "GitLab", text: "glab is found and logged in to gitlab.example.com" }
+          ] })}`,
+        back: "ai", next: { label: "Continue", disabled: true }
+      };
+    }
+
+    // --- 5. Look and language ---
+
+    function lookPage() {
+      return {
+        step: 5, title: "Look and language",
+        text: "The page changes as you pick. You can change these any time in Settings.",
+        body: ui.use("setting-list", { items: [
+          { title: "Theme", control: html`<span data-theme-choice>${choice("Dark", ["Dark", "Light", "Like the system"])}</span>` },
+          { title: "Page language", control: choice("English", ["English"]) },
+          { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) }
+        ] }),
+        back: "health", next: { label: "Open " + PROJECT, icon: "arrow-right", href: "home.html?state=empty" }
+      };
+    }
+
+    const SETUP_PAGES = {
+      "": trustPage,
+      "not-opened": notOpenedPage,
+      host: function () {
+        return hostPage("Where this project's merge requests live. Picked from the remote: gitlab.example.com.", "GitLab");
+      },
+      "host-unsupported": function () {
+        return hostPage("This project's remote is on Bitbucket. wfm doesn't support Bitbucket yet, so reviews and merge requests "
+          + "are off. Everything else works.", HOSTS[HOSTS.length - 1].title);
+      },
+      "no-git": noGitPage,
+      ai: function () {
+        return aiPage("The AI wfm works with. Each task picks only how strong it is.");
+      },
+      "ai-later": function () {
+        return aiPage("Picked like in your other projects. Leave it, or pick another one for " + PROJECT + " only.");
+      },
+      health: healthPage,
+      "health-blocked": healthBlockedPage,
+      look: lookPage
+    };
+
+    function buttons(page) {
+      if (!page.next && !page.quiet) {
+        return "";
+      }
+      const back = page.back !== undefined
+        ? ui.use("button", { label: "Back", look: "ghost", href: hrefOf(page.back) })
+        : "";
+      const quiet = page.quiet ? ui.use("button", { label: page.quiet.label, look: "ghost", href: page.quiet.href }) : "";
+      const next = page.next.disabled
+        ? ui.use("button", { label: page.next.label, look: "primary", attrs: html`disabled` })
+        : ui.use("button", { label: page.next.label, icon: page.next.icon, iconAfter: true, look: "primary", href: page.next.href });
+
+      return html`<div class="setup-buttons">${back}<span class="setup-buttons-main">${quiet}${next}</span></div>`;
+    }
+
+    function setupPage(stateId) {
+      const page = (SETUP_PAGES[stateId] || SETUP_PAGES[""])();
+      const eyebrow = page.step ? page.step + " of " + PAGE_COUNT : "";
+
+      return ui.use("app-frame", {
+        topbar: { projects: [{ name: PROJECT, path: FOLDER, current: true }], crumbs: [{ label: "Setup" }] },
+        main: html`
+          <div class="setup">
+            ${ui.use("page-header", { eyebrow: eyebrow, title: page.title, text: page.text, meta: page.meta })}
+            ${page.body || ""}
+            ${buttons(page)}
+          </div>`
+      });
+    }
+
+    ui.page(setupPage);
+
+    // --- the mock's clicks ---
+
+    // The theme changes the page right away, so the user sees it before going on.
+    const THEME_OF_CHOICE = { Dark: "dark", Light: "light" };
+
+    document.addEventListener("click", function (event) {
+      const themeItem = event.target.closest("[data-theme-choice] .menu-item");
+      if (!themeItem) {
+        return;
+      }
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = THEME_OF_CHOICE[themeItem.dataset.value] || (prefersDark ? "dark" : "light");
+    });
+  </script>
+</body>
+</html>

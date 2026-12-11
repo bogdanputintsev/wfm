@@ -1,0 +1,87 @@
+.skeleton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A first line with the cursor before its bar. The bar takes the rest of the line. */
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skeleton-row .ai-cursor {
+  height: 18px;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text-muted) 14%, transparent) 0%,
+    color-mix(in srgb, var(--text-muted) 26%, transparent) 50%,
+    color-mix(in srgb, var(--text-muted) 14%, transparent) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-light 1.6s linear infinite;
+}
+
+.skeleton-bar.is-small {
+  height: 10px;
+}
+
+.skeleton-bar.is-title {
+  height: 26px;
+}
+
+/* Same frame as the callout block, so the real one takes its place without a jump. */
+.skeleton-callout {
+  display: block;
+  padding: 14px var(--space-4);
+  border-left: 3px solid color-mix(in srgb, var(--highlight) 45%, transparent);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--selected-bg);
+}
+
+/* Same frame as the code-view block. */
+.skeleton-code {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.skeleton-code-head {
+  display: block;
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.skeleton-code-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 14px 16px;
+}
+
+.skeleton-code-row {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+@keyframes skeleton-light {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}

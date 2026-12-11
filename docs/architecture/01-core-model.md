@@ -6,7 +6,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 - **Everything the user does is a task.** A quick review of MR !123 is a task, and so is "fix the importer bug". There is no session outside a task.
 - **A task has 1 to N sessions.**
-- **Even a plain chat is a task.** The hub's "no workflow, just talk to the agent" mode is a task that follows a built-in one-step workflow. Its one step runs the **chat** module.
+- **Even a plain chat is a task.** The hub's "no workflow, just talk to the agent" mode is a task that follows a built-in one-step workflow. Its one step runs the agent module with `"endsWhen": "user"` (`06-modules-and-folders.md`).
 - The screen does not have to show the word "task". A task with one session shows as one item, for example "Review MR !123".
 
 | Approach | Trade-off | Decision |
@@ -33,8 +33,8 @@ user input
 - A **workflow** is a template: a chain of steps. Every task has one, even a one-step task.
 - **A task takes a copy of its workflow when it starts.** Editing the workflow later never breaks a running task.
 - A **step** runs either a module or an action.
-- **A module run is always a session.** A session is the module's page plus its saved state. It has 0 to N agents: some modules work without AI (the git page, or a diff the user only reads until Finish).
-- **Retrying a step uses the same session**, so its history stays together. Diff fix rounds are rounds inside one session.
+- **A module run is always a session.** A session is the module's page plus its saved state. It has 0 to N agents: some modules work without AI (a diff the user only reads until Finish).
+- **Retrying a step uses the same session**, so its history stays together. Going back to an agent step from a diff continues that step's session.
 - **An action runs in two ways:**
   - as a step: the workflow runs it and its result goes to the task (for example tests fail, so the workflow goes back to the fix step),
   - inside a session: an agent calls it itself (`wfm action run tests`). This is not a step.
@@ -43,7 +43,7 @@ user input
 
 - **running**: an agent or action is working,
 - **waiting for you**: a question, an approval, a result to read, Finish,
-- **interrupted**: the user interrupted or stopped it, or the app restarted (see `02-agents-and-actions.md`),
+- **interrupted**: the user interrupted or stopped it, or the app restarted (see `02-agents-and-actions.md`); on the page it sits under Needs you with Continue,
 - **done**.
 
 **When a task ends.** Plain code decides, never the AI:
@@ -51,7 +51,7 @@ user input
 - **The AI saying it is finished never ends anything.** Together with our checks (turn ended, no subagent running, result file valid) it only moves the workflow to the next step.
 - **Only the user ends a task.** When the last step is finished, the task shows "waiting for you" with a **Done** button. The user can also end a task early at any time.
 - **One exception:** when the last step is an action and it succeeds (for example the tests pass), the task ends by itself. If the action fails, the task waits for the user with retry, skip or stop.
-- Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a worktree task (merge, open an MR, keep the branch, throw it away).
+- Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a worktree task (open an MR, keep the branch, throw it away; `03-git-and-hosts.md`).
 - A task the user never finishes stays in the list as "waiting for you". Nothing ends behind the user's back.
 - **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example an action) moves on by itself. Workflows need no separate "wait for OK" setting.
 
@@ -61,7 +61,7 @@ user input
 
 - **One app per developer**: one server process serves every project. Reasons:
   - the AI plan limits are shared across projects, and only one app can see the total,
-  - one update, one restart, one health check; "restart when the agents finish" needs one app that knows every agent,
+  - one update, one restart, one health check; only one app can know which agents are running before a restart,
   - one address, so `wfm` in any folder opens a tab on the same app,
   - the old tool started a new server per review, and that was a reason for the rewrite.
 - A **project** is one repository folder: the user's own, or a clone the app made for reviewing a repository the user does not have. **A branch is not a project**; reviewing another branch is a task in the same project.
@@ -70,33 +70,36 @@ user input
 - **Each browser tab shows one project. Nothing crosses between tabs.**
   - `wfm` in folder A starts the app, or uses the running one, and opens a tab for A. `wfm` in folder B opens a second tab on the same app.
   - The same project may be open in two tabs; both show the same live data.
-  - A tab tells about its own project only: a small dot on its Tasks icon and, if the user turns it on, a browser notification (`04-page.md`).
+  - A tab tells about its own project only: the task moves to Needs you in the side list, a small still dot shows on the task crumb when the list is hidden, and, if the user turns it on, a browser notification (`04-page.md`). The project switcher marks another project where a task waits, so the user knows to look there; it never shows what waits.
+- **Switching projects:** an arrow next to the project name in the top bar opens the recently opened projects; picking one opens it in the same tab. There is no Browse button: a browser can't give the app a folder's path. A new project is opened by running `wfm` in its folder or by using the skill inside it.
+- **There is always a project**: the app only starts from `wfm` in a folder or from the skill. The one exception, Not now on the very first project, is a closed state of the setup page (`06-modules-and-folders.md`, "Setup"). A recent project whose folder is gone shows greyed in the list with Remove.
 - **Merge requests:** a project shows only MRs of its own repository. The app asks the host only for projects that have an open tab, and checks right away when a tab opens ("2 MRs waiting for your review"). Missing an MR of a project that is not open is fine. A pasted link to an MR of another repository still works through the app's own clone.
 
 ## Port and page login
 
-- The app uses a **fixed default port**, so the page can be bookmarked. The user can change it in the user config.
+- The app uses a **fixed default port, 7300**, so the page can be bookmarked (why this number: `06-modules-and-folders.md`). It listens only on `127.0.0.1`. The user can change it in the user config.
 - At start:
   - the port is free: the app takes it,
   - the port is held by the app itself: `wfm` opens a new tab on it,
-  - the port is held by another program: one clear line with the fix ("Port N is used by another program. Set another port in `~/.wfm/config`."). Never a quiet switch to a random port.
+  - the port is held by another program: one clear line with the fix ("Port N is used by another program. Set another port in `~/.wfm/config/settings.json`."). Never a quiet switch to a random port.
 - Because of bookmarks, the page login is a **cookie**, not a token in the URL. `wfm` opens the browser with a one-time link that sets the cookie. Every API call still checks the cookie and the origin.
 
 ## Layers and where things live
 
-**Four layers**, later ones win. The fourth one, **local**, is new compared to the vision: private settings for one project, like Claude Code's `settings.local.json`.
+**Layers**, later ones win. **Local only for now (decided on 2026-12-09):** wfm keeps nothing in the repository (vision section 7).
 
 | Layer | What | Where |
 |---|---|---|
 | built-in | shipped defaults, replaced on every update | inside the installed app |
 | user | the person's settings for all projects | `~/.wfm/config/` |
-| project | what the user chose to share with the team (for example shared memory notes) | `<Project>/.wfm/`, committed with the repository |
-| local | the person's settings, workflows, actions and private notes for one project | `~/.wfm/data/projects/<project id>/` |
+| local | the person's settings, workflows, actions and notes for one project | `~/.wfm/data/projects/<project id>/` |
+| *project (later)* | *kept free: what a team shares in the repository* | *`<Project>/.wfm/`, not used now* |
 
-- **Local is the default for everything about a project.** Many users use the app alone, with no teammates using it.
-- **The project layer is used only when the user explicitly chooses it**, at setup or per item. Anything that can go in the project layer can also stay local. Sharing is the rare case; shared memory notes are the main known one.
-- The local layer lives in the user's data folder, not as an ignored file in the repository. Nothing private can be committed by accident, and all app data stays in one folder (vision section 3).
-- **Memory notes** are either shared (project layer) or private (local layer); the user chooses. The AI may write private notes freely; a note becomes shared only after the user approves it.
+- **Everything about a project is local**, in the user's data folder. Nothing can be committed by accident, and all app data stays in one folder (vision section 3).
+- **Teams share through extensions**: a package with workflows, actions and more, added by each person (`05-config-and-extensions.md`).
+- **Room for a project layer.** Every layer has the same folders, and things are found by name with the later layer winning. A project layer between user and local can be added later without changing that code; project trust is already asked when a project first opens.
+- **Memory notes** are the user's own, in the local layer. Memory as a whole is to be rethought (vision section 8).
+  - **A new note has a small yellow dot** until the user has seen it once (it was on screen in the panel or on the page). The dot is still and sits on the note only, not on the Memory icon: notes never call for attention.
 - Other app data:
   - tasks and history: `~/.wfm/data/projects/<project id>/tasks/`,
   - the generated memory map: in the local layer, never committed,
@@ -115,4 +118,4 @@ user input
 
 - Agents, actions, the AI connector, stop and resume: topic 2.
 - How workflows are written, and skip conditions: topic 5 and the workflow sketch.
-- The default port number and the exact folder layout: topic 6.
+- The default port number and the exact folder layout: settled in `06-modules-and-folders.md`.

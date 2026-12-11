@@ -1,0 +1,99 @@
+.app-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-sidebar {
+  width: var(--sidebar-width);
+  flex: none;
+  overflow-y: auto;
+  padding: 20px var(--space-3);
+  border-right: 1px solid var(--panel-border);
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.app-frame.is-sidebar-hidden .app-sidebar,
+.app-frame.is-sidebar-hidden .app-sidebar-edge {
+  display: none;
+}
+
+/* The side list's and the panel's edges: a thin line that lights up under the mouse and can be dragged. */
+.app-sidebar-edge,
+.app-panel-edge {
+  position: relative;
+  z-index: 10;
+  width: 0;
+  flex: none;
+}
+
+.app-sidebar-edge::after,
+.app-panel-edge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+  transition: background-color var(--motion-fast) ease;
+}
+
+.app-sidebar-edge:hover::after,
+.app-panel-edge:hover::after,
+.app-frame.is-resizing .app-sidebar-edge::after,
+.app-frame.is-resizing .app-panel-edge::after {
+  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+
+.app-frame.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* A tool's panel, docked between the page and the tool strip. */
+.app-panel {
+  width: 400px;
+  flex: none;
+  min-height: 0;
+  border-left: 1px solid var(--panel-border);
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  animation: app-panel-open var(--motion-normal) ease-out;
+}
+
+/* Maximized: the panel fills the page area; the top bar and the tool strip stay. */
+.app-frame.is-panel-maximized .app-sidebar,
+.app-frame.is-panel-maximized .app-sidebar-edge,
+.app-frame.is-panel-maximized .app-panel-edge,
+.app-frame.is-panel-maximized .app-main {
+  display: none;
+}
+
+.app-frame.is-panel-maximized .app-panel {
+  width: auto !important;
+  flex: 1;
+}
+
+@keyframes app-panel-open {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

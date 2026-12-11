@@ -1,0 +1,71 @@
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.file-tree-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.is-folded > .file-tree-list {
+  display: none;
+}
+
+/* Rows like the section list's: same font, size and height. */
+.file-tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 10px 6px calc(10px + var(--depth) * 14px);
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-tree-row:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.file-tree-row.is-current {
+  background: var(--selected-bg);
+  font-weight: 600;
+}
+
+.file-tree-row.is-folder {
+  color: var(--text-muted);
+}
+
+.file-tree-chevron,
+.file-tree-icon {
+  width: 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.is-folded > .is-folder .file-tree-chevron {
+  transform: rotate(-90deg);
+}
+
+.file-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tree-drafts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--comment);
+  font-size: 12px;
+}

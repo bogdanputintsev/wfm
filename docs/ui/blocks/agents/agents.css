@@ -1,0 +1,86 @@
+.agents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A helper agent: a little in, under the main one. */
+.agents-item.is-helper {
+  padding-left: var(--space-5);
+}
+
+.agents-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: 14px;
+}
+
+.agents-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.agents-doing {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-item.is-quiet .agents-name {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* What waits for the user from this agent: its own box, a step deeper than the card, lined up with its name. */
+.agents-body {
+  margin: var(--space-2) 0 var(--space-2) 28px;
+  padding: var(--space-4);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+
+/* A row that opens the agent's own log. */
+a.agents-row {
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--text);
+}
+
+a.agents-row:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+a.agents-row.is-current {
+  background: var(--selected-bg);
+}
+
+/* Stacked, for a narrow column: what the agent does goes under its name. */
+.agents.is-stacked {
+  gap: 2px;
+}
+
+.agents.is-stacked .agents-row {
+  align-items: flex-start;
+}
+
+.agents.is-stacked .status {
+  margin-top: 3px;
+}
+
+.agents-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.agents.is-stacked .agents-doing {
+  font-size: 12.5px;
+}

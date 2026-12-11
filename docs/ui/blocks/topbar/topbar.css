@@ -1,0 +1,105 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--topbar-height);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--panel-border);
+  background: var(--bg);
+}
+
+.topbar-wordmark {
+  margin: 0 var(--space-2) 0 var(--space-1);
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.topbar-wordmark:hover {
+  text-decoration: none;
+}
+
+.topbar-crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.topbar-crumbs .button.is-ghost {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* A small dot between the project and the page. */
+.topbar-separator {
+  width: 4px;
+  height: 4px;
+  flex: none;
+  margin: 0 var(--space-1);
+  border-radius: 50%;
+  background: var(--button-border);
+}
+
+.topbar-crumb {
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-crumb:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.topbar-crumb.is-current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A merge request's number, in the color of the step label above a page title (as the old review's heading). */
+.topbar-number {
+  margin-left: var(--space-2);
+  color: var(--highlight);
+  font-size: 14px;
+}
+
+.topbar-number + .dropdown > .button {
+  padding-left: var(--space-2);
+}
+
+.topbar-note {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Another task needs the user: a small still dot on the task crumb's corner. It never moves or counts. */
+.topbar-crumb-marked {
+  position: relative;
+}
+
+.topbar-dot {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+  pointer-events: none;
+}

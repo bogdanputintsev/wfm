@@ -1,0 +1,95 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+/* A see-through tint, so the hover shows on any background (page, card, panel). */
+.button:hover {
+  border-color: color-mix(in srgb, var(--text) 35%, transparent);
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button.is-small {
+  height: 30px;
+  padding: 0 var(--space-3);
+  font-size: 13px;
+}
+
+.button.is-primary {
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.button.is-primary:hover {
+  border-color: var(--primary-bg);
+  background: color-mix(in srgb, var(--primary-bg) 88%, var(--text));
+}
+
+.button.is-ghost {
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.button.is-ghost:hover {
+  border-color: transparent;
+  background: var(--text-soft);
+  color: var(--text);
+}
+
+.button.is-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #FFFFFF;
+}
+
+.button.is-danger:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 85%, var(--text));
+}
+
+.button.is-icon-only {
+  width: 36px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.button.is-icon-only:hover {
+  border-color: transparent;
+  background: var(--text-soft);
+  color: var(--text);
+}
+
+.button.is-icon-only.is-small {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+/* The small arrow of a button that opens a drop-down. */
+.button-arrow {
+  margin-left: calc(var(--space-1) * -1);
+  font-size: 10px;
+  opacity: 0.7;
+}

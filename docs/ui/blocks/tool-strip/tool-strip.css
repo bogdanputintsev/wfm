@@ -1,0 +1,45 @@
+.tool-strip {
+  display: flex;
+  width: var(--strip-width);
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-left: 1px solid var(--panel-border);
+}
+
+.tool-strip-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.tool-strip-button:hover {
+  background: var(--text-soft);
+  color: var(--text);
+}
+
+.tool-strip-button.is-open {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.tool-strip-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}

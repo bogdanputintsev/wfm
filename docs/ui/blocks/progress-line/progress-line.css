@@ -1,0 +1,29 @@
+.progress-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.progress-line::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: linear-gradient(to right, transparent, var(--accent), transparent);
+  animation: progress-line 1.8s ease-in-out infinite;
+}
+
+@keyframes progress-line {
+  from {
+    left: -30%;
+  }
+
+  to {
+    left: 100%;
+  }
+}

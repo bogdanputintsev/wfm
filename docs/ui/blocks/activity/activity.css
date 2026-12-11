@@ -1,0 +1,267 @@
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A short message from the main agent: plain text after the AI's mark. */
+.activity-message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.activity-message p {
+  margin: 0;
+}
+
+.activity-message-icon {
+  flex: none;
+  width: 16px;
+  margin-top: 4px;
+  color: var(--ai);
+}
+
+/* A burst of work: one row, its actions under it. */
+.activity-work.is-helper {
+  padding-left: var(--space-5);
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% + 16px);
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+button.activity-head {
+  cursor: pointer;
+}
+
+button.activity-head:hover,
+a.activity-head:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.activity-agent {
+  flex: none;
+  font-weight: 600;
+}
+
+.activity-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-work.is-quiet .activity-title {
+  color: var(--text-muted);
+}
+
+.activity-time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.activity-chevron {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  transition: transform var(--motion-normal) ease;
+}
+
+.activity-work.is-folded .activity-chevron,
+.activity-group.is-folded > .activity-group-head .activity-chevron {
+  transform: rotate(-90deg);
+}
+
+/* The actions: a quiet list a step in, on a thin line that ties them to their row. */
+.activity-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-2) 0 0 7px;
+  padding: 0 0 0 20px;
+  border-left: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  font-size: 13px;
+  list-style: none;
+}
+
+.activity-work.is-folded .activity-actions {
+  display: none;
+}
+
+.activity-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.activity-action-icon {
+  flex: none;
+  width: 13px;
+}
+
+.activity-action-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-action-text code {
+  color: var(--text);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+/* A new action slides in softly while the agent works. */
+.activity-action.is-new {
+  animation: activity-arrive 0.4s ease-out;
+}
+
+.activity-counts {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.activity-added {
+  color: var(--added-gutter);
+}
+
+.activity-removed {
+  color: var(--removed-gutter);
+}
+
+/* What waits for the user from this burst: its own box, lined up with the row's text. */
+.activity-body {
+  margin: var(--space-3) 0 var(--space-2) 28px;
+  padding: var(--space-4);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+
+/* What the user sent, in the comment color, so it never passes for the agent's words. */
+.activity-you {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--comment);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+}
+
+.activity-you-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.activity-you-title .icon {
+  color: var(--comment);
+}
+
+.activity-you p {
+  margin: 0;
+}
+
+/* Sent by the main agent to a helper: the AI's color. */
+.activity-you.is-ai {
+  border-left-color: var(--ai);
+  background: var(--ai-bg);
+}
+
+.activity-you.is-ai .activity-you-title .icon {
+  color: var(--ai);
+}
+
+/* A round: a heading over its items, folded once it is over. */
+.activity-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: none;
+  border-bottom: 1px solid var(--panel-border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.activity-group-text {
+  flex: 1;
+  font-size: 13px;
+}
+
+.activity-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-normal) ease;
+}
+
+.activity-fold > .activity {
+  overflow: hidden;
+  padding-top: var(--space-4);
+}
+
+.activity-group.is-folded .activity-fold {
+  grid-template-rows: 0fr;
+}
+
+.activity-group.is-folded .activity-fold > .activity {
+  padding-top: 0;
+}
+
+@keyframes activity-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

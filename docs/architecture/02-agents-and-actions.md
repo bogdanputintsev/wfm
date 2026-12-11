@@ -8,7 +8,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 - The app runs **in the background**, not inside a terminal. `wfm` starts it if needed, opens a tab for the current folder's project and returns right away. It works the same from any folder.
 - **Closing a tab or a terminal never stops anything.**
-- The app stops in three ways only: the stop button on the page, `wfm stop`, or the AI chat skill (which runs `wfm stop`).
+- The app stops in three ways only: the stop button on the page (Settings › General, "The app", next to Open the log), `wfm stop`, or the AI chat skill (which runs `wfm stop`).
 - When the app stops, everything it started stops too: agents, subagents and actions. If the app crashes, Windows ends them as well (job object, see `test-findings.md` section 2).
 - The app's own output goes to a log file in the data folder; the page links to it. The page and `wfm status` always show that the app is running.
 
@@ -25,8 +25,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - Every question the AI would ask in the user's own chat appears on the page, and only the user answers it. While nobody answers, the task waits ("waiting for you"). How the page shows it, calmly: `04-page.md`.
 - **The AI's own mode applies.** By default agents use the permission mode the user set in Claude or Codex (for Claude: manual, auto and so on). The user may override it for the app in the user layer, or for one project in the local layer: "follow the AI's setting" (default), "always ask" or "auto". **The app never changes Claude's or Codex's own files.**
 - Claude's plan mode is not used: planning is a workflow step, and a read-only step gets only read tools.
-- **Workflow steps can only limit.** A step may give its agent fewer tools (a review step gets only read tools, so there is nothing to approve). A step can never let an agent do more than the user's own AI settings allow.
-- **This replaces part of vision section 5**, which said each step lists what its agent may do "without asking".
+- **Workflow steps can only limit.** A step may give its agent fewer tools (a review step gets only read tools, so there is nothing to approve). A step can never let an agent do more than the user's own AI settings allow. In the workflow file this is the step's `uses` (`05-config-and-extensions.md`, "Workflows"); on the page it is "What it can use", switches that only take away.
 - Codex on Windows without its sandbox asks about every file write. The health check says so once and explains how to set up the Codex sandbox; setting it up is the user's choice.
 - The user's allow-list should reach background agents without loading all their plugins (35k tokens to start an agent with the full setup, 8k with a lean one). **Open test:** can Claude load only the user's permission rules? If not, the app reads the rules from the user's Claude settings and passes them at start, unchanged.
 - **Open test:** does `claude -p` work with the user's permission mode (including auto mode) together with our approval handling, and what reaches us when the mode refuses an action? What does Codex offer here?
@@ -38,7 +37,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - Where the AI has short names that always point to its newest model (Claude: `opus`, `sonnet`, `haiku`), the map uses them, so new versions need no update. **Open test:** how Codex lists its models, and whether it has such short names.
 - A user with only one AI gets that AI's model for each level; workflows stay AI-neutral.
 - If a level's model is not on the user's plan, the app takes the next lower level and says so in one line.
-- An exact model may be set only in the user or local layer. A shared project workflow may only suggest a level.
+- An exact model may be set only in the user's settings. A workflow, also one from an extension, may only name a level.
 
 ## Subagents
 
@@ -48,7 +47,8 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## Interrupt and stop
 
-- **Interrupt** works like Esc in a chat: the AI ends its turn, nothing is killed, background work keeps running.
+- **Interrupt** works like Esc in a chat: the AI ends its turn, nothing is killed, background work keeps running. **On the page this is Stop** on a running step and on the Implement page: the agent and its helpers stop and listen, and the user tells it something, lets it go on, or skips the step (`../ui/README.md`, "Implement").
+- **Ask** on the Implement page asks how it goes without stopping the agent: the answer comes from the log, and the work goes on. **Open test:** how to answer from the log while the agent's turn runs (a separate small AI job on the log, or the AI's own way to take a message mid-turn).
 - **Stop** ends the agent's process tree and the actions its task started. It is used:
   - for a stuck agent, when Interrupt does nothing (for example a command waiting for input); the page then offers Stop for that task,
   - when a task is deleted,
@@ -76,18 +76,19 @@ actions:
   run-game:  Scripts/RunGame.bat   (long-running)
 ```
 
-- **Three ways to run one:** as a workflow step, by the agent (`wfm action run tests`), by the user (a button on the page).
+- **Three ways to run one:** as a workflow step, by the agent (`wfm action run tests`), by the user (Run in the Actions panel, in the project folder or in one task's worktree).
 - **The script is a black box.** The app runs the command, saves the full log and reads the exit code. What the script does is the project's business.
-- **Paths are relative to the project root**, the folder that holds `.wfm/`. The app starts every action **inside the task's folder** (the project folder or the task's worktree, which has the same layout). It passes `WFM_TASK_FOLDER` and `WFM_PROJECT_FOLDER` as environment variables. A script with a hard-coded full path, or one that needs files that are not committed, does not work in a worktree; its log shows why.
+- **Paths are relative to the project root**, the top folder of the repository. The app starts every action **inside the task's folder** (the project folder or the task's worktree, which has the same layout). It passes `WFM_TASK_FOLDER` and `WFM_PROJECT_FOLDER` as environment variables. A script with a hard-coded full path, or one that needs files that are not committed, does not work in a worktree; its log shows why.
 - **Actions run separately from the agent.** The agent only asks the app; the app starts the action. Interrupting the agent never touches an action.
-- **Long-running** (a mark in config): the app starts it and returns right away instead of waiting for an end. It runs until a step stops it, its task is done, stopped or deleted, or the app stops. There is no stop button for it on the page: stopping it halfway could break the next step of the workflow.
+- **Long-running** (a mark in config): the app starts it and returns right away instead of waiting for an end. It runs until a step stops it, its task is done, stopped or deleted, the user stops it, or the app stops.
+- **Every running action has Stop** in the Actions panel, long-running ones too: the user decides. A step that still needed it fails like any failed action, with Retry, Skip and Stop.
 - **When a task is done, everything it started has ended:** its long-running actions are stopped, and each agent's process tree ends with its step. A process the agent starts itself, in its own shell, therefore ends with that step (like closing a chat ends its background commands). **A server that must live across steps is a long-running action.**
 - A task ends only when the user ends it (see `01-core-model.md`), so a "try it yourself" step keeps its server alive while the user tests.
-- **An action the user starts from the project page, outside any task, belongs to the project** and runs until the app stops (for example "keep my backend running all day").
+- **An action the user starts from the Actions panel belongs to the project**, not to a task, and runs until it ends, the user stops it, or the app stops (for example "keep my backend running all day").
 - **Output to the agent is short:** exit code, the last lines and the path to the full log. An action may set an **important lines** pattern (for example `Error|FAILED`); our code pulls those lines out of the log and adds them. The agent opens the full log with its normal tools when it needs more.
 - **The full log is always saved, never cut,** and shown on the page.
 - **A project may name an action to run when a new worktree is created** (for example `npm install`). Projects where worktrees do not fit (for example Unreal, with its large build folders that are not committed) simply turn worktrees off.
-- Actions run code. Nothing of a project runs before the user trusts it (`05-config-and-extensions.md`). **Open test:** does Codex load anything from a project folder that runs code without asking?
+- Actions run code. Nothing of a project runs before the user trusts the project, and nothing from an extension before the user trusted it when adding it (`05-config-and-extensions.md`). **Open test:** does Codex load anything from a project folder that runs code without asking?
 
 ## Left for later topics
 

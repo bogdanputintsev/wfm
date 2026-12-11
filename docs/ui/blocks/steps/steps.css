@@ -1,0 +1,128 @@
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps-item {
+  --steps-mark-top: 3px;
+  --steps-open-mark-top: 19px;
+  --steps-mark-size: 16px;
+  --steps-line-gap: 4px;
+  position: relative;
+  display: flex;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+}
+
+/* The thin line that joins the marks, from under one mark to just above the next. */
+.steps-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--steps-mark-top) + var(--steps-mark-size) + var(--steps-line-gap));
+  bottom: var(--steps-line-gap);
+  left: 7.5px;
+  width: 1px;
+  background: var(--panel-border);
+}
+
+/* The mark of an open step sits lower, next to the card's title, so the line before it goes further down. */
+.steps-item:has(+ .steps-item.is-open)::before {
+  bottom: calc(var(--steps-line-gap) - var(--steps-open-mark-top));
+}
+
+.steps-item > .status {
+  margin-top: var(--steps-mark-top);
+}
+
+.steps-item.is-open {
+  --steps-mark-top: var(--steps-open-mark-top);
+}
+
+.steps-item.is-todo .steps-name {
+  color: var(--text-muted);
+}
+
+.steps-line {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.steps-line-head,
+.steps-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.steps-name {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+a.steps-name:hover {
+  text-decoration: underline;
+}
+
+.steps-time {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.steps-summary {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* The open step: a card. */
+.steps-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.steps-item.is-needs-you .steps-card {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--panel-border));
+}
+
+.steps-item.is-failed .steps-card {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--panel-border));
+}
+
+.steps-card-buttons {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+  align-self: center;
+}
+
+.steps-body {
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--panel-border);
+}
+
+.steps-preview {
+  margin-top: var(--space-3);
+}
+
+/* Right under the step's name there is nothing to divide from. */
+.steps-card-head + .steps-body {
+  margin-top: var(--space-2);
+  padding-top: 0;
+  border-top: none;
+}
+
+/* A thin light that runs along the top edge of the running step's card. */

@@ -1,0 +1,90 @@
+/* The same surface as the start box above it, so the two read as one calm column. */
+.problems {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.problems-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+}
+
+.problems-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.problems-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.problems-summary {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.problems-title-row [data-problems-toggle] .icon {
+  transition: transform var(--motion-normal) ease;
+}
+
+.problems.is-folded .problems-title-row [data-problems-toggle] .icon {
+  transform: rotate(-90deg);
+}
+
+/* Folding: the list's height slides between its own height and nothing. */
+.problems-content {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-normal) ease;
+}
+
+.problems.is-folded .problems-content {
+  grid-template-rows: 0fr;
+}
+
+.problems-list {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.problems-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-3) var(--space-1);
+  border-top: 1px solid var(--panel-border);
+  font-size: 14px;
+}
+
+.problems-item:last-child {
+  margin-bottom: var(--space-1);
+}
+
+.problems-item > .status {
+  margin-top: 3px;
+}
+
+.problems-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}

@@ -30,7 +30,7 @@ These four are fixed. They go into the README and CLAUDE.md of the new repositor
 Rules that follow from them:
 
 - **Checks are cheap, AI steps and questions are expensive.** Deterministic checks cost no tokens; add them freely. Each extra AI step, heavy action (like a full test suite after every small change) or question to the user must earn its place.
-- **Nothing goes out without the user seeing it.** Nothing is posted to a git host, and nothing enters shared memory, without the user's action.
+- **Nothing goes out without the user seeing it.** Nothing is posted to a git host, and nothing is written into the repository by wfm, without the user's action.
 - **Nothing is hidden.** Memory notes, agent work, token use and time are visible on the page.
 - **Never quietly half-working.** If something is missing (a login, the code, a tool), the user sees one clear line about it instead of an agent that wanders around.
 - **Never block the user.** Write protective code and think through every possible outcome (a crash, a killed process, a lost login, a broken file, a full disk). Whatever goes wrong, the user is told what happened and can always go on: retry, skip, stop or throw away.
@@ -69,8 +69,8 @@ Agreed terminology. Code, docs and talks use these words.
 | **Action** | a deterministic command the project registers, called by name by steps and agents | build, run app, tests, sanitizers, lint |
 | **Check** | deterministic code that checks or fixes what the AI made | every changed line is on the page |
 | **Entry point** | how the user starts the app | terminal command, skill, web page |
-| **Profile** | the settings for one project, in layers: built-in → user → project | |
-| **Extension** | anything a user or project adds: workflow, view, block, module, connector, action, prompt | |
+| **Profile** | the settings for one project, in layers: built-in → user → local (the user's own for this project) | |
+| **Extension** | anything a user adds: workflow, view, block, module, connector, action, prompt; a team shares them as a package | |
 
 We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI tools like Read and Grep already use it). "Skill" only means the thin entry point inside an AI chat.
 
@@ -80,10 +80,10 @@ We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI to
 - **One agent per task, not per project.** Tasks running in parallel must not share one conversation.
 - **A fresh agent for each heavy step,** handed a small file (for example the approved spec and plan) instead of a long chat history. This saves tokens, makes results steadier and lets steps use different models (cheap for routing, strong for implementing). **(proposal)**
 - **Subagents are our feature, not one AI's.** The app starts and tracks subagents through the connector, so every AI behaves the same.
-- **Permissions are set by the workflow author.** Each step lists what its agent may do without asking (for example: read only; or edit inside the task folder and run named actions). Anything outside that list shows on the page as a request the user approves or denies. This must work the same with Claude, Codex and later AIs.
+- **A workflow step can only take powers away.** Each step lists what its agent can use (for example: read only; or change files and run named actions). What is not listed, the agent does not get at all. What is listed still follows the user's own AI permissions, and every question shows on the page for the user to approve or deny. This must work the same with Claude, Codex and later AIs.
 - **Agents use the app through our own terminal command** (`wfm …`): run actions, read and write memory, start subagents. Any AI that can run a shell can use it, and it costs almost no tokens. **No MCP server for now:** our agents are started by the app and told about the command in their instructions, so MCP would add nothing for them. It only makes sense later if the user's own plain AI chat, outside the app, should use app parts like memory. The agent-facing commands sit behind one layer, so an MCP wrapper can be added then without changes elsewhere.
 - **AI work is a job.** A module's AI work is always: instructions and context in, a result file out, then our checks. The app's background agent and the agent of an AI chat run the same job. **When a session starts from an AI chat, the chat's own agent does the work** (it already has the context, and a second agent would pay twice). There is no second mode per module.
-- **Tasks survive restarts, crashes and updates.** State is saved to files after every step. After a restart, a step that was running shows as "interrupted"; resume either continues the AI's own conversation through its CLI's resume feature (when the connector supports it, to save tokens) or runs the step again from the saved files. **Updating the app while agents work:** a new version needs the app to restart. If steps are running, the app asks: restart now (the running steps are interrupted and resume after the restart) or restart by itself as soon as they finish.
+- **Tasks survive restarts, crashes and updates.** State is saved to files after every step. After a restart, a step that was running shows as "interrupted"; resume either continues the AI's own conversation through its CLI's resume feature (when the connector supports it, to save tokens) or runs the step again from the saved files. **Updating the app while agents work:** a new version needs the app to restart. The app never restarts by itself; the user always starts the restart. If steps are running, the button says so ("Stop 2 tasks and restart"): the running steps are interrupted and can continue after the restart.
 - **Stop works everywhere.** The user can stop a whole task or one step at any moment, also when the agent is stuck: the app ends the agent process and all its subagents itself. What was done so far is kept; the user can resume or throw it away (throwing away also removes the task's worktree).
 - **Health check** when the app starts and before a task begins: AI CLI installed and logged in, host CLI logged in, the agent's folder really holds the code. Problems show as one clear line with the fix (for example "Codex is not logged in, run `codex login`").
 - **Agents see the project rules** from the files the project already has (CLAUDE.md, AGENTS.md, …) plus the memory notes that matter for the step. We do not invent a new rules file. Our own config only adds what is ours (for example "this step must run the `tests` action").
@@ -103,32 +103,34 @@ Most steps only read (review, explain, spec, plan, debug analysis, reviewing a c
 
 ## 7. Config, layers, sharing and trust
 
-**Three layers**, later ones win:
+**Layers**, later ones win:
 
 1. **built-in**: shipped with the app, replaced on every update, never edited by the user,
-2. **user**: `~/.wfm/`,
-3. **project**: a folder inside the repository.
+2. **user**: `~/.wfm/`, for all projects,
+3. **local**: the user's own settings for one project, also under `~/.wfm/`.
 
-Our updates never touch the user or project layer. Defaults and user settings never live in the same place.
+**Local only (decided on 2026-12-09).** wfm keeps nothing in the repository: no folder of its own, nothing that comes in with a `git pull`. Many teams don't want a tool's folder in their repository, and on a client's repository it may not be allowed. Teams share workflows and actions as extensions (a zip or a pip package). A **project layer** (a folder in the repository, shared with the team) is kept free in the design: every layer has the same folders and the same rules, so it can be added later without changing anything else.
+
+Our updates never touch the user's layers. Defaults and user settings never live in the same place.
 
 **Config covers:** which modules are on, connectors and models, workflows, actions, prompts and writing styles, rules, preferences, look (colors, logo, favicon; company branding is just a theme), and **language** (the UI language and the AI's writing language are separate settings). Workflows can be edited on the page with blocks, not only in files.
 
-**Shared vs private:**
+**What is shared:**
 
 | Thing | Where |
 |---|---|
-| Project workflows, rules, actions, custom modules, general project settings | shared (repo) |
-| Project memory notes (tech debt, decisions) | shared (repo, plain text) |
-| Memory map / index | private, rebuilt locally (it is generated; committing it gives big files and merge conflicts) |
-| Personal notes and preferences | private |
-| Which AI and model | the project suggests, the person decides |
-| UI language, look, AI writing language | private |
+| Project rules for the AI | the repository's own files (CLAUDE.md, AGENTS.md), which the team already shares; wfm only reads them |
+| Workflows, actions, custom modules, themes | the user's own; a team shares them as an extension |
+| Project settings | the user's own, for this project |
+| Memory notes and the memory map | the user's own (memory is to be rethought, section 8) |
+| Which AI and model | the person decides |
+| UI language, look, AI writing language | the user's own |
 | History: reviews, diffs, chats, drafts | private |
 | Specs | drafts private; an approved spec can be saved to the repo |
 | Token and time stats | private |
 | Secrets | never in config; only references like "use `glab`'s login" |
 
-**Trust.** Opening a colleague's or a client's repository must not run their code. Project extensions that run code stay off until the user trusts the project (like VS Code's "Do you trust this folder?"):
+**Trust.** Opening a colleague's or a client's repository must not run their code, also not through the AI (Claude's background mode runs a repository's own hooks without asking). So wfm asks **when a project first opens** (like VS Code's "Do you trust this folder?") and **when an extension is added**, where the user sees what it holds and that it runs code. Whether a package runs code:
 
 | Extension | Made of | Runs code on your machine? |
 |---|---|---|
@@ -142,14 +144,16 @@ Our updates never touch the user or project layer. Defaults and user settings ne
 
 With AI writing most code, "do you need to program?" matters little; "does it run code?" decides trust.
 
-**Extension contract.** The extension API has a version. Within one major version we never break it; anything we plan to remove warns for a while first. The **extension check** is deterministic code that validates an extension (files, schema, API version) and says exactly what is wrong; the AI may help fix what it reports. An **extension guide** explains how to write each kind, written for agents as much as for people, and it matches the API version. It must survive updates (the user and project layers keep their own copies where needed). The app ships a **create extension** workflow: describe what you want, the agent writes it, the extension check proves it fits, you see it live.
+**Extension contract.** The extension API has a version. Within one major version we never break it; anything we plan to remove warns for a while first. The **extension check** is deterministic code that validates an extension (files, schema, API version) and says exactly what is wrong; the AI may help fix what it reports. An **extension guide** explains how to write each kind, written for agents as much as for people, and it matches the API version. It must survive updates (the user's layers keep their own copies where needed). The app ships a **create extension** workflow: describe what you want, the agent writes it, the extension check proves it fits, you see it live.
 
 ## 8. Memory
 
-- Stored per project, in the project folder or the user folder (the user chooses).
+**To be rethought.** What memory is for, and whether wfm needs it at all next to CLAUDE.md, AGENTS.md and the AI's own memory, is open; it may be dropped. Until then, the ideas below stand, all local: notes are the user's own and are never shared.
+
+- Stored per project, in the user's folder.
 - **Map:** a map of the project that lets agents find what they need quickly from a local database instead of reading files. The goal is to save a lot of tokens. Like graphify, the base map is built from the files **without AI** and rebuilt when files change; AI only adds deeper links where needed. The user can see the map of the whole project (its look is open).
 - **Notes:** the user can write notes (for example technical debt) and they are available everywhere. Agents get only the notes that matter for the step, not all of them.
-- **The AI may write to the user's private notes freely. A note becomes shared only after the user approves it** (a suggestion accepted with one click; it goes in with the next commit).
+- **The AI may write notes freely**; they are the user's own and stay on their computer.
 - **Memory is never hidden.** The memory page lists every note with who wrote it (the user or the AI), when, and which tasks used it, with edit and delete right there.
 - Optional, like every module and service.
 
@@ -306,7 +310,7 @@ Parts worth carrying over (the architecture step maps each to the new words): th
 8. **Debug.**
 9. **Codex** connector.
 10. **GitHub** connector.
-11. **Memory.** (Note: memory makes every other module cheaper, so it may move earlier once token numbers are known.)
+11. **Memory**, if it stays (section 8). (Note: memory makes every other module cheaper, so it may move earlier once token numbers are known.)
 12. **Full orchestrator.**
 
 Known small problems of today's tool (listed in `docs/known-problems.md`) are fixed while moving the parts they belong to.
@@ -317,7 +321,8 @@ Known small problems of today's tool (listed in `docs/known-problems.md`) are fi
 - Which features, if any, are paid, and how a paid module is unlocked.
 - The spec workflow in detail, and how it relates to the brainstorming skill.
 - The full orchestrator.
-- How the memory map looks, and how it is stored.
+- Memory: whether wfm needs it at all, and if so, how the map looks and how it is stored.
+- A shared project (team) layer in the repository, if teams ask for more than extensions.
 - How the hub looks, and how colleagues' merge requests appear in it in real time (the app has no webhooks on a local machine, so probably by asking the host CLI regularly).
 - How skip conditions are written and checked.
 - How Finish hands comments back to the AI chat that started a session (settled by a throwaway test in step 1).

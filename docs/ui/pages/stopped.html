@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wfm is not running</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /*
+     * What an open tab shows when wfm is gone. The tab can't load anything new, so in the app this page is
+     * drawn by the page's own script, with no top bar or links into the app.
+     */
+    .stopped {
+      display: flex;
+      width: min(560px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-4);
+      margin: 18vh auto var(--space-7);
+    }
+
+    .stopped-hint {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .stopped-hint code {
+      font-family: var(--font-code);
+    }
+
+    .stopped-waiting {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../core/page.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const START_COMMAND = "wfm";
+    const LOG_FOLDER = "~/.wfm/logs/";
+
+    /** The quiet line that says the page comes back by itself, with the mark of something running. */
+    function waiting(text) {
+      return html`<p class="stopped-waiting">${ui.use("status", { state: "running", label: "Waiting for wfm" })}${text}</p>`;
+    }
+
+    const STOPPED_PAGES = {
+      // wfm crashed, or was closed some other way: the tab keeps trying and comes back by itself.
+      "": function () {
+        return html`
+          ${ui.use("page-header", { eyebrow: "wfm", title: "wfm is not running",
+            text: "This tab can't reach wfm. It stopped or crashed. To start it again, run this in a terminal, in any project folder:" })}
+          ${ui.use("command", { text: START_COMMAND })}
+          ${waiting("This page comes back by itself when wfm runs again.")}
+          <p class="stopped-hint">If it crashed, the reason is in the log, in <code>${LOG_FOLDER}</code>. Your tasks are kept, and the ones that were running can go on.</p>
+          <div>${ui.use("button", { label: "Try again", icon: "rotate-right", look: "primary" })}</div>`;
+      },
+      // The user pressed Stop wfm: nothing to wait for.
+      stopped: function () {
+        return html`
+          ${ui.use("page-header", { eyebrow: "wfm", title: "wfm stopped",
+            text: "You stopped wfm, and everything it ran stopped too. To start it again, run this in a terminal, in any project folder:" })}
+          ${ui.use("command", { text: START_COMMAND })}
+          <p class="stopped-hint">You can close this tab.</p>`;
+      },
+      // The user pressed Restart (after an update): the page waits and comes back where it was.
+      restarting: function () {
+        return html`
+          ${ui.use("page-header", { eyebrow: "wfm", title: "wfm is restarting" })}
+          ${waiting("This page comes back by itself in a few seconds, where you were.")}`;
+      }
+    };
+
+    function stoppedPage(stateId) {
+      const draw = STOPPED_PAGES[stateId] || STOPPED_PAGES[""];
+
+      return html`<main class="stopped">${draw()}</main>`;
+    }
+
+    ui.page(stoppedPage);
+  </script>
+</body>
+</html>

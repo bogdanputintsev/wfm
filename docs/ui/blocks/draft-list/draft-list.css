@@ -1,0 +1,17 @@
+.draft-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.draft-list-item + .draft-list-item {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--panel-border);
+}

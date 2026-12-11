@@ -1,0 +1,39 @@
+.watch-out {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 20px 22px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+}
+
+.watch-out-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.watch-out-title {
+  font-size: 18px;
+}
+
+.watch-out-details summary {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.watch-out-details p {
+  margin-top: var(--space-2);
+  font-size: 14px;
+}
+
+.watch-out-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}

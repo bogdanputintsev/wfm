@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/start-box/start-box.css">
+  <link rel="stylesheet" href="../blocks/problems/problems.css">
+  <link rel="stylesheet" href="../blocks/notices/notices.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* Home's own layout: the start box in a calm column, a little above the middle. */
+    .home {
+      display: flex;
+      width: min(720px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: 16vh auto var(--space-7);
+    }
+
+    .home h1 {
+      font-size: 30px;
+      letter-spacing: -0.01em;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/start-box/start-box.js"></script>
+  <script src="../blocks/problems/problems.js"></script>
+  <script src="../blocks/notices/notices.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/progress-line/progress-line.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+
+    const WORKFLOW_CHOICE = {
+      button: { label: "Auto", icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" },
+      width: 340,
+      items: [
+        { label: "Auto", detail: "Picks one from what you write", current: true },
+        { separator: true },
+        { label: "Quick fix", detail: "Implement · Diff" },
+        { label: "Fix a bug, with tests", detail: "Questions · Fix · Diff · Run tests" },
+        { label: "New feature", detail: "Questions · Spec · Plan · Implement · Diff" },
+        { label: "Small tweak", detail: "Implement · Diff" },
+        { label: "Review a merge request", detail: "Review" },
+        { label: "Release check", detail: "Build · Run tests · Static analysis", disabled: true,
+          tip: "Can't run: Static analysis needs pvs-studio. Set where it is in Settings › Tools." },
+        { separator: true },
+        { label: "Manage workflows", icon: "gear", href: "settings.html?state=workflows" }
+      ]
+    };
+
+    const AI_CHOICE = {
+      button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "Level of Claude Code" },
+      width: 260,
+      items: [
+        { label: "Auto", value: "Claude · auto", detail: "Picks the level for each step" },
+        { label: "fast", value: "Claude · fast", detail: "haiku" },
+        { label: "balanced", value: "Claude · balanced", detail: "sonnet", current: true },
+        { label: "strong", value: "Claude · strong", detail: "opus" },
+        { separator: true },
+        { label: "AI settings", icon: "gear", href: "settings.html?state=ai" }
+      ]
+    };
+
+    const FOLDER_CHOICE = {
+      button: { label: "Project folder", icon: "folder", look: "ghost", small: true, tip: "Where the task works" },
+      width: 280,
+      items: [
+        { label: "Project folder", detail: "MyGame, branch main", current: true },
+        { label: "New worktree", detail: "Its own folder and branch" }
+      ]
+    };
+
+    const PROBLEMS = [
+      { level: "error", text: "glab isn't logged in to gitlab.example.com, so merge requests are off.",
+        command: "glab auth login --hostname gitlab.example.com" },
+      { level: "error", text: "Claude Code isn't found on this computer.",
+        action: { label: "AI settings", href: "settings.html?state=ai" } },
+      { level: "error", text: "Static analysis can't run: pvs-studio isn't set. Affects the Release check workflow.",
+        action: { label: "Settings › Tools", href: "settings.html?state=tools" } },
+      { level: "info", text: "Git LFS isn't installed, so pictures stored with LFS show as text in diffs." }
+    ];
+
+    const NOTICES = [
+      { text: "Lost the connection to wfm. Trying again…", waiting: true },
+      { icon: "arrows-rotate", text: "An extension was updated. Restart wfm to use it.",
+        buttons: [{ label: "Restart", attrs: html`data-restart` }] }
+    ];
+
+    function homePage(stateId) {
+      const isEmpty = stateId === "empty";
+      const start = ui.use("start-box", {
+        placeholder: "Describe a bug, a feature or a question, or paste a merge request link",
+        choices: [WORKFLOW_CHOICE, AI_CHOICE, FOLDER_CHOICE]
+      });
+      const problems = stateId === "problems" ? ui.use("problems", { items: PROBLEMS }) : "";
+
+      return ui.use("app-frame", {
+        topbar: { projects: mock.projects },
+        sidebar: ui.use("task-list", { groups: isEmpty ? [] : mock.taskGroups, empty: "No tasks yet." }),
+        main: html`<div class="home"><h1>What do you want to do?</h1>${start}${problems}</div>`,
+        strip: { tools: mock.tools },
+        floating: stateId === "notices" ? ui.use("notices", { items: NOTICES }) : ""
+      });
+    }
+
+    ui.page(homePage);
+
+    // --- the mock's clicks ---
+
+    function startTask() {
+      const folder = document.querySelector(".start-box .dropdown:last-child .button-label").textContent;
+      if (folder !== "Project folder") {
+        return;
+      }
+      ui.showDialog({
+        title: "Another task is changing files in MyGame",
+        text: "Fix importer crash works in the project folder. Start this task in its own worktree, or wait until the other one is done.",
+        buttons: [
+          { label: "Cancel", look: "ghost" },
+          { label: "Wait" },
+          { label: "Start in a worktree", icon: "code-branch", look: "primary" }
+        ]
+      });
+    }
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-start]")) {
+        startTask();
+      }
+      if (event.target.closest("[data-restart]")) {
+        ui.showDialog({
+          title: "Restart wfm now?",
+          text: "1 task is running. It stops now and you can continue it after the restart.",
+          buttons: [{ label: "Cancel", look: "ghost" }, { label: "Stop it and restart", look: "primary" }]
+        });
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.ctrlKey && event.key === "Enter" && event.target.classList.contains("start-box-input")) {
+        startTask();
+      }
+    });
+  </script>
+</body>
+</html>

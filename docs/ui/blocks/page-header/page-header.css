@@ -1,0 +1,47 @@
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.page-header-eyebrow {
+  color: var(--link);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.page-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.page-header-text {
+  max-width: 62ch;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.page-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.page-header-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-header.has-divider {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--panel-border);
+}
+

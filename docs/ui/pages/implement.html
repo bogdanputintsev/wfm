@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Implement · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/agents/agents.css">
+  <link rel="stylesheet" href="../blocks/location/location.css">
+  <link rel="stylesheet" href="../blocks/draft-list/draft-list.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
+  <link rel="stylesheet" href="../blocks/activity/activity.css">
+  <link rel="stylesheet" href="../blocks/composer/composer.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* The step's own layout, like a chat: the log scrolls and stays at its newest end, the box to talk sits under it. */
+    .implement-page {
+      display: flex;
+      height: 100%;
+      flex-direction: column;
+    }
+
+    .implement-log {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .implement-column {
+      display: flex;
+      width: min(760px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-6);
+      margin: 0 auto;
+      padding: var(--space-7) 0 var(--space-5);
+    }
+
+    .implement-bottom {
+      position: relative;
+      width: min(760px, 100% - 48px);
+      margin: 0 auto;
+      /* Room for the design bar under the box (design only). */
+      padding-bottom: 56px;
+    }
+
+    /* Shows only when the user scrolled up, away from the newest part. */
+    .implement-jump {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + var(--space-3));
+      transform: translateX(-50%);
+    }
+
+    .implement-jump .button {
+      background: var(--panel);
+      box-shadow: var(--shadow-float);
+    }
+
+    .implement-done {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      padding: var(--space-4);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-card);
+    }
+
+    .implement-done-text {
+      flex: 1;
+      color: var(--text-muted);
+    }
+
+    /* The agent list in the side column. */
+    .implement-agents-title {
+      margin: 0 0 var(--space-2);
+      padding: 0 var(--space-2);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/agents/agents.js"></script>
+  <script src="../blocks/location/location.js"></script>
+  <script src="../blocks/draft-list/draft-list.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
+  <script src="../blocks/activity/activity.js"></script>
+  <script src="../blocks/composer/composer.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/progress-line/progress-line.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const TASK_TITLE = "Fix importer crash";
+    const BRANCH = "wfm/fix-importer-crash";
+    const PAGE = "implement.html";
+    const DIFF_PAGE = "diff.html";
+    const IMPORTER_FILE = "Source/Import/Importer.cpp";
+    const DIALOG_FILE = "Source/UI/ImportDialog.cpp";
+    const TESTS_FILE = "Tests/ImporterTests.cpp";
+    const STRINGS_FILE = "Source/UI/Strings.h";
+    const TESTS_COMMAND = "Scripts/RunTests.bat Importer";
+
+    /** The states where Claude works; the others wait for the user or are over. */
+    const RUNNING_STATES = ["", "asked", "helper", "scrolled", "fixing"];
+    /** The states where Claude has stopped. */
+    const STOPPED_STATES = ["question", "listening", "error"];
+
+    /** The state drawn now; the mock's clicks and the live work depend on it. */
+    let shownState = "";
+
+    function hrefOf(stateId) {
+      return stateId ? PAGE + "?state=" + stateId : PAGE;
+    }
+
+    function isRunning(stateId) {
+      return RUNNING_STATES.indexOf(stateId) !== -1;
+    }
+
+    function isStopped(stateId) {
+      return STOPPED_STATES.indexOf(stateId) !== -1;
+    }
+
+    /** A value by page state; the running states share the "running" one. */
+    function byState(table, stateId) {
+      return table[stateId] || table.running;
+    }
+
+    /** How the open task shows in the task menu, by page state. */
+    const OPEN_TASK = {
+      question: { detail: "Asks to run a command", state: "needs-you", stateLabel: "Needs you" },
+      listening: { detail: "Listens to you", state: "needs-you", stateLabel: "Needs you" },
+      error: { detail: "A step failed", state: "failed", stateLabel: "Failed" },
+      done: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" },
+      fixing: { detail: "Fixing your comments", state: "running", stateLabel: "Running" },
+      running: { detail: "Implementing", state: "running", stateLabel: "Running" }
+    };
+
+    /** The steps' states in the step crumb's menu, by page state. */
+    const STEP_DETAILS = {
+      question: { Implement: "Needs you", Diff: "Not started" },
+      listening: { Implement: "Needs you", Diff: "Not started" },
+      error: { Implement: "Failed", Diff: "Not started" },
+      done: { Implement: "Done", Diff: "Needs you" },
+      fixing: { Implement: "Running", Diff: "Opens again after the fix" },
+      running: { Implement: "Running", Diff: "Not started" }
+    };
+
+    // --- the agents (the side column) ---
+
+    const CLAUDE_ROW = {
+      question: { doing: "Wants to run a command", state: "needs-you", stateLabel: "Needs you" },
+      listening: { doing: "Stopped, listens to you", state: "needs-you", stateLabel: "Needs you" },
+      error: { doing: "Stopped with an error", state: "failed", stateLabel: "Failed" },
+      done: { doing: "Done in 11 min", state: "done", stateLabel: "Done" },
+      fixing: { doing: "Disabling Import while the path is empty", state: "running", stateLabel: "Working" },
+      running: { doing: "Showing the error in the import dialog", state: "running", stateLabel: "Working" }
+    };
+
+    /** The helper that looks for other callers: done once Claude got past the dialog, stopped when Claude stopped. */
+    function callersState(stateId) {
+      if (stateId === "question" || stateId === "done" || stateId === "fixing") {
+        return { doing: "Found no other callers", state: "done", stateLabel: "Done" };
+      }
+      if (isStopped(stateId)) {
+        return { doing: "Stopped", state: "stopped", stateLabel: "Stopped" };
+      }
+
+      return { doing: "Looking for other callers of LoadAsset", state: "running", stateLabel: "Working" };
+    }
+
+    function agentList(stateId) {
+      const items = [
+        Object.assign({ name: "Claude", href: hrefOf(""), current: stateId !== "helper" }, byState(CLAUDE_ROW, stateId)),
+        Object.assign({ name: "Explore", helper: true, href: hrefOf("helper"), current: stateId === "helper" }, callersState(stateId)),
+        { name: "Explore", helper: true, href: "#", doing: "Read the import dialog and its tests", state: "done", stateLabel: "Done" }
+      ];
+      if (stateId === "fixing") {
+        items.splice(1, 0, { name: "Explore", helper: true, href: "#", doing: "Read the strings in Strings.h", state: "done", stateLabel: "Done" });
+      }
+
+      return html`<p class="implement-agents-title">Agents</p>${ui.use("agents", { stacked: true, items: items })}`;
+    }
+
+    // --- what Claude did (the log) ---
+
+    function read(target) {
+      return { kind: "read", target: target };
+    }
+
+    function edit(target, added, removed) {
+      return { kind: "edit", target: target, added: added, removed: removed };
+    }
+
+    function search(target) {
+      return { kind: "search", target: target };
+    }
+
+    const FIRST_WORK = [
+      { work: "Read the project's notes", state: "done", stateLabel: "Done", time: "1 min", actions: [read("CLAUDE.md"), read("Docs/Importer.md")] },
+      { message: "The importer is in Source/Import. Assets are loaded by LoadAsset, and the import dialog passes it the path the user picked." },
+      { work: "Looked at the import flow", state: "done", stateLabel: "Done", time: "1 min", actions: [read("Source/Import/ImportFlow.cpp"), search("ImportDialog")] },
+      { message: "I'll find where the importer reads the path, make it refuse an empty one, and show the error in the import dialog." },
+      {
+        work: "Read 3 files and searched the code", state: "done", stateLabel: "Done", time: "1 min",
+        actions: [read(IMPORTER_FILE), read("Source/Import/Importer.h"), search("LoadAsset("), read("Source/Core/AssetPath.h")]
+      },
+      { agent: "Explore", helper: true, work: "Read the import dialog and its tests", state: "done", stateLabel: "Done", href: "#" },
+      { message: "The crash is in LoadAsset: it opens the path without checking it. I'll return early with an error there." },
+      {
+        work: "Edited the importer", state: "done", stateLabel: "Done", time: "2 min",
+        actions: [edit(IMPORTER_FILE, 22, 4), edit(IMPORTER_FILE, 6, 1)]
+      },
+      { message: "I'll ask a helper to check the other callers of LoadAsset while I do the dialog." }
+    ];
+
+    /** The helper's row in Claude's log: a link to its own log. */
+    function callersRow(stateId) {
+      const state = callersState(stateId);
+
+      return { agent: "Explore", helper: true, href: hrefOf("helper"), work: state.doing, state: state.state, stateLabel: state.stateLabel };
+    }
+
+    /** The dialog's work. While Claude works, the live mock adds the actions after the first two one by one. */
+    const DIALOG_ACTIONS = [read(DIALOG_FILE), edit(DIALOG_FILE, 4, 1), read(STRINGS_FILE), edit(DIALOG_FILE, 5, 1)];
+    const ACTIONS_SHOWN_FIRST = 2;
+
+    function dialogWork(stateId) {
+      const rows = {
+        listening: { state: "needs-you", stateLabel: "Needs you", work: "Stopped, listens to you" },
+        error: {
+          state: "failed", stateLabel: "Failed", work: "Stopped with an error",
+          body: ui.use("request", {
+            text: "Claude Code quit after 4 minutes. The log has the details.",
+            buttons: [
+              { label: "Try again", icon: "rotate-right", look: "primary" },
+              { label: "Skip this step" },
+              { label: "Open the log", icon: "file-lines", look: "ghost" }
+            ]
+          })
+        },
+        running: { state: "running", stateLabel: "Working", work: "Showing the error in the import dialog" }
+      };
+
+      return Object.assign({ open: true, actions: DIALOG_ACTIONS.slice(0, ACTIONS_SHOWN_FIRST) }, byState(rows, stateId));
+    }
+
+    const WORK_BEFORE_TESTS = FIRST_WORK.concat([
+      { agent: "Explore", helper: true, work: "Found no other callers of LoadAsset", state: "done", stateLabel: "Done", href: hrefOf("helper") },
+      { work: "Showed the error in the import dialog", state: "done", stateLabel: "Done", time: "3 min", actions: DIALOG_ACTIONS },
+      { work: "Added a test for the empty path", state: "done", stateLabel: "Done", time: "1 min", actions: [edit(TESTS_FILE, 5, 0)] },
+      { message: "Now I'll run the importer tests to check the fix." }
+    ]);
+
+    const ROUND_ONE = WORK_BEFORE_TESTS.concat([
+      { work: "Ran the importer tests: all 14 pass", state: "done", stateLabel: "Done", time: "1 min", actions: [{ kind: "run", target: TESTS_COMMAND }] },
+      { message: "Done. LoadAsset refuses an empty path, the dialog shows the error, and a test covers it. All importer tests pass." }
+    ]);
+
+    const DIFF_COMMENTS = [
+      { location: { path: DIALOG_FILE, line: 31 }, text: "Also disable the Import button while the path is empty." },
+      { location: { path: IMPORTER_FILE, line: 24 }, text: "Use the text from Strings.h, so the message can be translated." }
+    ];
+
+    const RUN_TESTS_REQUEST = {
+      command: TESTS_COMMAND,
+      buttons: [
+        { label: "Allow", look: "primary" },
+        { label: "Allow for this task" },
+        { label: "Deny", look: "ghost", follow: true }
+      ],
+      follow: {
+        field: { label: "What should Claude do instead?", kind: "textarea", rows: 2, placeholder: "Optional" },
+        buttons: [{ label: "Send", look: "primary" }]
+      }
+    };
+
+    function claudeLog(stateId) {
+      if (stateId === "question") {
+        return WORK_BEFORE_TESTS.concat([
+          { work: "Wants to run a command", state: "needs-you", stateLabel: "Needs you", body: ui.use("request", RUN_TESTS_REQUEST) }
+        ]);
+      }
+      if (stateId === "done") {
+        return ROUND_ONE;
+      }
+      if (stateId === "fixing") {
+        return [
+          { group: "Round 1", text: "Changed 3 files · 11 min", folded: true, items: ROUND_ONE },
+          {
+            group: "Round 2", text: "Your 2 comments from the diff", items: [
+              { you: "Your comments from the diff", body: ui.use("draft-list", { items: DIFF_COMMENTS }) },
+              { message: "I'll take the message from Strings.h and disable Import while the path is empty." },
+              { agent: "Explore", helper: true, work: "Read the strings in Strings.h", state: "done", stateLabel: "Done", href: "#" },
+              {
+                work: "Disabling Import while the path is empty", state: "running", stateLabel: "Working", open: true,
+                actions: [edit(IMPORTER_FILE, 1, 1), read(DIALOG_FILE), edit(DIALOG_FILE, 3, 0)]
+              }
+            ]
+          }
+        ];
+      }
+
+      return FIRST_WORK.concat([callersRow(stateId), dialogWork(stateId)]);
+    }
+
+    /** The helper's own log: what Claude asked it, then its work. */
+    const HELPER_LOG = [
+      { you: "Claude asked", fromAi: true, body: html`<p>Find every caller of LoadAsset outside the importer and tell if any of them can pass an empty path.</p>` },
+      { work: "Searched the code", state: "done", stateLabel: "Done", time: "1 min", actions: [search("LoadAsset("), search("LoadAsset (")] },
+      { message: "LoadAsset is called from 3 places outside the importer. I'll check if any of them can pass an empty path." },
+      {
+        work: "Reading the callers", state: "running", stateLabel: "Working", open: true,
+        actions: [read("Source/Editor/AssetBrowser.cpp"), read("Source/Game/LevelLoader.cpp")]
+      }
+    ];
+
+    /** A question the user asked while Claude works: answered from the log, and the work goes on. */
+    function askedThread() {
+      return ui.use("thread", {
+        kind: "ai",
+        title: "Asked while it works",
+        messages: [
+          { author: "You", text: "How far are you? Anything risky so far?" },
+          {
+            author: "Claude",
+            text: "The importer part is done: LoadAsset refuses an empty path. Now I'm showing the error in the import dialog; "
+              + "a test and the test run come next. Nothing risky: only the importer and the dialog changed."
+          }
+        ]
+      });
+    }
+
+    function doneBar() {
+      return html`
+        <div class="implement-done">
+          ${ui.use("status", { state: "done", label: "Done" })}
+          <span class="implement-done-text">Implement is done: 3 files changed. Check them in the diff; your comments go back to Claude.</span>
+          ${ui.use("button", { label: "Open the diff", icon: "arrow-right", iconAfter: true, look: "primary", href: DIFF_PAGE })}
+        </div>`;
+    }
+
+    // --- the page ---
+
+    function header(stateId) {
+      if (stateId === "helper") {
+        return ui.use("page-header", {
+          eyebrow: "Helper · started by Claude",
+          title: "Explore",
+          text: "Looks for other callers of LoadAsset. Its result goes back to Claude.",
+          meta: [{ icon: "clock", text: "2 min" }],
+          divider: true
+        });
+      }
+      const time = { done: "Took 11 min", fixing: "Round 2 · 1 min", running: "6 min" };
+
+      return ui.use("page-header", {
+        eyebrow: "Fix a bug · Step 1",
+        title: "Implement",
+        text: "The importer crashes when the asset path is empty. It should show an error instead.",
+        meta: [
+          { icon: "robot", text: "Claude · balanced", tip: "The AI and its level" },
+          { icon: "clock", text: byState(time, stateId) },
+          { icon: "code-branch", text: BRANCH, tip: "Works in its own worktree" }
+        ],
+        divider: true
+      });
+    }
+
+    function logOf(stateId) {
+      const items = stateId === "helper" ? HELPER_LOG : claudeLog(stateId);
+
+      return html`
+        ${header(stateId)}
+        ${ui.use("activity", { items: items })}
+        ${stateId === "asked" ? askedThread() : ""}
+        ${stateId === "done" ? doneBar() : ""}`;
+    }
+
+    /** The box to talk, by page state. Asking never stops the work; Stop does, and then Claude listens. */
+    function composerOf(stateId) {
+      const ask = { label: "Ask", icon: "paper-plane", look: "primary", attrs: html`data-composer-ask` };
+      if (stateId === "listening") {
+        return {
+          state: "needs-you",
+          note: "Claude stopped and listens. Your message goes to Claude.",
+          placeholder: "Tell Claude what to change",
+          buttons: [
+            { label: "Skip this step", look: "ghost" },
+            { label: "Go on without a message" },
+            { label: "Send", icon: "paper-plane", look: "primary" }
+          ]
+        };
+      }
+      if (isRunning(stateId)) {
+        const stop = { label: "Stop", icon: "stop", tip: "Stop Claude and its helpers to tell Claude something", attrs: html`data-stop-step` };
+
+        return { note: "Ask how it goes. Claude keeps working while you ask.", placeholder: "Ask about the work", buttons: [stop, ask] };
+      }
+      const notes = {
+        question: "Claude waits for your answer above. You can still ask about the work.",
+        error: "Ask what went wrong, or try again above.",
+        done: "Ask about the work, for example why a file changed."
+      };
+      // Something above is the main button now (Allow, Try again, Open the diff).
+      ask.look = "secondary";
+
+      return { note: notes[stateId], placeholder: "Ask about the work", buttons: [ask] };
+    }
+
+    function implementPage(stateId) {
+      shownState = stateId;
+      const openTask = Object.assign({ title: TASK_TITLE }, byState(OPEN_TASK, stateId));
+
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [
+            { label: TASK_TITLE, menu: mock.openTaskMenu(openTask), tip: "Switch task", dot: mock.othersNeedYou(openTask) },
+            { label: "Implement", menu: mock.taskStepsMenu("Implement", byState(STEP_DETAILS, stateId)), tip: "Go to another step" }
+          ],
+          actions: [mock.taskMenu(false)]
+        },
+        sidebar: agentList(stateId),
+        main: html`
+          <div class="implement-page">
+            <div class="implement-log" data-log>
+              <div class="implement-column">${logOf(stateId)}</div>
+            </div>
+            <div class="implement-bottom">
+              <span class="implement-jump" data-jump hidden>
+                ${ui.use("button", { label: "Jump to the latest", icon: "arrow-down", small: true })}
+              </span>
+              ${ui.use("composer", composerOf(stateId))}
+            </div>
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(implementPage);
+
+    // --- staying at the newest end of the log ---
+
+    /** How far from the end the user must scroll before Jump to the latest shows. */
+    const JUMP_SHOW_PX = 120;
+
+    function isNearEnd(log) {
+      return log.scrollHeight - log.scrollTop - log.clientHeight < JUMP_SHOW_PX;
+    }
+
+    function scrollToEnd(log) {
+      log.scrollTop = log.scrollHeight;
+    }
+
+    document.addEventListener("scroll", function (event) {
+      if (event.target.matches && event.target.matches("[data-log]")) {
+        document.querySelector("[data-jump]").hidden = isNearEnd(event.target);
+      }
+    }, true);
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-stop-step]")) {
+        ui.redraw("listening");
+      }
+      if (event.target.closest("[data-composer-ask]") && isRunning(shownState)) {
+        ui.redraw("asked");
+      }
+      if (event.target.closest("[data-jump]")) {
+        const log = document.querySelector("[data-log]");
+        log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+      }
+    });
+
+    // --- the live work (mock: new actions arrive while the agent works) ---
+
+    /** The pause between two actions while the agent works. */
+    const ACTION_MS = 1800;
+    /** How long the last action stays before the mock plays again from the start. */
+    const REPLAY_MS = 3500;
+    /** What arrives live in the open row, by page state. */
+    const LIVE_ACTIONS = {
+      "": DIALOG_ACTIONS.slice(ACTIONS_SHOWN_FIRST),
+      asked: DIALOG_ACTIONS.slice(ACTIONS_SHOWN_FIRST),
+      scrolled: DIALOG_ACTIONS.slice(ACTIONS_SHOWN_FIRST),
+      helper: [read("Source/Tools/BatchImport.cpp")]
+    };
+
+    function wait(milliseconds) {
+      return new Promise(function (resolve) {
+        window.setTimeout(resolve, milliseconds);
+      });
+    }
+
+    /** The action list of the row the agent works on now (the last one at work). */
+    function liveList() {
+      const marks = document.querySelectorAll(".activity-work:not(.is-helper) .status.is-running");
+      const mark = marks[marks.length - 1];
+
+      return mark ? mark.closest(".activity-work").querySelector(".activity-actions") : null;
+    }
+
+    async function playLiveWork(list, actions, log) {
+      const holder = document.createElement("div");
+      holder.innerHTML = ui.use("activity", { items: [{ work: "", state: "running", open: true, actions: actions }] }).toString();
+      const arriving = Array.from(holder.querySelectorAll(".activity-action"));
+
+      while (list.isConnected) {
+        for (const action of arriving) {
+          await wait(ACTION_MS);
+          if (!list.isConnected) {
+            return;
+          }
+          const wasAtEnd = isNearEnd(log);
+          action.classList.add("is-new");
+          list.appendChild(action);
+          if (wasAtEnd) {
+            scrollToEnd(log);
+          }
+        }
+        await wait(REPLAY_MS);
+        arriving.forEach(function (action) {
+          action.remove();
+        });
+      }
+    }
+
+    function onDraw() {
+      const log = document.querySelector("[data-log]");
+      if (!log || log.dataset.ready) {
+        return;
+      }
+      log.dataset.ready = "true";
+      // The log opens at its newest end, like a chat; "scrolled" shows the user away from it.
+      if (shownState === "scrolled") {
+        log.scrollTop = 0;
+        document.querySelector("[data-jump]").hidden = false;
+      } else {
+        scrollToEnd(log);
+      }
+      const list = liveList();
+      const actions = LIVE_ACTIONS[shownState];
+      if (list && actions) {
+        playLiveWork(list, actions, log);
+      }
+    }
+
+    new MutationObserver(onDraw).observe(document.getElementById("app"), { childList: true });
+    onDraw();
+  </script>
+</body>
+</html>

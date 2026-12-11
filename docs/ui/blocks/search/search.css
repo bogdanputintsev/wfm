@@ -1,0 +1,27 @@
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.search:focus-within {
+  border-color: var(--text-muted);
+}
+
+.search input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}

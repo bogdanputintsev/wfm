@@ -1,0 +1,155 @@
+.code-view {
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.code-view-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.code-view-path {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-view-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* The whole-file comment button comes last, after a thin line. */
+.code-view-file-actions {
+  display: inline-flex;
+  padding-left: 10px;
+  border-left: 1px solid var(--panel-border);
+}
+
+.code-view-lines {
+  padding: var(--space-2) 0;
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.code-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 48px 20px 1fr;
+  min-width: max-content;
+}
+
+.code-number {
+  padding-right: var(--space-3);
+  color: var(--text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.code-sign {
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.code-text {
+  padding-right: var(--space-5);
+  white-space: pre;
+}
+
+/* A changed line: its color, and a bar on its left edge that goes on under its comments. */
+.code-line.is-added,
+.code-threads.is-added {
+  background: var(--added-bg);
+  box-shadow: inset 3px 0 0 var(--added-gutter);
+}
+
+.code-line.is-added .code-sign {
+  color: var(--added-gutter);
+}
+
+.code-line.is-removed,
+.code-threads.is-removed {
+  background: var(--removed-bg);
+  box-shadow: inset 3px 0 0 var(--removed-gutter);
+}
+
+.code-line.is-removed .code-sign {
+  color: var(--removed-gutter);
+}
+
+/* The line's own buttons sit over its line numbers and show only under the mouse. */
+.code-line-actions {
+  position: absolute;
+  top: -4px;
+  left: 6px;
+  display: none;
+  gap: 2px;
+}
+
+.code-line:hover .code-line-actions {
+  display: flex;
+}
+
+.code-line-actions .button {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--panel-border);
+  color: var(--comment);
+}
+
+.code-line-actions [data-line-ask] {
+  color: var(--ai);
+}
+
+.code-gap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0;
+  padding: 2px 0 2px 60px;
+  background: var(--text-soft);
+  color: var(--text-muted);
+  font-family: var(--font-text);
+  font-size: 12.5px;
+}
+
+/* Threads under a line: plain text, not code, lined up with the code. */
+.code-threads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-5) var(--space-3) 116px;
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.code-threads:empty {
+  display: none;
+}
+
+.syn-keyword {
+  color: var(--syn-keyword);
+}
+
+.syn-string {
+  color: var(--syn-string);
+}
+
+.syn-comment {
+  color: var(--syn-comment);
+}
+
+.syn-number {
+  color: var(--syn-number);
+}

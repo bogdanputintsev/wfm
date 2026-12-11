@@ -1,0 +1,54 @@
+.ai-cursor {
+  position: relative;
+  display: inline-block;
+  width: 2px;
+  height: 1.25em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+}
+
+/* The caret. It blinks only while the AI thinks, and stays still while text arrives. */
+.ai-cursor::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--ai);
+  content: "";
+  animation: ai-cursor-blink 1.2s ease-in-out infinite;
+}
+
+.ai-cursor.is-typing::before {
+  animation: none;
+}
+
+/* The name flag sits on top of the caret, its corner pointing at it. */
+.ai-cursor-flag {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--ai);
+  color: var(--bg);
+  font-family: var(--font-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ai-cursor-flag .icon {
+  width: 11px;
+  height: 11px;
+}
+
+@keyframes ai-cursor-blink {
+  50% {
+    opacity: 0.25;
+  }
+}

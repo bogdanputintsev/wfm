@@ -4,65 +4,76 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## Layout
 
-Each browser tab shows one project (`01-core-model.md`). Inside a tab:
+Each browser tab shows one project (`01-core-model.md`). Every page sits in the same frame (`../ui/blocks/app-frame/`):
 
-- **Home page** (the hub): a top bar, a list on the left and the input box in the middle.
-  - The list holds the project's tasks grouped as waiting for you, running, interrupted and done, plus the merge requests. "New task" sits on top.
-  - The input box has the workflow (auto by default), the AI and level, and where the task works (project folder or worktree). Quick starts below it: fix a bug, new feature, small tweak, review an MR, just talk.
-- **Task page**: the module's own page, with the shell's top on it.
-  - **Review and diff stay as they are today**: the list of steps on the left with its marks and numbers, the page header, the drafts count, Previous and Next.
-  - **The top bar**: hide-the-list button, the logo, then "project / task" (the review keeps its own heading: "Review !123 · title · author"). The logo and the project name lead home; there is no separate back button. On the right: the **Settings** button and the module's main button (Finish, Publish). Light or dark is a user setting, not a button.
-  - **A thin bar under the top bar** shows the workflow's steps with the current one marked. It appears only when the task has more than one step. While an agent works, the agent's status shows on its right (what it does, tokens, time); when no agent works, there is no status.
-- **Settings** (a page, designed later): user and project settings, among them **creating and editing workflows** and **defining actions**. These are setup work on a full page, not something done next to a task.
+- **The top bar**: the button that hides the side list, the wordmark (it leads home), the project switcher, then where the page is as crumbs. The task crumb is a menu that switches to another task; a step's crumb goes to the task's overview or to another step. On the right: the page's own buttons, **Settings**, then **Stop wfm**, which asks first. Light or dark is a setting, not a button.
+- **The side list** on the left, which the user can hide and resize. On Home and on a task's overview it lists the project's tasks in groups: **Needs you** (a question, a result to read, a failed step, a task stopped when wfm restarted), **Running**, **Merge requests**, **Done**. A step page puts its own list there: the review's sections, the implement page's agents.
+- **The page** in the middle, and **the tool strip** on the right edge (below).
+
+The pages:
+
+- **Home**: "What do you want to do?" and the start box: what the user wants, in their own words, and three choices under it: the workflow (Auto by default; one that can't run is greyed with its reason), the AI's level, and where the task works (the project folder or a new worktree). Under it, the health box, only when there is a problem.
+- **A task opens where the user is needed**: a step page that waits for the user (diff, review) opens directly; otherwise the task's **overview**: its steps joined by a line, the one that runs or waits open as a card with a short preview, Stop while it runs and a button to its full page. Every step has its full page: Implement (a chat with the agent), Diff, Review, and so on.
+- **Settings** (`05-config-and-extensions.md`): settings for all projects and for this project, among them **workflows** (with their editor) and **actions**. These are setup work on a full page, not something done next to a task.
+- **Setup** when a project first opens (`06-modules-and-folders.md`, "Setup").
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| A's home (task list on the left) with today's review and a new top | review stays as it is; the home list shows what waits at a glance | **chosen** |
-| One side list that changes with the page (A) | one structure everywhere, but the review's list moves one level deeper | home page only |
-| Task tabs under the top bar (B) | one click between tasks, but crowded after about 6, and closing a tab vs ending a task is unclear | rejected |
-| Home dashboard with cards (C) | room for merge requests, but less clear than a list | top bar and steps bar only |
+| The task list on the left, a task's steps on its overview, crumbs to move between steps | what waits shows at a glance; each step gets the whole page | **chosen** |
+| A steps bar under the top bar on every task page | always shows where the task is, but one more bar; the overview and the step crumb do the same | rejected |
+| Task tabs under the top bar | one click between tasks, but crowded after about 6, and closing a tab vs ending a task is unclear | rejected |
+| Home dashboard with cards | room for merge requests, but less clear than a list | rejected |
 
-The final look is in `../design/` (see "The design folder" below).
+The final look is in `../ui/` (see "The design pages" below).
+
+## Marks for states
+
+One small round mark tells a state everywhere: a task in the list, a step, an agent, an action's run (`../ui/blocks/status/`).
+
+- **Needs you**: an amber dot. **Failed**: a red dot. **Running**: a grey dot that breathes. **Done**: a still, fainter grey dot. **Stopped**: a grey square.
+- Only needs you and failed have color, and only running moves, because the user waits for it. Every mark has a label for screen readers and as a tooltip.
 
 ## The tool strip
 
 Like the tool window bar of a JetBrains IDE: a thin strip of icon buttons on the right edge of every page. An icon does nothing until clicked; then its panel opens next to the strip.
 
-- **Tasks** is the first panel: every task of the project with its state, and a click opens the task. The panel is only a list; nothing is answered there.
-- Each state has its own color **and its own shape**, so it reads without color too: waiting for you (yellow, "?"), running (teal ring), interrupted (red, "!"), done (green check).
-- **Memory** and **Actions** are panels too, because they are used next to a task: look up a note, run the tests, read a log. **Agent activity** shows what the agent does in full. What each panel holds is decided with its module or service.
+- **Actions**: run the project's actions in the project folder or a task's worktree, Stop what runs, read the logs of earlier runs, and add or change an action (a shortcut to Settings).
+- **Memory**: look up, add and change notes. Memory as a whole is still to be rethought (vision section 8).
+- **Tasks are not a panel**: they are in the side list. **Agents are not a panel**: they are on their step's page (Implement), where each one opens its own log.
+- **A panel is its own kind of extension**: anyone can add one. Docked on the right, resized by dragging, maximized with F, one open at a time, never opening by itself: `06-modules-and-folders.md`, "Panels".
 
 ## When an agent asks a question
 
 Calm by default: the app never pulls the user away from what they are doing.
 
-- **The question of the task the user is looking at** shows as a card at the top of the page of the step that asks, and stays until answered. Questions come only from steps where the agent changes things (implement, a fix round), never from reading pages like the diff. The card's look will still change. It shows exactly what the agent wants (the full command, or the file and its change) and why, in the agent's words. The answers follow the AI chat:
+- **A question sits in the step that asks**: on the Implement page in the log, right under the burst of work that led to it, and on the task's overview in the step's card. It stays until answered. Questions come only from steps where an agent changes things, never from reading pages like the diff. It shows exactly what the agent wants (the full command, or the file and its change) and why, in the agent's words. The answers follow the AI chat:
   - **Allow**,
   - **Allow for this task** (like the chat's "don't ask again", but it ends with the task, because the app never writes to Claude's or Codex's settings),
   - **Deny**, with an optional line telling the agent what to do instead. Hidden on Codex, which cannot receive it (`test-findings.md` section 1).
-- **A question or a finished step in another task** never pops up, moves or counts. The only sign is **one small still dot on the Tasks icon**, and only when another task needs the user. Someone who works on one task at a time never sees it.
-- **The user chooses** in the user settings: the dot (default), the dot plus a browser notification while the tab is hidden, or nothing.
+- **A question or a finished step in another task** never pops up, moves or counts. The task moves to Needs you in the side list. When the list is not on screen (on a step page), **one small still amber dot** sits on the task crumb. Someone who works on one task at a time never sees it.
+- **Browser notifications** are chosen per kind in Settings › Notifications (a task needs you, is done, a step failed, …); the dot always shows.
 - The tab title does not change.
 - Questions are always answered on their own task's page, never from a list.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Tool strip with a Tasks panel, one still dot | calm; the user looks when they choose | **chosen** |
+| The Needs you group in the side list, and one still dot on the task crumb when the list is hidden | calm; the user looks when they choose | **chosen** |
+| A Tasks panel on the tool strip with a dot on its icon | calm too, but the task list is one click away instead of always in view | rejected |
 | A "Waiting" button with a count in the top bar | always in view, but a number is made to pull the eye and breaks focus | rejected |
 | Popups or slide-ins for other tasks | nothing is missed, but every one breaks focus | rejected |
 | A count in the tab title | seen from other programs, but one more thing pulling at the user | rejected |
 
-## The design folder
+## The design pages
 
-- **The final look lives in `docs/design/`** as real HTML pages, built from the old review page's own stylesheet, colors, fonts and Font Awesome icons, so the current look is kept. Any agent reads the exact look from the code; anyone opens the pages in a browser. Artifacts and canvases are used only to choose between options.
-- **Built close to the way the app will build pages** (they still use JavaScript templates and short names; the app uses HTML templates and `wfm.` names, see below):
-  - `theme/` (colors, fonts, sizes, icons), `shell/` (the frame), `blocks/` (shared building blocks), `modules/<name>/` (a module's own parts).
-  - **A page is data**: a tree of parts, each naming its template. **Templates** have a prefix (`shell.`, `blocks.`, `<module>.`); how they are written: "Templates, page data and a module's files" below. All text is escaped; HTML comes only from templates.
-  - **Ways to customize:** a theme (colors, fonts, logo; a company look such as Green:Code is just a theme), a module's own templates in the frame's slots, or replacing one template by defining it under the same name. Which layer may replace what is part of the extension contract (topic 5).
-- **The first job of step 2 (the new base):** turn the design pages into the app's real page files: HTML template files, `wfm.` names and behaviors, as decided below. Until then they stay JavaScript templates and show only the look; nobody copies their way of building pages into the app.
-- **Review and diff keep today's look.** Agents do not redesign them; only the project owner asks for changes.
-- **Shells only:** home, the task frame, panels, the question card, settings, setup pages, the health line, empty states. Later modules get their design right before they are built (vision section 9).
-- `docs/design/` says how things look; the architecture documents say how they behave. When they disagree about behavior, the architecture documents win. The design is edited like code; tweaks are normal.
+- **The final look lives in `docs/ui/`** as real HTML pages, built from the old review page's own colors, fonts and Font Awesome icons. Any agent reads the exact look from the code; anyone opens the pages in a browser. How to open them, every block and every page with its states: `../ui/README.md`. Artifacts and canvases are used only to choose between options.
+- **Built close to the way the app will build pages**, but still look-only mocks (JavaScript templates: `ui.define` and `ui.use`; the app uses HTML templates and full names such as `wfm.blocks.code-view`, see below and `06-modules-and-folders.md`):
+  - `theme/` (colors, fonts, sizes, icons), `core/` (safe templates, base styles, the design bar), `blocks/<name>/` (one block per folder: its script and its styles), `pages/` (one file per screen).
+  - **Templates** escape all text; HTML comes only from templates.
+  - **Ways to customize:** a theme (colors, fonts, logo; a company look is just a theme), a module's own blocks, or replacing one block by defining it under the same name. Which layer may replace what is part of the extension contract (topic 5).
+- **The first job of step 2 (the new base):** turn the design pages into the app's real page files: HTML template files, `wfm.` names and behaviors, as decided below. Until then they only show the look; nobody copies their way of building pages into the app.
+- **The pages are redone one at a time with the project owner**, and each is confirmed before the next starts. Agents do not redesign a confirmed page on their own.
+- **What is designed now:** Home with the health box, a task's overview, Implement, Diff, Review, Settings (with the workflow editor), the setup pages, the Actions and Memory panels, the page shown when wfm has stopped, notices and dialogs. Later modules get their design right before they are built (vision section 9).
+- `docs/ui/` says how things look; the architecture documents say how they behave. When they disagree about behavior, the architecture documents win. The design is edited like code; tweaks are normal.
 
 ## Live updates
 
@@ -71,6 +82,7 @@ The page shows what happens as it happens: agent text, tool calls, approvals, lo
 - **One connection for all tabs of the app.** A small shared script in the browser (a SharedWorker) holds one Server-Sent Events stream to the app and hands each tab the events of its own project.
 - Why not one stream per tab: without HTTP/2 a browser keeps at most 6 connections to one server, shared by all its tabs, and Python's built-in server has no HTTP/2. With about 6 tabs open, the app would freeze with no error.
 - **Every event has a number.** After a lost connection or an app restart (an update), the page asks for everything after the last number it saw and catches up without a reload. If the gap is too old, the page loads the current state again.
+- **While the app can't be reached,** the page shows a calm banner and keeps trying. When the app was stopped or crashed, an already open tab replaces its content with a small page of its own (it can't load a new one): the app is not running, the command to start it, where the log is, and Try again; it also comes back by itself when the app runs again. After Stop wfm it only says how to start it again; after Restart it waits and comes back where the user was (`docs/ui/pages/stopped.html`).
 - A browser without SharedWorker falls back to asking every second.
 - Modules never see which way is used: it sits in one small layer of the page, so it can change later.
 - **Open test:** does the shared stream reach hidden tabs right away in Chrome, Edge and Firefox (the dot and the notification without delay)?
@@ -85,14 +97,13 @@ The page shows what happens as it happens: agent text, tool calls, approvals, lo
 
 A task page has two layers.
 
-- **The app draws the frame**, the same on every task page:
-  - the top bar,
-  - the steps bar (it belongs to the task's workflow and spans several modules, because each step runs its own module),
-  - one message spot at the top of the page for whatever needs the user: the agent's question card, or an error with Retry, Skip and Stop,
-  - the tool strip and its panels.
-- **The module draws only its own step**: the list on the left, the page content and Previous / Next. It builds them from the shared blocks, so a new module looks like review and diff without copying them.
-- **Why:** questions, errors and Stop look and work the same in every module, including modules written by others. No module can hide them.
-- **Still customizable:** a module adds its own templates, and replacing one template (for example the top bar) is still possible (who may do it: topic 5).
+- **The app draws the frame**, the same on every page:
+  - the top bar, the side list, the tool strip and its panels, notices and dialogs,
+  - **a task's overview** (its steps, and in each step what waits for the user),
+  - **what waits for the user**, one shared block (`request`): a question, an error with Retry, Skip and Stop, the agent listening after Stop. It sits in the step it belongs to: in the step's card on the overview and, on an agent's page, in its log.
+- **The module draws only its own step page**: its list on the left, the page content and Previous / Next. It builds them from the shared blocks, so a new module looks like review and diff without copying them.
+- **Why:** questions, errors and Stop look and work the same in every module, including modules written by others. No module can hide them: the overview is always the app's own page.
+- **Still customizable:** a module adds its own blocks, and replacing one block (for example the top bar) is still possible (who may do it: topic 5). The whole shell can be replaced too, if the new one keeps the required spots (`06-modules-and-folders.md`, "The shell").
 
 | Approach | Trade-off | Decision |
 |---|---|---|
@@ -123,9 +134,9 @@ Templates only draw. Anything a part does after it is drawn is a **behavior**, t
   - A JavaScript template stays allowed for the rare part that really needs logic.
   - The server puts all templates a page needs into the page when it loads, so there are no extra requests.
 - **The server builds the page data.** The module's Python side builds the tree of parts; the page only draws it and runs the behaviors. The server knows the task's state, so after a restart the page just asks again. Untrusted text is handled in one place, and modules are tested in Python without a browser.
-- **A module's page files** sit in its own folder, for example `modules/review/page/`: its templates (`.html`), its behaviors (`behaviors.js`) and its styles (`review.css`).
+- **A module's own blocks** sit in its own folder, for example `modules/review/blocks/`: per block a template (`.html`), its styles (`.css`) and, if needed, its behavior (`.js`). Every block, anywhere, has this shape (`06-modules-and-folders.md`).
 - **Load order:** theme, shell, blocks, then the current module's files. Only the module of the current page is loaded. Everything is served by the app itself.
-- **What loads later wins.** A project's own `shell.topbar` loads after the shell and replaces it (who may do that: topic 5).
+- **What loads later wins.** A project's own `wfm.shells.default.topbar` loads after the shell and replaces it (who may do that: topic 5).
 
 | Approach | Trade-off | Decision |
 |---|---|---|
@@ -136,10 +147,10 @@ Templates only draw. Anything a part does after it is drawn is a **behavior**, t
 
 ## Names and versions
 
-- **A name starts with its owner.** Everything built into the app starts with `wfm.`: `wfm.shell.topbar`, `wfm.blocks.page-header`, `wfm.review.comment-box`. An extension's parts start with its own name. So it is always clear what is built in and what is someone's own. The same rule covers templates, behaviors and actions (`wfm.task.finish`).
-- **Replacing keeps the name**: a project's own top bar is defined as `wfm.shell.topbar`. Nobody else may add new names under `wfm.`; the app refuses them.
-- **Stable names**: everything under `wfm.shell.` and `wfm.blocks.` (templates and behaviors) with their data fields, listed in one place. A module's own parts are internal unless the module marks one as stable.
-- **Every stable template has a version.** Adding a field keeps it; removing or renaming something raises it. A replacement says which version it was made for. If it is older, the health line says so calmly ("your `wfm.shell.topbar` was made for version 2, now 3") and the page still works. A replacement of a name that no longer exists is reported the same way, never ignored silently. This is how WooCommerce handles shops' own copies of its templates.
+- **A name is owner . kind . item, taken from the folders** (`06-modules-and-folders.md`, "Names"). Everything built into the app starts with `wfm.`: `wfm.shells.default.topbar`, `wfm.blocks.page-header`, `wfm.modules.review.blocks.comment-box`. An extension's parts start with its own name. So it is always clear what is built in and what is someone's own. A block's behavior has the block's name; page actions are named the same way (`wfm.task.finish`).
+- **Replacing keeps the name**: a project's own top bar is the file `blocks/wfm.shells.default.topbar.html`. Nobody else may add new names under `wfm.`; the app refuses them.
+- **Stable names**: everything under `wfm.shells.default.` and `wfm.blocks.` (blocks and behaviors) with their data fields, listed in one place. A module's own parts are internal unless the module marks one as stable.
+- **Every stable block has a version.** Adding a field keeps it; removing or renaming something raises it. A replacement says which version it was made for. If it is older, the health box says so calmly ("your `wfm.shells.default.topbar` was made for version 2, now 3") and the page still works. A replacement of a name that no longer exists is reported the same way, never ignored silently. This is how WooCommerce handles shops' own copies of its templates.
 
 ## Left for later
 

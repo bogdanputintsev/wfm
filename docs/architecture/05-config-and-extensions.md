@@ -1,6 +1,8 @@
 # 5. Config and extensions
 
-Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with the project owner on 2026-12-03. Builds on `01-core-model.md` to `04-page.md`. The four layers (built-in → user → project → local, local by default) are in `01-core-model.md`.
+Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with the project owner on 2026-12-03. Builds on `01-core-model.md` to `04-page.md`. The layers (built-in → user → local; a project layer is kept free for later) are in `01-core-model.md`.
+
+**Local only (decided on 2026-12-09).** wfm keeps nothing in the repository. Every setting, workflow, action and note is the user's own, on their computer. Sharing happens through extensions (a zip or a pip package). The layer design stays, so a shared project (team) layer can be added later without changing how things are found and combined.
 
 ## Files
 
@@ -14,14 +16,14 @@ workflows/fix-bug.json   one workflow
 actions/tests.json       one action
 ```
 
-  Sharing one workflow with the team is moving one file from the local layer to the project layer.
+  One item is one file, so it is easy to put into an extension, or into a shared layer if one comes later.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| JSON, one file per item | built into Python; easy to share one item | **chosen** |
+| JSON, one file per item | built into Python; one item is easy to move or pack | **chosen** |
 | TOML | comments, nicer to write by hand, but not in Python 3.10 and never writable without a package | rejected |
 | YAML | comments, but needs a package | rejected |
-| One big file per layer | one place to look, but sharing one workflow means splitting a file | rejected |
+| One big file per layer | one place to look, but moving one workflow means splitting a file | rejected |
 
 ## How layers combine
 
@@ -36,7 +38,7 @@ local:                               notifications dot + browser
 result:    port 7300,  theme light,  notifications dot + browser
 ```
 
-- **Named items** (workflows, actions, templates) are **replaced whole, by name**. A local `fix-bug` workflow replaces the project's `fix-bug` completely; two halves are never mixed, because the result could not be predicted. A step the team adds later does not reach a local copy, so the Settings page says "your copy replaces the team's" with a button to drop the copy.
+- **Named items** (workflows, actions, blocks, prompts, packages) are **replaced whole, by name**; two halves are never mixed, because the result could not be predicted. This is for extension authors (a package may replace a `wfm.` block). **The Settings page never makes a replacing copy:** Make a copy gives a new workflow with its own name, and the original stays as it is.
 - **Turning off a built-in item**: `"enabled": false` in a higher layer.
 
 ## The Settings page
@@ -44,69 +46,70 @@ result:    port 7300,  theme light,  notifications dot + browser
 The user changes a setting; they never have to think about layers.
 
 - **Every setting lives in exactly one place.** The groups on the left are in two sections:
-  - **Me**: the user's own settings for all projects (General, AI, Tools), saved in the user layer,
-  - **the project's name**: the user's own settings for this project (Project, Git and hosts, Workflows, Actions, Memory, Modules), saved in the local layer. Nobody else sees them.
-- **A few personal settings may differ for one project** (for example the permission mode or notifications). In the project's section the choice reads "Same as all projects (Auto)"; picking another value applies to this project only, picking "Same as all projects" goes back.
-- **Sharing with the team exists only for workflows, actions and memory notes**: each item has a tag (**built-in**, **team** or **only me**) and buttons.
-  - **Share with the team** moves the file to the project layer; making it private moves it back.
-  - **Editing a team item** asks: "change it for the whole team" (edits the shared file, which the user commits) or "only for me" (a local copy that replaces it). The team's copy then shows greyed out, "replaced by your copy", with a button to drop the own copy.
-- Plain settings are never shared from the page.
-- The look: `../design/pages/settings.html`, `settings-project.html` and `settings-workflows.html`.
+  - **All projects**: General, Notifications, AI, Tools, Workflows, Actions, Extensions, saved in the user layer,
+  - **This project · its name**: Project, Git and hosts, Workflows, Actions, Extensions, saved in the local layer.
+- **Each page shows only its own section's items.** All projects › Workflows lists the user's workflows for every project and the built-in ones; This project › Workflows lists only the ones for this project. A task can follow both. Actions and extensions work the same way. **New workflow**, **New action** and **Add extension** save where the page is, so they never ask.
+- **A few settings may differ for one project** (for example the AI, the permission mode or notifications). In the project's section the choice reads "Same as all projects (Auto)"; picking another value applies to this project only, picking "Same as all projects" goes back.
+- **All projects › Workflows** has two small headings, Yours and Built-in (no tags on the rows). Only the user's own can be edited; a built-in one can be copied or turned off.
+- **Workflows and actions that came with an extension** sit with the user's own, on the page of the section the extension was added in; they show no label of where they came from. They stay linked to the extension: they update with it and go away when it is removed. They can be copied or turned off, not edited; a copy is the user's own.
+- **Actions** are listed in Settings like workflows (title, command, the `...` menu) and run from the Actions panel. The panel keeps **New action** and Edit as a shortcut; a new action made there is saved for the open project only. **Memory notes** have no group in Settings: they are added and changed in their panel.
+- The look: `../ui/pages/settings.html`, one state per group; the list of pages and states is in `../ui/README.md`.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Two sections, Me and the project; every setting in one place | nothing to learn; the words say whose a setting is | **chosen** |
+| Two sections, All projects and This project; every setting in one place | nothing to learn; the words say where a setting applies | **chosen** |
 | A switch for who a change is for, with "from:" on every setting (VS Code) | every setting can be set in every layer, but the user has to understand layers | rejected: confusing |
 
 ## Trust
 
-Opening someone else's repository must not run their code.
+Opening someone else's repository must not run their code. Nothing of wfm's comes from a repository, but the repository can still run code through the AI: in background mode Claude skips its own "do you trust this folder?" question and runs the repository's `.claude/settings.json` hooks (`test-findings.md` section 1). So trust is asked at two moments:
 
-- **The first time a project opens, its setup page asks for trust**, together with confirming the host (`03-git-and-hosts.md`). It warns plainly that the project's files can run commands on this machine.
-  - **Trust**: the project opens and everything works, the team's shared actions and page changes included.
-  - **Not now**: the project does not open; nothing runs. The user goes back to the project list.
-- This question also stands in for Claude's and Codex's own "do you trust this folder?", which background mode skips (`test-findings.md` section 1).
-- **The answer is saved in the local layer**, never in the repository: a repository cannot trust itself.
-- **A review never uses the shared folder from the code under review.** The project layer always comes from the user's own checkout, so an MR that adds a harmful action cannot run it on the reviewer's machine.
+- **The first time a project opens**, its setup page asks for trust (`06-modules-and-folders.md`, "Setup"). It warns plainly that the project's own files, such as the AI's project settings and the scripts actions run, can run commands on this machine.
+  - **Trust**: the project opens and everything works.
+  - **Not now**: the project does not open; nothing runs. The user goes back to the project they came from; on the very first project the setup page says the project was not opened.
+  - This question stands in for Claude's and Codex's own folder trust. Until the user trusts a project, no agent loads the project's own AI settings.
+  - **The answer is saved in the local layer**, never in the repository: a repository cannot trust itself.
+- **When an extension is added**: Add shows what the package holds and says plainly that it runs code on this machine (`06-modules-and-folders.md`, "Adding, turning off, removing, updating"). Nothing in a package runs before that. It is added where the page is: All projects › Extensions or This project › Extensions; both stay on the user's computer.
+- **Setup and both questions can't be replaced** by an extension, so no package can fake them.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Ask once when the project first opens; nothing runs until trusted | one simple rule; replaces the AI's own folder trust | **chosen** |
-| A restricted mode: text and workflows on, code-running shared items off | the project opens at once, but a table of what works to understand | rejected |
-| Ask again whenever shared actions or page changes arrive with a pull | safer, but the user is asked often | rejected |
+| Ask once when a project first opens, and when an extension is added | two clear moments; covers the AI's own folder trust that background mode skips | **chosen** |
+| Ask only when an extension is added | one question less, but a repository's AI hooks could run without anyone asking | rejected |
+| A restricted mode: the project opens, its AI settings stay off | opens at once, but some things quietly work differently | rejected |
 
 ## Extensions
 
 How someone adds their own things to wfm, and what they may change.
 
 - **Two sizes:**
-  - **Single files** for small things: one workflow, one action, one prompt, one replaced template. Dropped into a layer's folder, they work.
-  - **A package** for bigger things: a module, a connector, a theme, or a kit of actions, templates and a theme together. A folder with an `extension.json` (name, version, which wfm versions it works with, what it holds), shared or installed as one piece. A paid `wfm-pro` is a package too (vision section 15).
+  - **Single files** for small things: one workflow, one action, one prompt, one replaced block. Dropped into a layer's folder, they work.
+  - **A package** for bigger things: modules, panels, services, connectors, blocks, shells, a theme, or a kit of workflows and actions a team shares. A folder (or a zip of it) with an `extension.json` (name, version, which wfm versions it works with), shared and added as one piece. The folders inside say what it holds. A paid `wfm-pro` is a package too (vision section 15). The full package shape, names, adding and removing: `06-modules-and-folders.md`.
 
 ```
 acme-kit/
-  extension.json      name, version, works with wfm 1.x
-  actions/deploy.json
-  templates/topbar.html
+  extension.json                       name, version, works with wfm 1.x
+  actions/deploy.json                  acme-kit.actions.deploy
+  blocks/wfm.shells.default.topbar.html   replaces the built-in top bar
   theme/colors.css
 ```
 
-- **Fixed places.** Every layer has one folder (`01-core-model.md`), and inside it the same subfolders:
+- **Fixed places.** Every layer has one folder (`01-core-model.md`), and inside it the same subfolders, so a new layer needs no new rules:
 
 ```
 settings.json
 workflows/      one file per workflow
 actions/        one file per action
 prompts/        one file per prompt or writing style
-templates/      replaced or extra templates
+blocks/         replaced or extra blocks
 extensions/     packages, one folder each
 ```
 
   A file in the wrong place is reported by the health check, never ignored silently.
 - **Packages installed with pip** are found through Python's entry points (`importlib.metadata`, in the standard library), the way pytest finds its plugins.
-- **Everything is found by name, and the higher layer wins**, for single files and packages alike. Names start with their owner (`04-page.md`, "Names and versions").
-- **Everything may be replaced by name**, built-in workflows and `wfm.` templates included, **except the setup and trust page**: otherwise a project could fake the question that protects the user.
-- The contract has a version, the extension check and the extension guide (vision section 7). Stable templates carry their own versions (`04-page.md`).
+- **Everything is found by name, and the higher layer wins**, for single files and packages alike. A name is owner . kind . item, taken from the folders (`06-modules-and-folders.md`, "Names").
+- **Everything may be replaced by name**, built-in workflows and `wfm.` blocks included, **except the setup page and the trust question when adding an extension**: otherwise a package could fake the question that protects the user.
+- The contract has a version, the extension check and the extension guide (vision section 7). Stable blocks carry their own versions (`04-page.md`).
 
 | Approach | Trade-off | Decision |
 |---|---|---|
@@ -123,24 +126,32 @@ One file per workflow, for example `workflows/fix-bug.json`:
   "title": "Fix a bug",
   "about": "A bug with known steps to reproduce it.",
   "steps": [
-    { "id": "questions", "module": "wfm.questions", "level": "balanced",
+    { "id": "questions", "run": "wfm.modules.questions", "level": "balanced",
       "skip": "the bug report already says how to reproduce it" },
-    { "id": "implement", "module": "wfm.implement", "level": "strong",
-      "may": ["edit", "action:tests"] },
-    { "id": "diff", "module": "wfm.diff" },
-    { "id": "tests", "action": "tests", "ifFails": "implement" }
+    { "id": "implement", "run": "wfm.modules.agent", "level": "strong",
+      "uses": ["edit", "actions.tests"] },
+    { "id": "diff", "run": "wfm.modules.diff", "backTo": "implement" },
+    { "id": "tests", "run": "actions.tests", "backTo": "implement" }
   ]
 }
 ```
 
 - **`about`**: one line; auto mode reads it to pick the workflow for what the user typed.
-- **A step runs a `module` or an `action`** (`01-core-model.md`), always by its full name (`wfm.diff`, `greencode.diff`), so two with the same short name never mix.
+- **`run`**: the module or action the step runs (`01-core-model.md`), always by its full name. The kind is part of the name (`wfm.modules.diff`, `actions.tests`), so one field is enough and two things never mix (`06-modules-and-folders.md`, "Names").
+- **`with`**: values for the action's parameters or the module's options (`06-modules-and-folders.md`), for example `{ "run": "wfm.modules.spec", "with": { "kind": "plan" } }`.
 - **`id`** is only a label inside the file, used to jump back. One workflow may use the same module twice.
+- **`name`**: what the page calls the step, for example "Fix" for an agent step; without it, the name of what it runs.
+- **`prompt`**: an agent step can start from another prompt, by its name, for example the root-cause prompt Debug uses; without it, the usual one.
 - **`level`**: `fast`, `balanced` or `strong`, never a model (`02-agents-and-actions.md`).
-- **`may`**: what the step's agent may do without asking. Reading is always allowed; a step adds `edit` and named actions. It can only limit the user's own AI settings, never go beyond them.
-- **Workflow names follow the owner rule**: built-in `wfm.fix-bug`, from a package `greencode.fix-bug`, the user's or project's own files without a prefix (`fix-bug`). A file named `wfm.fix-bug.json` replaces the built-in one.
+- **`uses`**: what an agent step can use besides reading: `edit` (change files), `commands` (run any command) and actions by name (`actions.tests`). Without `uses`, nothing is taken away. It only takes powers away (`02-agents-and-actions.md`, "Permissions"):
+  - **what it leaves out, the agent does not get at all** (Claude's tool list, Codex's sandbox), so nothing in a prompt or a file can talk the agent into it;
+  - **what it lists still follows the user's own AI permissions**, so the agent asks on the page unless the user's settings allow it.
+  - A workflow for all projects can name only actions for all projects; a project's workflow can name both.
+  - **Open test:** agents run actions through the `wfm` command, which is a shell command. A step without `commands` must still let `wfm action run` through and nothing else: on Claude by a rule given at start, on Codex by answering its approval requests. Commands the user's own allow-list lets through do not reach us, so they must be blocked at start too.
+- **`backTo`**: where the workflow goes when the step ends with "needs another round" (diff with comments, try with Still broken, failed tests). Only steps that can send the work back have it (diff, try, actions), and it names an earlier step that made the changes (an agent step); the rule without it: `06-modules-and-folders.md`, "Going back".
+- **Workflow names follow the name rule**: built-in `wfm.workflows.fix-bug`, from a package `acme.workflows.fix-bug`, the user's own files without an owner (`workflows.fix-bug`). A file named `wfm.workflows.fix-bug.json` replaces the built-in one.
 
-**Steps go in a straight line.** The only jump is `ifFails` on an action step: go back to an earlier step. No general branches or loops; a module's own rounds (diff fix rounds) stay inside its step. A straight line can be drawn and edited as blocks on the Settings page and read by anyone.
+**Steps go in a straight line.** The only jump is `backTo`: go back to an earlier step. No general branches or loops. A straight line can be drawn and edited as blocks on the Settings page and read by anyone.
 
 **Skipping a step:**
 
@@ -151,7 +162,7 @@ One file per workflow, for example `workflows/fix-bug.json`:
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| A straight line with "if it fails, go back" | easy to read and to edit as blocks | **chosen** |
+| A straight line with "go back" (`backTo`) | easy to read and to edit as blocks | **chosen** |
 | Branches and loops (a graph) | can express anything, but hard to read and to edit on a page | rejected |
 | Skip conditions in plain words, checked by a quick AI, plus code rules | covers real cases; the user sees why and can undo | **chosen** |
 | Code rules only | fully predictable, but only a short list of facts | rejected |
@@ -183,10 +194,10 @@ What an action does is in `02-agents-and-actions.md`. One file per action, for e
 - **Where the program is found:**
   - a name without `/` comes from the PATH (`git`, `clang-tidy`),
   - a path with `/` is relative to the project root (`Scripts/RunTests.bat`),
-  - a program elsewhere on the machine is named as a tool: `{tool:pvs-studio}`. The shared file only names it in `"tools"` and says what it is; each person sets its path in Settings › Tools (user layer, `"tools": { "pvs-studio": "C:/..." }`). If it is not set, the action stops with "Static analysis needs pvs-studio. Set where it is in Settings › Tools." and a button to that place.
+  - a program elsewhere on the machine is named as a tool: `{tool:pvs-studio}`. The action only names it in `"tools"` and says what it is (so it also works when it comes in an extension); each person sets its path in Settings › Tools (user layer, `"tools": { "pvs-studio": "C:/..." }`). If it is not set, the action stops with "Static analysis needs pvs-studio. Set where it is in Settings › Tools." and a button to that place.
 - **Folders:** the action runs in the task's folder unless it sets `"folder"`. `{taskFolder}`, `{projectFolder}` and `{logFolder}` (where this run's log is saved) can be passed as arguments.
 - **Parameters** let one action do more than one thing (only the importer tests after a change, all tests at the end). They are filled by:
-  - a workflow step: `{ "action": "tests", "with": { "filter": "Importer" } }`,
+  - a workflow step: `{ "run": "actions.tests", "with": { "filter": "Importer" } }`,
   - the agent: `wfm action run tests --filter Importer`,
   - the user: the action's button opens a small form.
 - **Every parameter says what it allows**: a list of values, a simple pattern, or a built-in check such as "a path inside the task folder". Anything else is refused with a clear message before anything runs. The default allows letters, digits and `_ - . / *`. The agent fills parameters, and a list of words is not enough on Windows: `.bat` files read their arguments again through `cmd`.
@@ -195,4 +206,4 @@ What an action does is in `02-agents-and-actions.md`. One file per action, for e
 |---|---|---|
 | A list of words with checked parameters | an agent cannot add a second command | **chosen** |
 | One command string through a shell (npm scripts, VS Code tasks) | familiar, but anything an agent puts in a parameter could run | rejected |
-| Full paths to outside tools in the shared file | simple, but wrong on every other machine | rejected; tools are named and each person sets the path |
+| Full paths to outside tools in the action | simple, but wrong on every other machine once it is shared in an extension | rejected; tools are named and each person sets the path |

@@ -1,0 +1,107 @@
+.panel {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px var(--space-3) 10px var(--space-4);
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.panel-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.panel-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.panel-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A search line takes the room the buttons leave. */
+.panel-bar-row .search {
+  flex: 1;
+}
+
+/* Something at the right end of a bar row: New action. */
+.panel-bar-end {
+  margin-left: auto;
+}
+
+.panel-bar-label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.panel-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+/* A heading over a part of the panel, the same as a group of the task list. */
+.panel-body h3 {
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font-family: var(--font-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* A few fields that belong together in a form, for example one parameter of an action. */
+.panel-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-small);
+}
+
+.panel-group-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.panel-group-title code {
+  font-family: var(--font-code);
+}
+
+/* A form's buttons: Save first, Delete after it. */
+.panel-buttons {
+  display: flex;
+  gap: var(--space-2);
+}

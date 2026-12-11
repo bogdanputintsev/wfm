@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/section-list/section-list.css">
+  <link rel="stylesheet" href="../blocks/file-tree/file-tree.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/pager/pager.css">
+  <link rel="stylesheet" href="../blocks/card/card.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/callout/callout.css">
+  <link rel="stylesheet" href="../blocks/location/location.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
+  <link rel="stylesheet" href="../blocks/code-view/code-view.css">
+  <link rel="stylesheet" href="../blocks/watch-out/watch-out.css">
+  <link rel="stylesheet" href="../blocks/draft-list/draft-list.css">
+  <link rel="stylesheet" href="../blocks/explain-offer/explain-offer.css">
+  <link rel="stylesheet" href="../blocks/skeleton/skeleton.css">
+  <link rel="stylesheet" href="../blocks/ai-cursor/ai-cursor.css">
+  <link rel="stylesheet" href="../blocks/result/result.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* The review's own layout, as the old review tool: the section takes the whole width next to the list,
+       Previous / Next stay at the bottom of the window. */
+    .review-page {
+      display: flex;
+      min-height: 100%;
+      flex-direction: column;
+    }
+
+    .review {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 20px;
+      padding: 32px 24px 24px;
+    }
+
+    .review-prose {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      max-width: 90ch;
+    }
+
+    .review-prose.is-lead {
+      font-size: 17px;
+    }
+
+    .review-prose code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--text-soft);
+    }
+
+    .review-buttons {
+      display: flex;
+      gap: var(--space-2);
+    }
+
+    .review-tree {
+      margin-top: var(--space-4);
+    }
+
+    /* A part that was just written slides in once; nothing else moves. */
+    .review-new {
+      animation: review-arrive 420ms ease-out both;
+    }
+
+    .review-live {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    @keyframes review-arrive {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/section-list/section-list.js"></script>
+  <script src="../blocks/file-tree/file-tree.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/pager/pager.js"></script>
+  <script src="../blocks/card/card.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/callout/callout.js"></script>
+  <script src="../blocks/location/location.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
+  <script src="../blocks/code-view/code-view.js"></script>
+  <script src="../blocks/watch-out/watch-out.js"></script>
+  <script src="../blocks/draft-list/draft-list.js"></script>
+  <script src="../blocks/explain-offer/explain-offer.js"></script>
+  <script src="../blocks/skeleton/skeleton.js"></script>
+  <script src="../blocks/ai-cursor/ai-cursor.js"></script>
+  <script src="../blocks/result/result.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/progress-line/progress-line.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const TASK_TITLE = "Review !127 Garage capacity limit";
+    const PAGE = "review.html";
+    const GARAGE_FILE = "Source/Garage/Garage.cpp";
+    const EDITOR_FILE = "Tools/GarageEditor.cpp";
+    const PUBLISH_DELAY_MS = 1200;
+
+    /** How many changed files the merge request has, shown in the offer to explain it. */
+    const CHANGED_FILES_COUNT = 10;
+
+    /** How the task shows in the side list and the task menu, by page state. */
+    const OPEN_TASK = {
+      writing: { detail: "Claude writes the review", state: "running", stateLabel: "Running" },
+      published: { detail: "Published", state: "needs-you", stateLabel: "Needs you" },
+      other: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" }
+    };
+
+    /** The explained review's sections in reading order; state: the page state that shows it, none if not drawn. */
+    const READING_ORDER = [
+      { key: "brief", state: "brief", label: "Brief" },
+      { key: "watch-out", state: "watch-out", label: "Watch out" },
+      { key: "whats-new", label: "What's new" },
+      { key: "your-comments", label: "Your comments" },
+      { key: "full-garage", label: "A full garage says so" },
+      { key: "park-throws", state: "step", label: "Park throws when full" },
+      { key: "finish", state: "finish", label: "Finish" }
+    ];
+
+    /** The section each page state shows. */
+    const CURRENT_OF = { brief: "brief", "watch-out": "watch-out", step: "park-throws", finish: "finish" };
+
+    /**
+     * The states where Claude's explanation is being written or is ready. Finish keeps the list the user came from:
+     * "finish" shows it after the explanation, "finish-files" after Files.
+     */
+    const EXPLAINED_STATES = ["writing", "brief", "watch-out", "step", "finish"];
+
+    /** The states that show Files, or the offer to explain: their Finish keeps the file tree. */
+    const FILES_STATES = ["", "explain", "finish-files", "published"];
+
+    function hrefOf(stateId) {
+      return stateId ? PAGE + "?state=" + stateId : PAGE;
+    }
+
+    /** Where Finish goes from a state: it keeps the list the user came from. */
+    function finishHref(stateId) {
+      return hrefOf(FILES_STATES.indexOf(stateId) === -1 ? "finish" : "finish-files");
+    }
+
+    // --- the side list ---
+
+    /**
+     * Files (only the code, no AI, ready at once) or Explanation (the walk-through Claude writes, only when asked).
+     * The review opens on Files, so no tokens are spent until the user asks for the explanation.
+     */
+    function readingSwitch(isFiles, isExplained) {
+      return ui.use("toggle-group", {
+        label: "How to read the review",
+        small: true,
+        items: [
+          { label: "Files", pressed: isFiles, href: hrefOf(""), tip: "Only the changed files" },
+          { label: "Explanation", pressed: !isFiles, href: hrefOf(isExplained ? "brief" : "explain"), tip: "Claude's walk-through, step by step" }
+        ]
+      });
+    }
+
+    function sectionState(key, stateId) {
+      if (stateId === "published") {
+        return "done";
+      }
+      const keys = READING_ORDER.map(function (section) {
+        return section.key;
+      });
+      const current = keys.indexOf(CURRENT_OF[stateId]);
+      const index = keys.indexOf(key);
+      if (index === current || (key === "full-garage" && CURRENT_OF[stateId] === "park-throws")) {
+        return "current";
+      }
+
+      return index < current ? "done" : "todo";
+    }
+
+    function section(key, number, label, stateId, extra) {
+      const shown = READING_ORDER.find(function (entry) {
+        return entry.key === key;
+      });
+      const href = shown && shown.state !== undefined ? hrefOf(shown.state) : "#";
+
+      return Object.assign({ number: number, label: label, state: sectionState(key, stateId), href: href }, extra);
+    }
+
+    function oldSection(number, label, children) {
+      return { number: number, label: label, state: "todo", children: children };
+    }
+
+    const OLD_ROUND = {
+      group: "Round 1",
+      tag: "Outdated",
+      muted: true,
+      folded: true,
+      entries: [
+        oldSection("1", "Watch out (1)"),
+        oldSection("2", "Capacity limit", [oldSection("2.1", "The new questions on Garage"), oldSection("2.2", "Park checks the limit")]),
+        oldSection("3", "Cars and copies", [oldSection("3.1", "Find uses the getter"), oldSection("3.2", "Duplicate a car")]),
+        oldSection("4", "Other changes", [oldSection("4.1", "Other changes")])
+      ]
+    };
+
+    /** While Claude writes, the sections it wrote are ready to read and the one it writes breathes. */
+    function writingList() {
+      return ui.use("section-list", {
+        top: readingSwitch(false, true),
+        drafts: 2,
+        draftsHref: hrefOf("finish"),
+        entries: [
+          section("brief", "1", "Brief", "writing", { state: "todo" }),
+          section("watch-out", "2", "Watch out", "writing", { state: "todo", count: 1 }),
+          {
+            group: "Round 2",
+            entries: [
+              section("whats-new", "1", "What's new", "writing", { state: "todo" }),
+              section("your-comments", "2", "Your comments", "writing", { state: "todo", count: 1 }),
+              { number: "3", label: "A full garage says so", state: "writing", open: true, href: hrefOf("writing") }
+            ]
+          },
+          OLD_ROUND,
+          { number: "3", label: "Finish", state: "todo", href: hrefOf("finish") }
+        ]
+      });
+    }
+
+    function explainedList(stateId) {
+      return ui.use("section-list", {
+        top: readingSwitch(false, true),
+        drafts: stateId === "published" ? undefined : 2,
+        draftsHref: hrefOf("finish"),
+        entries: [
+          section("brief", "1", "Brief", stateId),
+          section("watch-out", "2", "Watch out", stateId, { count: 1 }),
+          {
+            group: "Round 2",
+            entries: [
+              section("whats-new", "1", "What's new", stateId),
+              section("your-comments", "2", "Your comments", stateId, { count: 1 }),
+              section("full-garage", "3", "A full garage says so", stateId, {
+                children: [section("park-throws", "3.1", "Park throws when full", stateId)]
+              })
+            ]
+          },
+          OLD_ROUND,
+          section("finish", "3", "Finish", stateId)
+        ]
+      });
+    }
+
+    const CHANGED_FILES = [
+      { path: GARAGE_FILE, drafts: 1 },
+      { path: "Source/Garage/Garage.h" },
+      { path: "Source/Garage/Car.cpp" },
+      { path: "Source/Garage/Car.h" },
+      { path: "Source/UI/GarageBadge.cpp" },
+      { path: "Source/UI/GarageBadge.h" },
+      { path: "Content/UI/T_GarageBadge.png" },
+      { path: "Tests/GarageTests.cpp" },
+      { path: EDITOR_FILE, drafts: 1 },
+      { path: "Docs/Garage.md" }
+    ];
+
+    /** On Finish and after Publish no file is open; after Publish no drafts are left. */
+    function filesList(stateId) {
+      const isPublished = stateId === "published";
+      const isFileOpen = stateId !== "finish-files" && !isPublished;
+      const files = isPublished
+        ? CHANGED_FILES.map(function (file) {
+          return { path: file.path };
+        })
+        : CHANGED_FILES;
+      const tree = ui.use("file-tree", { files: files, current: isFileOpen ? GARAGE_FILE : undefined });
+
+      return ui.use("section-list", {
+        top: html`${readingSwitch(true, false)}<div class="review-tree">${tree}</div>`,
+        drafts: isPublished ? undefined : 2,
+        draftsHref: finishHref(stateId)
+      });
+    }
+
+    /** Nothing explained yet: the list has no sections, only the switch and the drafts. */
+    function offerList() {
+      return ui.use("section-list", {
+        top: readingSwitch(false, false),
+        drafts: 2,
+        draftsHref: finishHref("explain")
+      });
+    }
+
+    function sideList(stateId) {
+      if (stateId === "writing") {
+        return writingList();
+      }
+      if (stateId === "explain") {
+        return offerList();
+      }
+
+      return EXPLAINED_STATES.indexOf(stateId) === -1 ? filesList(stateId) : explainedList(stateId);
+    }
+
+    function pager(stateId) {
+      if (stateId === "") {
+        return ui.use("pager", { previous: { label: "Docs/Garage.md", href: "#" }, next: { label: "Source/Garage/Garage.h", href: "#" } });
+      }
+      if (stateId === "finish-files") {
+        return ui.use("pager", { previous: { label: "Docs/Garage.md", href: "#" } });
+      }
+      const shown = READING_ORDER.filter(function (entry) {
+        return entry.state !== undefined;
+      });
+      const index = shown.findIndex(function (entry) {
+        return entry.state === stateId;
+      });
+      const link = function (entry) {
+        return entry ? { label: entry.label, href: hrefOf(entry.state) } : undefined;
+      };
+
+      return ui.use("pager", { previous: link(shown[index - 1]), next: link(shown[index + 1]) });
+    }
+
+    // --- the sections ---
+
+    const DRAFT_BUTTONS = [{ label: "Edit", icon: "pen", iconOnly: true }, { label: "Delete", icon: "trash", iconOnly: true }];
+    const DRAFT_TEXT = "Can the message name the garage? A level can have several.";
+    const EDITOR_DRAFT_TEXT = "This needs a try block now, or the editor closes on a full garage.";
+
+    function briefSection() {
+      const prose = html`
+        <div class="review-prose is-lead">
+          <p>Garages now have a capacity. Parking a car in a full garage used to do nothing.</p>
+          <p>Example: with capacity 2, the third <code>Park</code> call was ignored.</p>
+          <p>Parking in a full garage now fails loudly instead of doing nothing.</p>
+        </div>`;
+      const about = ui.use("card", {
+        title: "About this merge request",
+        body: ui.use("facts", {
+          items: [
+            { label: "Author", value: "author.one" },
+            { label: "Branches", value: "feature/garage-capacity into main", code: true },
+            { label: "Description", value: "Cars can no longer be parked in a full garage." }
+          ]
+        })
+      });
+      const elsewhere = ui.use("card", {
+        title: "Comments not shown on the code (1)",
+        text: "General comments, and comments on lines of an older version of the merge request.",
+        body: ui.use("thread", {
+          kind: "discussion", location: { path: GARAGE_FILE, line: 12, note: "older version" },
+          messages: [{ author: "reviewer.one", text: "Should a full garage report an error instead of ignoring the car?" }],
+          buttons: [{ label: "Reply", icon: "comment" }]
+        })
+      });
+
+      return html`
+        ${ui.use("page-header", { eyebrow: "Section 1", title: "Brief", divider: true })}
+        ${prose}${about}${elsewhere}`;
+    }
+
+    function watchOutSection() {
+      return html`
+        ${ui.use("page-header", { eyebrow: "Section 2", title: "Watch out", text: "Spots Claude thinks deserve a closer look. Open each one in the code.", divider: true })}
+        ${ui.use("watch-out", {
+          level: { label: "medium", look: "warning" },
+          title: "The garage editor can close on a full garage",
+          text: "Park now throws when the garage is full. The garage editor calls Park without catching it, so the editor would close.",
+          details: "Garage::Park throws std::runtime_error. Both calls in Tools/GarageEditor.cpp run outside any try block.",
+          location: { path: EDITOR_FILE, line: 48 },
+          href: hrefOf("")
+        })}`;
+    }
+
+    /** The garage file's lines; threads: "none", "draft" (only your draft) or "all" (your draft and a chat with Claude). */
+    function garageLines(threads) {
+      const draft = threads === "none"
+        ? ""
+        : ui.use("thread", {
+          kind: "draft", buttons: DRAFT_BUTTONS,
+          messages: [{ author: "You", tag: "Draft", text: DRAFT_TEXT }]
+        });
+      const chat = threads === "all"
+        ? ui.use("thread", {
+            kind: "ai", title: "Watch out: the editor can close",
+            messages: [
+              { author: "Claude", text: "Park now throws on a full garage. Nothing in the garage editor catches it." },
+              { author: "You", text: "Does anything else call Park?" },
+              { author: "Claude", text: "Only the two calls in Tools/GarageEditor.cpp, both outside a try block." }
+            ],
+            ask: "Ask Claude about this line",
+            buttons: [{ label: "Turn into comment", icon: "comment" }]
+          })
+        : "";
+
+      return [
+        { type: "gap", code: "9 lines" },
+        { old: 10, new: 10, code: "void Garage::Park(Car& car)" },
+        { old: 11, new: 11, code: "{" },
+        { old: 12, new: 12, code: "    if (IsFull())" },
+        { old: 13, new: 13, code: "    {" },
+        { old: 14, type: "removed", code: "        return;" },
+        { new: 14, type: "added", code: "        throw std::runtime_error(\"The garage is full\");", threads: html`${draft}${chat}` },
+        { old: 15, new: 15, code: "    }" },
+        { old: 16, new: 16, code: "    Cars.push_back(car);" },
+        { old: 17, new: 17, code: "}" }
+      ];
+    }
+
+    function stepSection() {
+      return html`
+        ${ui.use("page-header", { eyebrow: "Round 2 · Step 3.1 · A full garage says so", title: "Park throws when full", divider: true })}
+        ${ui.use("callout", { text: "The garage now refuses a car loudly when it is full." })}
+        <div class="review-prose"><p>Instead of returning quietly, <code>Park</code> throws an error when the garage is full.</p></div>
+        ${ui.use("code-view", { path: GARAGE_FILE, comments: true, lines: garageLines("all") })}`;
+    }
+
+    /**
+     * The section Claude writes right now. Its title is written; the rest arrives part by part (see the live writing below).
+     */
+    function writingSection() {
+      return html`
+        ${ui.use("page-header", { eyebrow: "Round 2 · Section 3", title: "A full garage says so", divider: true })}
+        <div class="review-live" data-live-writing></div>`;
+    }
+
+    function filesSection() {
+      return ui.use("code-view", { path: GARAGE_FILE, comments: true, lines: garageLines("draft") });
+    }
+
+    /** The Explanation tab before the user asks for it: what they get, and one button that starts Claude. */
+    function offerSection() {
+      return html`
+        ${ui.use("page-header", {
+          title: "Explanation",
+          text: CHANGED_FILES_COUNT + " changed files. Writing the explanation takes a few minutes.",
+          divider: true
+        })}
+        ${ui.use("explain-offer", {
+          title: "Let Claude explain this merge request",
+          text: "A brief, the spots to watch out for, and the changes step by step. "
+            + "You can read each part as soon as it is written, and Files stays open meanwhile.",
+          href: hrefOf("writing")
+        })}`;
+    }
+
+    /** After Files there are no sections, so no section number on top. */
+    function finishSection(stateId) {
+      const drafts = ui.use("card", {
+        title: "Comments that will be published (2)",
+        body: ui.use("draft-list", {
+          items: [
+            { location: { path: GARAGE_FILE, line: 14 }, text: DRAFT_TEXT },
+            { location: { path: EDITOR_FILE, line: 48 }, text: EDITOR_DRAFT_TEXT }
+          ]
+        })
+      });
+      const summary = ui.use("card", {
+        title: "Summary (optional)",
+        body: ui.use("field", { kind: "textarea", rows: 4, placeholder: "A short note for the author, posted as a comment." })
+      });
+      const verdict = ui.use("card", {
+        title: "Verdict",
+        body: html`
+          ${ui.use("toggle-group", {
+            label: "Verdict",
+            items: [
+              { label: "Approve", icon: "circle-check" },
+              { label: "Request changes", icon: "circle-xmark", pressed: true },
+              { label: "Comment only", icon: "comment" }
+            ]
+          })}
+          <div class="review-buttons">${ui.use("button", { label: "Publish", icon: "paper-plane", look: "primary", attrs: html`data-publish` })}</div>`
+      });
+
+      return html`
+        ${ui.use("page-header", { eyebrow: stateId === "finish-files" ? "" : "Section 3", title: "Finish", text: "Publish your comments and your verdict to the merge request.", divider: true })}
+        ${drafts}${summary}${verdict}`;
+    }
+
+    function publishedSection() {
+      return ui.use("result", {
+        title: "Your review is on GitLab",
+        text: "2 comments and your request for changes were published to !127.",
+        facts: {
+          items: [
+            { label: "Verdict", value: "Request changes" },
+            { label: "Comments", value: "2" },
+            { label: "Merge request", value: "!127 Garage capacity limit", link: { label: "Open on GitLab", href: "#" } }
+          ]
+        },
+        body: html`<div class="review-buttons">${ui.use("button", { label: "Done", look: "primary", tip: "End the task" })}</div>`
+      });
+    }
+
+    const SECTIONS = {
+      "": filesSection,
+      explain: offerSection,
+      writing: writingSection,
+      brief: briefSection,
+      "watch-out": watchOutSection,
+      step: stepSection,
+      finish: finishSection,
+      "finish-files": finishSection,
+      published: publishedSection
+    };
+
+    // --- the page ---
+
+    function reviewPage(stateId) {
+      const draw = SECTIONS[stateId] || filesSection;
+      const openTask = Object.assign({ title: TASK_TITLE }, OPEN_TASK[stateId] || OPEN_TASK.other);
+      const hasPager = CURRENT_OF[stateId] !== undefined || stateId === "" || stateId === "finish-files";
+      // Explain it is the one main button on the offer, so Finish steps back there.
+      const finishLook = stateId === "explain" ? "secondary" : "primary";
+      const isFinish = stateId === "finish" || stateId === "finish-files" || stateId === "published";
+      const finishButton = isFinish
+        ? ""
+        : ui.use("button", { label: "Finish", icon: "flag-checkered", look: finishLook, href: finishHref(stateId) });
+
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [{ number: "!127", label: "Garage capacity limit", note: "author.one", menu: mock.openTaskMenu(openTask), tip: "Switch task", dot: mock.othersNeedYou(openTask) }],
+          actions: [finishButton, mock.taskMenu(stateId === "published")]
+        },
+        sidebar: sideList(stateId),
+        main: html`
+          <div class="review-page">
+            <div class="review">${draw(stateId)}</div>
+            ${hasPager ? pager(stateId) : ""}
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(reviewPage);
+
+    // --- the live writing (mock: shows how a section fills in while Claude writes it) ---
+
+    /** How long a part shows as a skeleton before its first words arrive. */
+    const THINK_MS = 1100;
+    /** How long the code skeleton shows before the file's changes appear. */
+    const CODE_THINK_MS = 1800;
+    /** The pause between two words while text arrives. */
+    const WORD_MS = 70;
+    /** How long the last skeleton stays before the mock plays again from the start. */
+    const REPLAY_MS = 4000;
+
+    /** The parts of the section in the order Claude writes them. Text is split into plain and code pieces. */
+    const LIVE_PARTS = [
+      { shape: "callout", pieces: [{ text: "The garage now refuses a car loudly when it is full." }] },
+      {
+        shape: "lines",
+        lines: 2,
+        pieces: [
+          { text: "Instead of returning quietly, " },
+          { text: "Park", code: true },
+          { text: " throws an error when the garage is full. Callers that park many cars should check " },
+          { text: "IsFull", code: true },
+          { text: " first." }
+        ]
+      },
+      { shape: "code" },
+      { shape: "heading" }
+    ];
+
+    /** Each start of the live writing gets a number; an older run stops when it sees a newer one. */
+    let liveRun = 0;
+
+    function wait(milliseconds) {
+      return new Promise(function (resolve) {
+        window.setTimeout(resolve, milliseconds);
+      });
+    }
+
+    function toElement(markup) {
+      const template = document.createElement("template");
+      template.innerHTML = markup.toString().trim();
+
+      return template.content.firstElementChild;
+    }
+
+    function cursor(isTyping) {
+      return ui.use("ai-cursor", { name: "Claude", typing: isTyping });
+    }
+
+    /** The empty element a text part is written into: a callout or a paragraph. */
+    function textHolder(part) {
+      if (part.shape === "callout") {
+        const callout = toElement(ui.use("callout", { text: "" }));
+
+        return { outer: callout, inner: callout };
+      }
+      const prose = toElement(html`<div class="review-prose"><p></p></div>`);
+
+      return { outer: prose, inner: prose.querySelector("p") };
+    }
+
+    /** Writes the pieces word by word with the cursor at the end. Returns false when the run was stopped. */
+    async function typeText(target, pieces, isCurrent) {
+      const caret = toElement(cursor(true));
+      target.append(caret);
+      for (const piece of pieces) {
+        const holder = piece.code ? target.insertBefore(document.createElement("code"), caret) : null;
+        for (const word of piece.text.split(/(?<=\s)/)) {
+          if (holder) {
+            holder.textContent += word;
+          } else {
+            caret.before(document.createTextNode(word));
+          }
+          await wait(WORD_MS);
+          if (!isCurrent()) {
+            return false;
+          }
+        }
+      }
+      caret.remove();
+
+      return true;
+    }
+
+    async function writeLive(area, run) {
+      const isCurrent = function () {
+        return run === liveRun && area.isConnected;
+      };
+      area.replaceChildren();
+      for (const part of LIVE_PARTS) {
+        const skeleton = toElement(ui.use("skeleton", { shape: part.shape, lines: part.lines, cursor: cursor(false) }));
+        area.append(skeleton);
+        const isLast = part === LIVE_PARTS[LIVE_PARTS.length - 1];
+        await wait(isLast ? REPLAY_MS : (part.shape === "code" ? CODE_THINK_MS : THINK_MS));
+        if (!isCurrent()) {
+          return;
+        }
+        if (isLast) {
+          break;
+        }
+        if (part.shape === "code") {
+          const code = ui.use("code-view", { path: GARAGE_FILE, comments: true, lines: garageLines("none") });
+          skeleton.replaceWith(toElement(html`<div class="review-new">${code}</div>`));
+          continue;
+        }
+        const holder = textHolder(part);
+        skeleton.replaceWith(holder.outer);
+        if (!await typeText(holder.inner, part.pieces, isCurrent)) {
+          return;
+        }
+      }
+      writeLive(area, run);
+    }
+
+    /** Starts the live writing whenever the page shows the section being written. */
+    function startLiveWriting() {
+      const area = document.querySelector("[data-live-writing]");
+      if (!area || area.dataset.started) {
+        return;
+      }
+      area.dataset.started = "true";
+      liveRun += 1;
+      writeLive(area, liveRun);
+    }
+
+    new MutationObserver(startLiveWriting).observe(document.getElementById("app"), { childList: true });
+    startLiveWriting();
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("click", function (event) {
+      const publish = event.target.closest("[data-publish]");
+      if (!publish) {
+        return;
+      }
+      publish.disabled = true;
+      publish.querySelector(".button-label").textContent = "Publishing 1 of 3…";
+      window.setTimeout(function () {
+        ui.redraw("published");
+      }, PUBLISH_DELAY_MS);
+    });
+  </script>
+</body>
+</html>

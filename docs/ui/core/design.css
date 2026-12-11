@@ -1,0 +1,43 @@
+/* The design bar: picks a page's state and the theme. Not part of the app's look. */
+
+.design-bar {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-3);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border: 1px dashed var(--text-muted);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.design-bar b {
+  color: var(--text);
+}
+
+.design-bar-states {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+}
+
+.design-bar-button {
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.design-bar-button:hover {
+  background: var(--text-soft);
+  color: var(--text);
+}

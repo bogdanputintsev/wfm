@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/agents/agents.css">
+  <link rel="stylesheet" href="../blocks/changed-files/changed-files.css">
+  <link rel="stylesheet" href="../blocks/steps/steps.css">
+  <link rel="stylesheet" href="../blocks/choices/choices.css">
+  <link rel="stylesheet" href="../blocks/result/result.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* The task's own layout: one calm column next to the side list. */
+    .task {
+      display: flex;
+      width: min(760px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-6);
+      margin: var(--space-7) auto;
+    }
+
+    .task-choice-text {
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .task-buttons {
+      display: flex;
+      gap: var(--space-2);
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/agents/agents.js"></script>
+  <script src="../blocks/changed-files/changed-files.js"></script>
+  <script src="../blocks/steps/steps.js"></script>
+  <script src="../blocks/choices/choices.js"></script>
+  <script src="../blocks/result/result.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/progress-line/progress-line.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const TASK_TITLE = "Fix importer crash";
+    const BRANCH = "wfm/fix-importer-crash";
+    const COMMIT_MESSAGE = "Show an error when the asset path is empty";
+    const IMPLEMENT_PAGE = "implement.html";
+    const DIFF_PAGE = "diff.html";
+
+    const HEADER = {
+      eyebrow: "Fix a bug",
+      title: TASK_TITLE,
+      text: "The importer crashes when the asset path is empty. It should show an error instead.",
+      meta: [
+        { icon: "robot", text: "Claude · balanced", tip: "The AI and its level" },
+        { icon: "code-branch", text: BRANCH, tip: "Works in its own worktree" },
+        { icon: "clock", text: "Started 12 min ago" }
+      ]
+    };
+
+    /** How the open task shows in the side list and the task menu, by page state. */
+    const OPEN_TASK = {
+      "": { detail: "Implementing", state: "running", stateLabel: "Running" },
+      question: { detail: "Asks to run a command", state: "needs-you", stateLabel: "Needs you" },
+      listening: { detail: "Listens to you", state: "needs-you", stateLabel: "Needs you" },
+      error: { detail: "A step failed", state: "failed", stateLabel: "Failed" },
+      diff: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" },
+      fixing: { detail: "Fixing your comments", state: "running", stateLabel: "Running" },
+      done: { detail: "Done, the branch waits for you", state: "needs-you", stateLabel: "Needs you" }
+    };
+
+    /** What waits for the user from the main agent, by page state. The agent's row already says what it is. */
+    const REQUESTS = {
+      question: {
+        command: "Scripts/RunTests.bat Importer",
+        buttons: [
+          { label: "Allow", look: "primary" },
+          { label: "Allow for this task" },
+          { label: "Deny", look: "ghost", follow: true }
+        ],
+        follow: {
+          field: { label: "What should Claude do instead?", kind: "textarea", rows: 2, placeholder: "Optional" },
+          buttons: [{ label: "Send", look: "primary" }]
+        }
+      },
+      error: {
+        text: "Claude Code quit after 4 minutes. The log has the details.",
+        buttons: [
+          { label: "Try again", icon: "rotate-right", look: "primary" },
+          { label: "Skip this step" },
+          { label: "Open the log", icon: "file-lines", look: "ghost" }
+        ]
+      },
+      listening: {
+        field: { kind: "textarea", rows: 2, placeholder: "Tell Claude what to change" },
+        buttons: [
+          { label: "Send", look: "primary" },
+          { label: "Go on without a message" },
+          { label: "Skip this step", look: "ghost" }
+        ]
+      }
+    };
+
+    /** The main agent's row, by page state. */
+    const MAIN_AGENT = {
+      "": { doing: "Editing Source/Import/Importer.cpp", state: "running", stateLabel: "Working" },
+      question: { doing: "Wants to run a command", state: "needs-you", stateLabel: "Needs you" },
+      error: { doing: "Stopped with an error", state: "failed", stateLabel: "Failed" },
+      listening: { doing: "Stopped and listens to you", state: "needs-you", stateLabel: "Needs you" }
+    };
+
+    const CHANGED_FILES = {
+      href: DIFF_PAGE,
+      files: [
+        { path: "Source/UI/ImportDialog.cpp", added: 9, removed: 2 },
+        { path: "Source/Import/Importer.cpp", added: 28, removed: 5 },
+        { path: "Tests/ImporterTests.cpp", added: 5, removed: 0 }
+      ]
+    };
+
+    /** The agents while Claude fixes the comments sent from the diff. */
+    const FIXING_AGENTS = {
+      items: [
+        { name: "Claude", doing: "Disabling Import while the path is empty", state: "running", stateLabel: "Working" },
+        { name: "Explore", helper: true, doing: "Read the strings in Strings.h", state: "done", stateLabel: "Done" }
+      ]
+    };
+
+    /** The agents of the Implement step. Helpers keep working while the main agent asks; they stop with it. */
+    function agentsOf(stateId) {
+      if (stateId === "fixing") {
+        return FIXING_AGENTS;
+      }
+      const main = Object.assign({ name: "Claude", body: REQUESTS[stateId] ? ui.use("request", REQUESTS[stateId]) : "" }, MAIN_AGENT[stateId]);
+      const isStopped = stateId === "error" || stateId === "listening";
+      const searching = isStopped
+        ? { doing: "Stopped", state: "stopped", stateLabel: "Stopped" }
+        : { doing: "Looking for other callers of LoadAsset", state: "running", stateLabel: "Working" };
+
+      return {
+        items: [
+          main,
+          Object.assign({ name: "Explore", helper: true }, searching),
+          { name: "Explore", helper: true, doing: "Read the import dialog and its tests", state: "done", stateLabel: "Done" }
+        ]
+      };
+    }
+
+    function implementStep(stateId) {
+      const states = {
+        "": { state: "running", stateLabel: "Running" },
+        fixing: { state: "running", stateLabel: "Running", summary: "Fixing your 2 comments from the diff", time: "1 min" },
+        error: { state: "failed", stateLabel: "Failed" }
+      };
+      const state = states[stateId] || { state: "needs-you", stateLabel: "Needs you" };
+
+      return Object.assign({ name: "Implement", time: "6 min", page: IMPLEMENT_PAGE, preview: ui.use("agents", agentsOf(stateId)) }, state);
+    }
+
+    /** The steps of the task in each state of the overview. */
+    function stepsOf(stateId) {
+      if (stateId === "diff") {
+        const openDiff = ui.use("button", { label: "Open the diff", icon: "arrow-right", iconAfter: true, look: "primary", small: true, href: DIFF_PAGE });
+
+        return [
+          { name: "Implement", state: "done", stateLabel: "Done", time: "11 min", summary: "Changed 3 files.", page: IMPLEMENT_PAGE },
+          {
+            name: "Diff", state: "needs-you", stateLabel: "Needs you", summary: "3 files · +42 −7", page: DIFF_PAGE,
+            preview: ui.use("changed-files", CHANGED_FILES),
+            body: html`<div class="task-buttons">${openDiff}</div>`
+          }
+        ];
+      }
+
+      if (stateId === "fixing") {
+        return [implementStep(stateId), { name: "Diff", state: "todo", stateLabel: "Not started", summary: "Opens again when the fix is done", page: DIFF_PAGE }];
+      }
+
+      return [implementStep(stateId), { name: "Diff", state: "todo", stateLabel: "Not started" }];
+    }
+
+    // --- the done screen ---
+
+    function commitField(hint) {
+      return ui.use("field", { label: "Commit message", kind: "textarea", rows: 2, value: COMMIT_MESSAGE, hint: hint });
+    }
+
+    function branchChoices() {
+      const mergeRequest = html`
+        ${commitField("Its first line is the merge request's title.")}
+        ${ui.use("field", { label: "Into", kind: "select", value: "main", options: ["main", "develop"] })}
+        <div class="task-buttons">${ui.use("button", { label: "Open the merge request", icon: "code-compare", look: "primary" })}</div>`;
+      const keep = html`
+        ${commitField()}
+        <div class="task-buttons">${ui.use("button", { label: "Commit and keep the branch", look: "primary" })}</div>`;
+      const throwAway = html`
+        <p class="task-choice-text">The worktree and the branch are deleted. The changes can't be brought back.</p>
+        <div class="task-buttons">${ui.use("button", { label: "Throw it away", icon: "trash", look: "danger", attrs: html`data-throw-away` })}</div>`;
+
+      return ui.use("choices", {
+        items: [
+          { title: "Open a merge request", text: "Commit, push the branch and open it on GitLab", selected: true, body: mergeRequest },
+          { title: "Keep the branch", text: "Commit and come back to it later", body: keep },
+          { title: "Throw it away", text: "Delete the worktree and the branch", danger: true, body: throwAway }
+        ]
+      });
+    }
+
+    function donePage() {
+      return ui.use("result", {
+        title: TASK_TITLE + " is done",
+        text: "Claude changed 3 files and you checked the diff. Now decide what happens with the branch.",
+        facts: {
+          items: [
+            { label: "Changes", value: "3 files · +42 −7", link: { label: "Open the diff", href: DIFF_PAGE } },
+            { label: "Branch", value: BRANCH, code: true },
+            { label: "Took", value: "18 min" }
+          ]
+        },
+        body: branchChoices()
+      });
+    }
+
+    // --- the page ---
+
+    function taskPage(stateId) {
+      const openTask = Object.assign({ title: TASK_TITLE }, OPEN_TASK[stateId] || OPEN_TASK[""]);
+      const isDone = stateId === "done";
+      const main = isDone
+        ? donePage()
+        : html`${ui.use("page-header", HEADER)}${ui.use("steps", { steps: stepsOf(stateId) })}`;
+
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [{ label: TASK_TITLE, menu: mock.openTaskMenu(openTask), tip: "Switch task" }],
+          actions: [mock.taskMenu(isDone)]
+        },
+        sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
+        main: html`<div class="task">${main}</div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(taskPage);
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-stop-step]")) {
+        ui.redraw("listening");
+      }
+      if (event.target.closest("[data-throw-away]")) {
+        ui.showDialog({
+          title: "Throw the changes away?",
+          text: "The worktree and the branch " + BRANCH + " are deleted. The changes can't be brought back.",
+          buttons: [{ label: "Cancel", look: "ghost" }, { label: "Throw it away", look: "danger" }]
+        });
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.composer-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.composer-box {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  transition: border-color var(--motion-fast) ease;
+}
+
+.composer-box:focus-within {
+  border-color: var(--text-muted);
+}
+
+.composer-input {
+  display: block;
+  width: 100%;
+  padding: 12px 14px 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.composer-input:focus {
+  outline: none;
+}
+
+.composer-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) 10px 10px;
+}

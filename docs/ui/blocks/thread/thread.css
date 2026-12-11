@@ -1,0 +1,89 @@
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--text-muted);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The user's own comments in the comment color, the AI's in its own color, so they never pass for each other. */
+.thread.is-draft,
+.thread.is-new {
+  border-left-color: var(--comment);
+}
+
+.thread.is-ai,
+.thread.is-ask {
+  border-left-color: var(--ai);
+  background: var(--ai-bg);
+}
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+
+.thread-icon {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.thread.is-draft .thread-icon,
+.thread.is-new .thread-icon {
+  color: var(--comment);
+}
+
+.thread.is-ai .thread-icon,
+.thread.is-ask .thread-icon {
+  color: var(--ai);
+}
+
+.thread-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* One message: its author on top, then the text, in a soft box. */
+.thread-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.thread-message {
+  padding: 6px 10px;
+  border-radius: var(--radius-small);
+  background: var(--text-soft);
+}
+
+.thread-message-author {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.thread-message-author .tag {
+  padding: 0 7px;
+  border: none;
+  background: var(--text-soft);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
+.thread-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

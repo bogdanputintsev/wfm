@@ -1,0 +1,9 @@
+/* One quiet offer, not wider than a paragraph. */
+.explain-offer {
+  max-width: 640px;
+}
+
+.explain-offer-buttons {
+  display: flex;
+  gap: var(--space-2);
+}

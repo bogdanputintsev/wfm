@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/nav-list/nav-list.css">
+  <link rel="stylesheet" href="../blocks/setting-list/setting-list.css">
+  <link rel="stylesheet" href="../blocks/switch/switch.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* Settings' own layout: one calm column. */
+    .settings {
+      display: flex;
+      width: min(880px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: var(--space-6) auto var(--space-7);
+    }
+
+    /* The main button of a list, above it on the right. */
+    .settings-list-head {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: calc(var(--space-2) * -1);
+    }
+
+    .settings-levels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--space-3);
+    }
+
+    .settings-form-buttons {
+      display: flex;
+      gap: var(--space-2);
+    }
+
+    .settings-days {
+      width: 64px;
+    }
+
+    .settings-days .field-control {
+      padding: 4px var(--space-2);
+      text-align: right;
+    }
+
+    .settings .setting-list + .setting-list {
+      margin-top: 0;
+    }
+
+    .settings .setting-list-control .field {
+      width: 340px;
+    }
+
+    /* The workflow editor: two fields side by side, a step's number, what an agent step can use. */
+    .settings-step-fields {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      align-items: start;
+      gap: var(--space-3);
+    }
+
+    .settings-step-number {
+      display: inline-block;
+      width: 20px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .settings-uses {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+
+    .settings-uses-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .settings-uses-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 280px;
+      font-size: 14px;
+    }
+
+    .settings-missing {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--warning);
+      font-size: 13px;
+    }
+
+    .settings-empty {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .settings .setting-list-control .settings-days .field {
+      width: 64px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/progress-line/progress-line.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/nav-list/nav-list.js"></script>
+  <script src="../blocks/setting-list/setting-list.js"></script>
+  <script src="../blocks/switch/switch.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const PROJECT = "MyGame";
+    const ALL_PROJECTS = "All projects";
+    const THIS_PROJECT = "This project · " + PROJECT;
+    const SAME_AS_ALL = "Same as all projects";
+
+    /** The groups on the left, in order. state: the group's state in the address ("" is General). */
+    const GROUPS = [
+      { title: ALL_PROJECTS, items: [
+        { label: "General", state: "" },
+        { label: "Notifications", state: "notifications" },
+        { label: "AI", state: "ai" },
+        { label: "Tools", state: "tools" },
+        { label: "Workflows", state: "workflows" },
+        { label: "Actions", state: "actions" },
+        { label: "Extensions", state: "extensions" }
+      ] },
+      { title: THIS_PROJECT, items: [
+        { label: "Project", state: "project" },
+        { label: "Git and hosts", state: "hosts" },
+        { label: "Workflows", state: "project-workflows" },
+        { label: "Actions", state: "project-actions" },
+        { label: "Extensions", state: "project-extensions" }
+      ] }
+    ];
+
+    /** The mock's state: the AI picked on the AI group. */
+    const settingsState = { ai: "Claude Code" };
+
+    function hrefOf(stateId) {
+      return "settings.html" + (stateId ? "?state=" + stateId : "");
+    }
+
+    /** The side list; listState: the group marked as open (an editor's page marks the list it belongs to). */
+    function navigation(listState) {
+      return ui.use("nav-list", {
+        groups: GROUPS.map(function (group) {
+          return {
+            title: group.title,
+            items: group.items.map(function (item) {
+              return { label: item.label, href: hrefOf(item.state), current: item.state === listState };
+            })
+          };
+        })
+      });
+    }
+
+    /** A drop-down that picks one value; the button shows the picked one. */
+    function choice(current, options, width) {
+      return ui.use("dropdown", {
+        button: { label: current, small: true },
+        items: options.map(function (option) {
+          return { label: option, current: option === current };
+        }),
+        choose: true,
+        align: "end",
+        width: width || 260
+      });
+    }
+
+    /** The small round menu at the end of a row: what can be done with the row. */
+    function moreMenu(items) {
+      return ui.use("dropdown", {
+        button: { label: "More", icon: "ellipsis", iconOnly: true, small: true, look: "ghost" },
+        items: items,
+        align: "end",
+        width: 220
+      });
+    }
+
+    function button(label, attrs, look) {
+      return ui.use("button", { label: label, small: true, look: look, attrs: attrs });
+    }
+
+    function iconButton(label, icon, attrs) {
+      return ui.use("button", { label: label, icon: icon, iconOnly: true, small: true, attrs: attrs });
+    }
+
+    /** Where a workflow for all projects is from: the user made it, or it comes with wfm. */
+    const YOURS = "Yours";
+    const BUILT_IN = "Built-in";
+
+    // --- Me ---
+
+    function generalGroup() {
+      return html`
+        ${ui.use("setting-list", { items: [
+          { title: "Theme", control: choice("Dark", ["Dark", "Light", "Like the system", "Acme night (from acme)"]) },
+          { title: "Page language", control: choice("English", ["English"]) },
+          { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) }
+        ] })}
+        ${ui.use("setting-list", { title: "The app", items: [
+          { title: "wfm 1.4", text: "Running since 09:12 on port 7300 · 2 tasks running",
+            control: html`${button("Open the log")}${button("Stop wfm", html`data-stop-app`)}` }
+        ] })}`;
+    }
+
+    function notificationRow(title, text, isOn) {
+      return { title: title, text: text, control: ui.use("switch", { label: title, on: isOn }) };
+    }
+
+    function notificationsGroup() {
+      return ui.use("setting-list", { items: [
+        notificationRow("A task needs you", "It asks a question or waits for your answer", true),
+        notificationRow("A task is done", "", true),
+        notificationRow("A step failed", "", true),
+        notificationRow("An action you started finished", "", false),
+        notificationRow("New comments on your merge requests", "", false)
+      ] });
+    }
+
+    /** Where the chosen AI stands on this computer, and how to fix it. */
+    const AI_STATUS = {
+      "Claude Code": { text: "Found and logged in" },
+      Codex: { warning: "Not logged in. Run this in a terminal, then check again.", command: "codex login" }
+    };
+
+    function levelsForm(models) {
+      const levels = ["fast", "balanced", "strong"];
+
+      return html`
+        <div class="settings-levels">
+          ${levels.map(function (level, index) {
+            return ui.use("field", { label: level, kind: "select", value: models[index], options: models });
+          })}
+        </div>
+        <div class="settings-form-buttons">
+          ${button("Save", html`data-setting-close`, "primary")}
+          ${button("Back to the built-in", html`data-setting-close`, "ghost")}
+          ${button("Cancel", html`data-setting-close`, "ghost")}
+        </div>`;
+    }
+
+    function aiGroup() {
+      const ai = settingsState.ai;
+      const status = AI_STATUS[ai];
+      const isClaude = ai === "Claude Code";
+      const levels = isClaude
+        ? { title: "Levels", text: "fast: haiku · balanced: sonnet · strong: opus", control: button("Change", html`data-setting-open`),
+            body: levelsForm(["haiku", "sonnet", "opus"]) }
+        : { title: "Levels", text: "The built-in models", control: button("Change", html`data-setting-open`) };
+
+      return ui.use("setting-list", { items: [
+        { title: "The AI wfm uses", text: "For tasks, reviews and questions",
+          control: html`<span data-ai-choice>${choice(ai, ["Claude Code", "Codex"])}</span>` },
+        { title: ai, text: status.text, warning: status.warning, control: button("Check again"),
+          body: status.command ? ui.use("command", { text: status.command }) : "", open: Boolean(status.command) },
+        { title: "What agents may do without asking", text: "wfm never changes " + ai + "'s own settings",
+          control: choice("Follow " + ai + "'s setting", ["Follow " + ai + "'s setting", "Always ask", "Auto"], 280) },
+        levels
+      ] });
+    }
+
+    function pathField(value, placeholder) {
+      return ui.use("field", { value: value, placeholder: placeholder, code: true });
+    }
+
+    function toolsGroup() {
+      return ui.use("setting-list", { items: [
+        { title: "pvs-studio", code: true, text: "Used by the Static analysis action",
+          warning: "Not set, so Static analysis can't run.", control: pathField("", "Where pvs-studio is") },
+        { title: "clang-tidy", code: true, text: "Used by the Lint action",
+          control: pathField("C:/Program Files/LLVM/bin/clang-tidy.exe") }
+      ] });
+    }
+
+    /** An extension's row: turn it on or off, and remove it (asks first). A pip package is removed in a terminal. */
+    function extensionRow(extension) {
+      const power = extension.quiet
+        ? iconButton(extension.onLabel || "Turn on", "power-off")
+        : iconButton(extension.offLabel || "Turn off", "power-off");
+      const remove = extension.pip
+        ? ""
+        : iconButton("Remove", "trash", html`data-extension-remove="${extension.name}" data-remove-text="${extension.removeText || ""}"`);
+
+      return {
+        title: extension.name + " " + extension.version, code: true, text: extension.text,
+        warning: extension.warning, quiet: extension.quiet, control: html`${power}${remove}`
+      };
+    }
+
+    /** The Add button and the list; where is "all" or "project", and Add puts the extension there. */
+    function extensionList(where, extensions) {
+      return html`
+        <div class="settings-list-head">${button("Add extension", html`data-extension-add="${where}"`, "primary")}</div>
+        ${ui.use("setting-list", { items: extensions.map(extensionRow) })}`;
+    }
+
+    function extensionsGroup() {
+      return extensionList("all", [
+        { name: "acme", version: "2.0", text: "2 modules, 1 panel, 1 service, 1 theme",
+          removeText: "Its files are deleted from your computer. Nothing else is deleted, but the Quick fix workflow and the Lint action can't run until acme is back." },
+        { name: "other", version: "1.1", text: "1 module", warning: "Can't run: other.modules.report needs stats-kit, which isn't added." },
+        { name: "old-theme", version: "0.3", text: "1 theme · turned off", quiet: true },
+        { name: "acme-wfm", version: "1.4", pip: true,
+          text: html`1 host connector · installed with pip, remove it with <code>pipx uninject wfm-app acme-wfm</code>` }
+      ]);
+    }
+
+    function projectExtensionsGroup() {
+      return extensionList("project", [
+        { name: "unreal-tools", version: "0.4", text: "1 panel, 1 service",
+          removeText: "Its files are deleted from your computer. Nothing else is deleted, but the Run the game action can't run until unreal-tools is back." },
+        { name: "release-kit", version: "1.2", text: "1 action, 1 workflow",
+          removeText: "Its files are deleted from your computer, with the Release check workflow and the Package the game action that came with it." }
+      ]);
+    }
+
+    // --- the project ---
+
+    function projectGroup() {
+      return html`
+        ${ui.use("setting-list", { items: [
+          { title: "Where new tasks work", text: "A worktree keeps a task's changes apart from yours.",
+            control: choice("New worktree", ["New worktree", "Project folder"]) },
+          { title: "Run in every new worktree", text: "So the new folder is ready, for example a build.",
+            control: choice("Nothing", ["Nothing", "Build", "Run tests"]) },
+          { title: "Clean up wfm's copies after", text: "Worktrees of done tasks and copies made for reviews",
+            control: html`<span class="settings-days">${ui.use("field", { value: "14" })}</span><span>days unused</span>` }
+        ] })}
+        ${ui.use("setting-list", { title: "Different for this project", items: [
+          { title: "The AI wfm uses", control: choice(SAME_AS_ALL + " (Claude Code)", [SAME_AS_ALL + " (Claude Code)", "Claude Code", "Codex"], 300) },
+          { title: "What agents may do without asking",
+            control: choice(SAME_AS_ALL + " (Follow Claude Code)", [SAME_AS_ALL + " (Follow Claude Code)", "Follow Claude Code's setting", "Always ask", "Auto"], 300) },
+          { title: "Notifications", control: choice(SAME_AS_ALL, [SAME_AS_ALL, "None for this project"], 300) }
+        ] })}`;
+    }
+
+    function hostsGroup() {
+      return ui.use("setting-list", { items: [
+        { title: "Git host", text: "Picked from the remote origin: gitlab.example.com",
+          control: choice("GitLab", ["GitLab", "GitHub", "Azure DevOps"]) },
+        { title: "Host login", text: "glab is logged in to gitlab.example.com", control: button("Check again") },
+        { title: "Remote for merge requests", text: "This project has two remotes. Reviews and new merge requests use this one.",
+          control: choice("origin", ["origin", "upstream"]) }
+      ] });
+    }
+
+    /**
+     * The `...` menu of a workflow or an action. Only the user's own can be edited or deleted; one that came with an
+     * extension changes only with the extension, and a built-in one only with wfm, so those can be copied or turned off.
+     */
+    function itemMenuItems(item) {
+      const canEdit = item.from !== BUILT_IN && !item.extension;
+      const items = [];
+      if (item.off) {
+        items.push({ label: "Turn on", icon: "power-off" });
+      }
+      if (canEdit) {
+        items.push({ label: "Edit", icon: "pen" });
+      }
+      items.push({ label: "Make a copy", icon: "copy" });
+      if (canEdit) {
+        items.push({ label: "Delete", icon: "trash", danger: true });
+      }
+      if (!canEdit && !item.off) {
+        items.push({ label: "Turn off", icon: "power-off" });
+      }
+
+      return items;
+    }
+
+    /** The quiet notes after an item's details: whether it is turned off. */
+    function originNotes(item) {
+      const notes = [];
+      if (item.off) {
+        notes.push("turned off");
+      }
+
+      return notes;
+    }
+
+    /** An action's row: its title, and its command shown quiet. */
+    function actionRow(action) {
+      const notes = originNotes(action);
+
+      return {
+        title: action.title, quiet: action.off,
+        text: html`<code>${action.command}</code>${notes.length ? " · " + notes.join(" · ") : ""}`,
+        control: moreMenu(itemMenuItems(action))
+      };
+    }
+
+    /**
+     * The user's actions: wfm has none of its own. section: "all" (Settings › All projects › Actions) or "project"
+     * (this project only); parameters: what a workflow step or the user fills in.
+     */
+    const ACTIONS = [
+      { title: "Static analysis", section: "all", command: "{tool:pvs-studio} --project {projectFolder}" },
+      { title: "Lint", section: "all", command: "{tool:clang-tidy} {file}",
+        parameters: [{ name: "file", about: "Which file to check, for example Source/Importer.cpp." }] },
+      { title: "Run tests", section: "project", command: "Scripts/RunTests.bat {filter}",
+        parameters: [{ name: "filter", about: "Which tests to run, for example Importer. Empty runs all." }] },
+      { title: "Build", section: "project", command: "Scripts/Build.bat Development" },
+      { title: "Run the game", section: "project", command: "Scripts/RunGame.bat" },
+      { title: "Package the game", section: "project", command: "Scripts/Package.bat Shipping", extension: "release-kit" }
+    ];
+
+    /** The actions a workflow of a section can use: one for all projects only those for all projects; a project's, both. */
+    function actionsFor(section) {
+      return ACTIONS.filter(function (action) {
+        return section === "project" || action.section === "all";
+      });
+    }
+
+    const NEW_ACTION = html`<div class="settings-list-head">${button("New action", "", "primary")}</div>`;
+
+    function actionList(section) {
+      const own = ACTIONS.filter(function (action) {
+        return action.section === section;
+      });
+
+      return html`
+        ${NEW_ACTION}
+        ${ui.use("setting-list", { items: own.map(actionRow) })}`;
+    }
+
+    function actionsGroup() {
+      return actionList("all");
+    }
+
+    function projectActionsGroup() {
+      return actionList("project");
+    }
+
+    // --- workflows ---
+
+    /** The list page of each section: "all" (every project) or "project" (this project only). */
+    const LIST_OF_SECTION = { all: "workflows", project: "project-workflows" };
+    const EDITOR_STATES = ["workflow-new", "workflow-edit"];
+
+    const LEVELS = ["fast", "balanced", "strong"];
+
+    /**
+     * What a step can run. text: one line in the menus; level: it uses the AI, at this level unless set;
+     * agent: it makes the changes, so it has a prompt and what it can use;
+     * sendsBack: it can end with "needs another round" (Diff with comments, Try with Still broken; every action, when it fails);
+     * alwaysRuns: it is the reason for its workflow, so it can't be skipped.
+     */
+    const MODULES = [
+      { title: "Questions", text: "The AI asks what it needs to know", level: "balanced" },
+      { title: "Spec", text: "You write a spec together with the AI", level: "strong" },
+      { title: "Plan", text: "The AI plans the work for itself", level: "strong" },
+      { title: "Implement", text: "The agent makes the change", level: "strong", agent: true },
+      { title: "Talk", text: "A conversation; it ends when you close it", level: "balanced", agent: true, alwaysRuns: true },
+      { title: "Diff", text: "You read the changes and comment", level: "balanced", sendsBack: true },
+      { title: "Try it yourself", text: "You check by hand: Done or Still broken", level: "fast", sendsBack: true },
+      { title: "Explain", text: "The AI explains a hard part of the project", level: "balanced" },
+      { title: "Review", text: "You review a merge request", level: "balanced", alwaysRuns: true }
+    ];
+
+    /** The prompts an agent step can start with: the usual one, the one Debug uses, and the user's own. */
+    const USUAL_PROMPT = "The usual one";
+    const PROMPTS = [USUAL_PROMPT, "Find the root cause first"];
+
+    /**
+     * What an agent step can use besides reading: change files, run any command, and each action of its section.
+     * A step can only take these away. What it keeps still follows the user's own AI permissions.
+     */
+    const CHANGE_FILES = "Change files";
+    const RUN_COMMANDS = "Run commands";
+
+    function usableThings(section) {
+      return [CHANGE_FILES, RUN_COMMANDS].concat(actionsFor(section).map(function (action) {
+        return action.title;
+      }));
+    }
+
+    const BACK_TO_DEFAULT = "The step that made the changes";
+
+    /**
+     * Every workflow of the mock, in list order. section: "all" or "project".
+     * A step: id (only a label inside the workflow, for jumping back), runs (what it runs), name (optional, shown instead),
+     * level, prompt, uses (what an agent step can use besides reading; none: everything), with (an action's values),
+     * backTo (a step's id), skip.
+     */
+    const workflows = [
+      { id: "quick-fix", section: "all", from: YOURS, title: "Quick fix", about: "A small fix the agent can make alone.",
+        steps: [
+          { id: "implement", runs: "Implement", level: "balanced" },
+          { id: "diff", runs: "Diff", level: "balanced" }
+        ] },
+      { id: "new-feature", section: "all", from: BUILT_IN, title: "New feature", about: "Something new that needs a spec first.",
+        steps: [
+          { id: "questions", runs: "Questions", level: "balanced" },
+          { id: "spec", runs: "Spec", level: "strong" },
+          { id: "plan", runs: "Plan", level: "strong" },
+          { id: "implement", runs: "Implement", level: "strong" },
+          { id: "diff", runs: "Diff", level: "balanced" }
+        ] },
+      { id: "small-tweak", section: "all", from: BUILT_IN, title: "Small tweak", about: "A small change you can say in one line.",
+        steps: [
+          { id: "implement", runs: "Implement", level: "balanced" },
+          { id: "diff", runs: "Diff", level: "balanced" }
+        ] },
+      { id: "review", section: "all", from: BUILT_IN, title: "Review a merge request", about: "Someone else's merge request.",
+        steps: [{ id: "review", runs: "Review", level: "balanced" }] },
+      { id: "just-talk", section: "all", from: BUILT_IN, title: "Just talk", about: "A question or an idea, no change.", off: true,
+        steps: [{ id: "talk", runs: "Talk", level: "balanced", uses: [] }] },
+      { id: "fix-bug", section: "project", from: YOURS, title: "Fix a bug, with tests", about: "A bug with known steps to reproduce it.",
+        steps: [
+          { id: "questions", runs: "Questions", level: "balanced", skip: "the bug report already says how to reproduce it" },
+          { id: "fix", runs: "Implement", name: "Fix", level: "strong", prompt: "Find the root cause first", uses: [CHANGE_FILES, "Run tests"] },
+          { id: "diff", runs: "Diff", level: "balanced", backTo: "fix" },
+          { id: "tests", runs: "Run tests", with: { filter: "Importer" }, backTo: "fix" }
+        ] },
+      { id: "release-check", section: "project", from: YOURS, extension: "release-kit", title: "Release check", about: "Before a release.",
+        steps: [{ id: "build", runs: "Build" }, { id: "tests", runs: "Run tests" }, { id: "analysis", runs: "Static analysis" }] }
+    ];
+
+    function findWorkflow(id) {
+      return workflows.find(function (workflow) {
+        return workflow.id === id;
+      });
+    }
+
+    function moduleOf(step) {
+      return MODULES.find(function (module) {
+        return module.title === step.runs;
+      }) || {};
+    }
+
+    function actionOf(step) {
+      return ACTIONS.find(function (action) {
+        return action.title === step.runs;
+      });
+    }
+
+    /** What a step is called on the page: its own name, or what it runs. */
+    function stepName(step) {
+      return step.name || step.runs;
+    }
+
+    /** A workflow's row: its steps in one quiet line, and everything that can be done with it in its menu. */
+    function workflowRow(workflow) {
+      return {
+        title: workflow.title, quiet: workflow.off,
+        text: workflow.steps.map(stepName).concat(originNotes(workflow)).join(" · "),
+        control: html`<span data-workflow-menu="${workflow.id}">${moreMenu(itemMenuItems(workflow))}</span>`
+      };
+    }
+
+    function workflowsOf(section, from) {
+      return workflows.filter(function (workflow) {
+        return workflow.section === section && (!from || workflow.from === from);
+      });
+    }
+
+    function newWorkflowButton(section) {
+      return html`<div class="settings-list-head">${ui.use("button", { label: "New workflow", look: "primary", small: true,
+        attrs: html`data-new-workflow="${section}"` })}</div>`;
+    }
+
+    function workflowsGroup() {
+      return html`
+        ${newWorkflowButton("all")}
+        ${ui.use("setting-list", { title: YOURS, items: workflowsOf("all", YOURS).map(workflowRow) })}
+        ${ui.use("setting-list", { title: BUILT_IN, items: workflowsOf("all", BUILT_IN).map(workflowRow) })}`;
+    }
+
+    function projectWorkflowsGroup() {
+      return html`
+        ${newWorkflowButton("project")}
+        ${ui.use("setting-list", { items: workflowsOf("project").map(workflowRow) })}`;
+    }
+
+    // --- the workflow editor ---
+
+    /**
+     * The workflow being edited, kept while the user clicks: { original, workflow, section, tried }.
+     * original: the workflow being changed (none for a new one or a copy); workflow: the editor's own copy, whose steps
+     * also remember whether their form is open (isOpen; one at a time); tried: Save was clicked while something was missing.
+     */
+    let editor = null;
+
+    function deepCopy(value) {
+      return JSON.parse(JSON.stringify(value));
+    }
+
+    /**
+     * The editor's address: Edit (?state=workflow-edit&workflow=<id>), New workflow (?state=workflow-new&in=<section>)
+     * or Make a copy (?state=workflow-new&copy=<id>). Without them, the design bar's examples: Fix a bug, a new one for all projects.
+     */
+    function editorHref(kind, value) {
+      if (kind === "edit") {
+        return "settings.html?state=workflow-edit&workflow=" + value;
+      }
+
+      return "settings.html?state=workflow-new&" + (kind === "copy" ? "copy=" : "in=") + value;
+    }
+
+    function startEditor(stateId) {
+      const params = new URLSearchParams(window.location.search);
+      if (stateId === "workflow-edit") {
+        const original = findWorkflow(params.get("workflow")) || findWorkflow("fix-bug");
+
+        return { original: original, workflow: deepCopy(original), section: original.section };
+      }
+      const source = findWorkflow(params.get("copy"));
+      if (source) {
+        const copy = { title: "Copy of " + source.title, about: source.about, steps: deepCopy(source.steps) };
+
+        return { workflow: copy, section: source.section };
+      }
+
+      return { workflow: { title: "", about: "", steps: [] }, section: params.get("in") === "project" ? "project" : "all" };
+    }
+
+    /** A label for a new step that no other step of the workflow has: "implement", then "implement-2". */
+    function newStepId(runs, steps) {
+      const base = runs.toLowerCase().replace(/[^a-z]+/g, "-");
+      let id = base;
+      let count = 1;
+      while (steps.some(function (step) {
+        return step.id === id;
+      })) {
+        count += 1;
+        id = base + "-" + count;
+      }
+
+      return id;
+    }
+
+    /** A new step with the usual values for what it runs, its form open. */
+    function newStep(runs, steps) {
+      const step = { id: newStepId(runs, steps), runs: runs, isOpen: true };
+      const module = moduleOf(step);
+      if (module.level) {
+        step.level = module.level;
+      }
+
+      return step;
+    }
+
+    function sendsBack(step) {
+      return Boolean(moduleOf(step).sendsBack || actionOf(step));
+    }
+
+    /** Where a step's next round can go: back to an earlier step that made the changes (an agent step). */
+    function backTargets(steps, index) {
+      return steps.slice(0, index).filter(function (earlier) {
+        return moduleOf(earlier).agent;
+      });
+    }
+
+    /** After a move, a removal or a step that runs something else, a jump back that no longer fits is dropped. */
+    function dropBrokenJumps(steps) {
+      steps.forEach(function (step, index) {
+        const fits = sendsBack(step) && backTargets(steps, index).some(function (target) {
+          return target.id === step.backTo;
+        });
+        if (step.backTo && !fits) {
+          delete step.backTo;
+        }
+      });
+    }
+
+    /** The quiet line under a step: what is set on it. */
+    function stepSummary(step, steps) {
+      const parts = [];
+      if (step.name) {
+        parts.push(step.runs);
+      }
+      if (actionOf(step)) {
+        parts.push("action");
+      }
+      if (step.level) {
+        parts.push(step.level);
+      }
+      if (step.prompt) {
+        parts.push("prompt: " + step.prompt.toLowerCase());
+      }
+      Object.keys(step.with || {}).forEach(function (name) {
+        if (step.with[name]) {
+          parts.push(name + ": " + step.with[name]);
+        }
+      });
+      if (moduleOf(step).agent) {
+        parts.push(usesSummary(step));
+      }
+      const target = steps.find(function (other) {
+        return other.id === step.backTo;
+      });
+      if (target) {
+        parts.push("another round goes back to " + stepName(target));
+      }
+      if (step.skip) {
+        parts.push("skipped when " + step.skip);
+      }
+
+      return parts.join(" · ");
+    }
+
+    /** A pick from a list inside a step's form; key says what it changes, for the clicks below. */
+    function stepSelect(key, index, label, value, options) {
+      return html`<div data-step-field="${key}" data-step="${index}">
+        ${ui.use("field", { label: label, kind: "select", value: value, options: options })}
+      </div>`;
+    }
+
+    /** What a step can run, under two headings: the steps wfm has, then the actions. current: the one picked now. */
+    function runItems(current) {
+      const modules = MODULES.map(function (module) {
+        return { label: module.title, detail: module.text, current: module.title === current };
+      });
+      const actions = actionsFor(editor.section).map(function (action) {
+        return { label: action.title, current: action.title === current };
+      });
+
+      return [{ heading: "Steps" }].concat(modules, [{ separator: true }, { heading: "Actions" }], actions);
+    }
+
+    function canUse(step, thing) {
+      return !step.uses || step.uses.includes(thing);
+    }
+
+    /** "can use everything", "only reads", or what it keeps. */
+    function usesSummary(step) {
+      if (!step.uses) {
+        return "can use everything";
+      }
+
+      return step.uses.length ? "can use only: " + step.uses.join(", ").toLowerCase() : "only reads";
+    }
+
+    function usesList(step, index) {
+      // Read is always on: a step that can't read can't do anything.
+      const read = html`
+        <li class="settings-uses-row">
+          <span>Read</span>
+          ${ui.use("switch", { label: "Read is always on", on: true, locked: true })}
+        </li>`;
+      const rows = usableThings(editor.section).map(function (thing) {
+        return html`
+          <li class="settings-uses-row" data-step-field="uses" data-step="${index}" data-thing="${thing}">
+            <span>${thing}</span>
+            ${ui.use("switch", { label: thing, on: canUse(step, thing) })}
+          </li>`;
+      });
+
+      return html`
+        <div class="settings-uses">
+          <span class="field-label">What it can use</span>
+          <ul class="settings-uses-list">${read}${rows}</ul>
+        </div>`;
+    }
+
+    function parameterFields(step, index) {
+      const action = actionOf(step);
+
+      return ((action && action.parameters) || []).map(function (parameter) {
+        const value = step.with ? step.with[parameter.name] : "";
+
+        return html`<div data-step-field="parameter" data-step="${index}" data-name="${parameter.name}">
+          ${ui.use("field", { label: parameter.name, value: value, code: true, placeholder: "Empty", hint: parameter.about })}
+        </div>`;
+      });
+    }
+
+    /** A step's form, under its row: only what fits what the step runs. */
+    function stepForm(step, index, steps) {
+      const module = moduleOf(step);
+      const targets = backTargets(steps, index);
+      const target = targets.find(function (other) {
+        return other.id === step.backTo;
+      });
+      // Only a step that can send the work back has a choice, and only when an earlier step made the changes.
+      const backTo = sendsBack(step) && targets.length
+        ? stepSelect("back", index, "When it needs another round, go back to", target ? stepName(target) : BACK_TO_DEFAULT,
+            [BACK_TO_DEFAULT].concat(targets.map(stepName)))
+        : "";
+      const skip = module.alwaysRuns
+        ? ""
+        : html`<div data-step-field="skip" data-step="${index}">
+          ${ui.use("field", { label: "Skip it when", value: step.skip, placeholder: "Never skipped",
+            hint: "In plain words. Before the step starts, a quick AI checks it. You can always run a skipped step anyway." })}
+        </div>`;
+
+      return html`
+        <div class="settings-step-fields">
+          <div data-step-field="name" data-step="${index}">
+            ${ui.use("field", { label: "Name", value: step.name, placeholder: step.runs, hint: "Optional, for example Fix when Implement runs twice." })}
+          </div>
+          <div class="field" data-step-field="runs" data-step="${index}">
+            <span class="field-label">Runs</span>
+            ${ui.use("dropdown", { button: { label: step.runs }, items: runItems(step.runs), choose: true, stretch: true })}
+          </div>
+          ${module.level ? stepSelect("level", index, "Level", step.level, LEVELS) : ""}
+          ${module.agent ? stepSelect("prompt", index, "Prompt", step.prompt || USUAL_PROMPT, PROMPTS) : ""}
+        </div>
+        ${parameterFields(step, index)}
+        ${module.agent ? usesList(step, index) : ""}
+        ${backTo}
+        ${skip}`;
+    }
+
+    function stepRow(step, index, steps) {
+      const menu = moreMenu([
+        { label: "Move up", icon: "arrow-up", disabled: index === 0 },
+        { label: "Move down", icon: "arrow-down", disabled: index === steps.length - 1 },
+        { label: "Remove the step", icon: "trash", danger: true }
+      ]);
+
+      return {
+        title: html`<span class="settings-step-number">${index + 1}</span><span class="settings-step-name">${stepName(step)}</span>`,
+        text: stepSummary(step, steps),
+        control: html`<span data-step-menu="${index}">${menu}</span>`,
+        body: stepForm(step, index, steps),
+        toggle: true,
+        open: step.isOpen
+      };
+    }
+
+    function addStepMenu() {
+      return html`<div data-add-step>${ui.use("dropdown", {
+        button: { label: "Add a step", icon: "plus", small: true },
+        items: runItems(""),
+        width: 340
+      })}</div>`;
+    }
+
+    /** What stops Save, said under the buttons once Save was clicked. */
+    function missingText(workflow) {
+      if (!workflow.title.trim()) {
+        return "Give it a name.";
+      }
+
+      return workflow.steps.length ? "" : "Add at least one step.";
+    }
+
+    function workflowEditor() {
+      const workflow = editor.workflow;
+      const missing = editor.tried ? missingText(workflow) : "";
+      const steps = workflow.steps.length
+        ? html`<div data-steps>${ui.use("setting-list", { title: "Steps", items: workflow.steps.map(stepRow) })}</div>`
+        : html`<p class="settings-empty">No steps yet. Add the first one; steps run one after another.</p>`;
+
+      return html`
+        <div data-workflow-field="title">
+          ${ui.use("field", { label: "Name", value: workflow.title, placeholder: "For example: Fix a bug" })}
+        </div>
+        <div data-workflow-field="about">
+          ${ui.use("field", { label: "When to use it", value: workflow.about, placeholder: "For example: a bug with known steps to reproduce it",
+            hint: "One line. Auto on Home reads it to pick a workflow for what you write." })}
+        </div>
+        ${steps}
+        ${addStepMenu()}
+        <div class="settings-form-buttons">
+          ${ui.use("button", { label: "Save", look: "primary", attrs: html`data-save-workflow` })}
+          ${ui.use("button", { label: "Cancel", look: "ghost", attrs: html`data-cancel-workflow` })}
+          ${missing ? html`<span class="settings-missing">${ui.icon("circle-exclamation")}${missing}</span>` : ""}
+        </div>`;
+    }
+
+    /** The editor's page: its title, where it saves, and the list it belongs to. */
+    function editorPage() {
+      const list = LIST_OF_SECTION[editor.section];
+
+      return {
+        title: editor.original ? editor.original.title : "New workflow",
+        eyebrow: editor.section === "project" ? THIS_PROJECT : ALL_PROJECTS,
+        text: editor.section === "project" ? "For tasks in " + PROJECT + " only." : "For tasks in every project.",
+        list: list,
+        crumbs: [{ label: "Settings", href: hrefOf("") }, { label: "Workflows", href: hrefOf(list) }],
+        draw: workflowEditor
+      };
+    }
+
+    const GROUP_PAGES = {
+      "": { title: "General", eyebrow: ALL_PROJECTS, draw: generalGroup },
+      notifications: { title: "Notifications", eyebrow: ALL_PROJECTS,
+        text: "A dot on the task's name always shows. Turned on here, a browser notification shows too, even when wfm is in the background.",
+        draw: notificationsGroup },
+      ai: { title: "AI", eyebrow: ALL_PROJECTS, draw: aiGroup },
+      tools: { title: "Tools", eyebrow: ALL_PROJECTS, text: "Programs outside the project that actions use. Each person sets where they are.", draw: toolsGroup },
+      workflows: { title: "Workflows", eyebrow: ALL_PROJECTS, text: "What a task in any project can follow.", draw: workflowsGroup },
+      actions: { title: "Actions", eyebrow: ALL_PROJECTS,
+        text: "Commands you, a workflow or an agent can run in any project. Run them from the Actions panel.", draw: actionsGroup },
+      extensions: { title: "Extensions", eyebrow: ALL_PROJECTS,
+        text: "Packages that add modules, panels, themes, workflows or actions. They are on in every project.", draw: extensionsGroup },
+      project: { title: "Project", eyebrow: THIS_PROJECT, draw: projectGroup },
+      hosts: { title: "Git and hosts", eyebrow: THIS_PROJECT, draw: hostsGroup },
+      "project-workflows": { title: "Workflows", eyebrow: THIS_PROJECT,
+        text: "What only a task in " + PROJECT + " can follow.", draw: projectWorkflowsGroup },
+      "project-actions": { title: "Actions", eyebrow: THIS_PROJECT,
+        text: "Commands only for " + PROJECT + ". Run them from the Actions panel.", draw: projectActionsGroup },
+      "project-extensions": { title: "Extensions", eyebrow: THIS_PROJECT,
+        text: "Packages that are on only in " + PROJECT + ".", draw: projectExtensionsGroup }
+    };
+
+    /** The state the page was drawn in last, so a click can draw it again. */
+    let drawnState = "";
+
+    function settingsPage(stateId) {
+      drawnState = stateId;
+      const isEditor = EDITOR_STATES.includes(stateId);
+      if (!isEditor) {
+        editor = null;
+      } else if (!editor) {
+        editor = startEditor(stateId);
+      }
+      const group = isEditor ? editorPage() : (GROUP_PAGES[stateId] || GROUP_PAGES[""]);
+      const crumbs = group.crumbs ? group.crumbs.concat([{ label: group.title }]) : [{ label: "Settings" }];
+
+      return ui.use("app-frame", {
+        topbar: { projects: mock.projects, crumbs: crumbs },
+        sidebar: navigation(group.list || stateId),
+        main: html`
+          <div class="settings">
+            ${ui.use("page-header", { eyebrow: group.eyebrow, title: group.title, text: group.text })}
+            ${group.draw()}
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(settingsPage);
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("click", function (event) {
+      const aiChoice = event.target.closest("[data-ai-choice] .menu-item");
+      if (aiChoice) {
+        settingsState.ai = aiChoice.dataset.value;
+        ui.redraw("ai");
+
+        return;
+      }
+      // Adding asks for trust: an extension runs code. It goes where the page is. The mock acts as if a zip was picked.
+      const add = event.target.closest("[data-extension-add]");
+      if (add) {
+        const where = add.dataset.extensionAdd === "project" ? PROJECT : "all projects";
+        ui.showDialog({
+          title: "Add rumble-kit 1.0 to " + where + "?",
+          text: "It holds 2 actions and 1 workflow. Its actions run commands on your computer, so add it only if you trust where it comes from.",
+          buttons: [{ label: "Cancel", look: "ghost" }, { label: "Add", look: "primary" }]
+        });
+      }
+      const remove = event.target.closest("[data-extension-remove]");
+      if (remove) {
+        ui.confirm({
+          title: "Remove " + remove.dataset.extensionRemove + "?",
+          // The text says what goes with it and what can't run without it; nothing else is deleted or turned off.
+          text: remove.dataset.removeText || "Its files are deleted from your computer. Nothing else uses it.",
+          yes: "Remove"
+        }, function () {
+          remove.closest(".setting-list-item").remove();
+        });
+      }
+    });
+
+    // --- workflows: the mock's clicks. They change the mock's data and draw the page again, so the page works like the app. ---
+
+    /** Draws the same page again, kept where it was scrolled to. */
+    function redrawInPlace() {
+      const scrollTop = document.querySelector(".app-main").scrollTop;
+      ui.redraw(drawnState);
+      document.querySelector(".app-main").scrollTop = scrollTop;
+    }
+
+    function stateOfAddress() {
+      return new URLSearchParams(window.location.search).get("state") || "";
+    }
+
+    /** Opens another Settings page without loading it again, so the mock keeps what was saved. */
+    function goTo(href) {
+      window.history.pushState(null, "", href);
+      editor = null;
+      ui.redraw(stateOfAddress());
+      // The design bar (not part of the app) shows the state the page is in now.
+      const designStates = document.querySelector(".design-bar-states");
+      if (designStates) {
+        designStates.value = stateOfAddress();
+      }
+    }
+
+    window.addEventListener("popstate", function () {
+      editor = null;
+      ui.redraw(stateOfAddress());
+    });
+
+    /** A pick in a workflow's `...` menu on a list page. */
+    function workflowMenu(workflow, choice) {
+      if (choice === "Edit") {
+        goTo(editorHref("edit", workflow.id));
+      }
+      if (choice === "Make a copy") {
+        goTo(editorHref("copy", workflow.id));
+      }
+      if (choice === "Turn off" || choice === "Turn on") {
+        workflow.off = choice === "Turn off";
+        redrawInPlace();
+      }
+      if (choice === "Delete") {
+        ui.confirm({ title: "Delete " + workflow.title + "?", text: "Tasks that already follow it keep going.", yes: "Delete" }, function () {
+          workflows.splice(workflows.indexOf(workflow), 1);
+          redrawInPlace();
+        });
+      }
+    }
+
+    /** Which step form is open now: a click on a step's name opens or closes it without drawing the page again. */
+    function rememberOpenSteps() {
+      const items = document.querySelectorAll("[data-steps] .setting-list-item");
+      items.forEach(function (item, index) {
+        editor.workflow.steps[index].isOpen = !item.querySelector(".setting-list-body").hidden;
+      });
+    }
+
+    /** A pick in a step's `...` menu: move it or remove it. */
+    function stepMenu(index, choice) {
+      const steps = editor.workflow.steps;
+      if (choice === "Remove the step") {
+        steps.splice(index, 1);
+      } else {
+        const target = choice === "Move up" ? index - 1 : index + 1;
+        const moved = steps.splice(index, 1)[0];
+        steps.splice(target, 0, moved);
+      }
+      dropBrokenJumps(steps);
+      redrawInPlace();
+    }
+
+    /** A pick from a list in a step's form. A step that runs something else starts again with that one's usual values. */
+    function changeStep(holder, value) {
+      const steps = editor.workflow.steps;
+      const index = Number(holder.dataset.step);
+      const step = steps[index];
+      const field = holder.dataset.stepField;
+      if (field === "runs") {
+        const changed = newStep(value, steps);
+        changed.id = step.id;
+        ["name", "skip", "backTo"].forEach(function (kept) {
+          if (step[kept]) {
+            changed[kept] = step[kept];
+          }
+        });
+        if (moduleOf(changed).alwaysRuns) {
+          delete changed.skip;
+        }
+        steps[index] = changed;
+        dropBrokenJumps(steps);
+      }
+      if (field === "level") {
+        step.level = value;
+      }
+      if (field === "prompt") {
+        if (value === USUAL_PROMPT) {
+          delete step.prompt;
+        } else {
+          step.prompt = value;
+        }
+      }
+      if (field === "back") {
+        const target = backTargets(steps, index).find(function (other) {
+          return stepName(other) === value;
+        });
+        if (target) {
+          step.backTo = target.id;
+        } else {
+          delete step.backTo;
+        }
+      }
+      redrawInPlace();
+    }
+
+    /** A switch in What it can use. With every switch on, nothing is taken away, so the step keeps no list. */
+    function toggleUse(row) {
+      const step = editor.workflow.steps[Number(row.dataset.step)];
+      const thing = row.dataset.thing;
+      const all = usableThings(editor.section);
+      const kept = all.filter(function (other) {
+        return other === thing ? !canUse(step, other) : canUse(step, other);
+      });
+      if (kept.length === all.length) {
+        delete step.uses;
+      } else {
+        step.uses = kept;
+      }
+      redrawInPlace();
+    }
+
+    function saveWorkflow() {
+      const workflow = editor.workflow;
+      if (missingText(workflow)) {
+        editor.tried = true;
+        redrawInPlace();
+
+        return;
+      }
+      const steps = workflow.steps.map(function (step) {
+        const saved = Object.assign({}, step);
+        delete saved.isOpen;
+
+        return saved;
+      });
+      const saved = { title: workflow.title.trim(), about: workflow.about.trim(), steps: steps };
+      if (editor.original) {
+        Object.assign(editor.original, saved);
+      } else {
+        workflows.push(Object.assign({ id: "workflow-" + (workflows.length + 1), section: editor.section, from: YOURS }, saved));
+      }
+      goTo(hrefOf(LIST_OF_SECTION[editor.section]));
+    }
+
+    function editorClick(event) {
+      const item = event.target.closest(".menu-item");
+      if (item && item.getAttribute("aria-disabled") !== "true") {
+        const stepMenuHolder = item.closest("[data-step-menu]");
+        const fieldHolder = item.closest("[data-step-field]");
+        if (item.closest("[data-add-step]")) {
+          // The new step's form opens; only one is open at a time.
+          editor.workflow.steps.forEach(function (step) {
+            step.isOpen = false;
+          });
+          editor.workflow.steps.push(newStep(item.dataset.value, editor.workflow.steps));
+          redrawInPlace();
+        } else if (stepMenuHolder) {
+          rememberOpenSteps();
+          stepMenu(Number(stepMenuHolder.dataset.stepMenu), item.dataset.value);
+        } else if (fieldHolder) {
+          rememberOpenSteps();
+          changeStep(fieldHolder, item.dataset.value);
+        }
+
+        return;
+      }
+      const switchButton = event.target.closest(".switch");
+      if (switchButton && switchButton.closest("[data-step-field='uses']")) {
+        rememberOpenSteps();
+        toggleUse(switchButton.closest("[data-step-field='uses']"));
+
+        return;
+      }
+      if (event.target.closest("[data-save-workflow]")) {
+        saveWorkflow();
+      }
+      if (event.target.closest("[data-cancel-workflow]")) {
+        goTo(hrefOf(LIST_OF_SECTION[editor.section]));
+      }
+    }
+
+    document.addEventListener("click", function (event) {
+      const newButton = event.target.closest("[data-new-workflow]");
+      if (newButton) {
+        goTo(editorHref("new", newButton.dataset.newWorkflow));
+
+        return;
+      }
+      const listItem = event.target.closest("[data-workflow-menu] .menu-item");
+      if (listItem && listItem.getAttribute("aria-disabled") !== "true") {
+        workflowMenu(findWorkflow(listItem.closest("[data-workflow-menu]").dataset.workflowMenu), listItem.dataset.value);
+
+        return;
+      }
+      if (editor) {
+        editorClick(event);
+      }
+    });
+
+    // Typing changes the editor's copy right away; the step's name and quiet line follow what is typed.
+    document.addEventListener("input", function (event) {
+      if (!editor) {
+        return;
+      }
+      const workflowField = event.target.closest("[data-workflow-field]");
+      if (workflowField) {
+        editor.workflow[workflowField.dataset.workflowField] = event.target.value;
+
+        return;
+      }
+      const holder = event.target.closest("[data-step-field]");
+      if (!holder) {
+        return;
+      }
+      const steps = editor.workflow.steps;
+      const step = steps[Number(holder.dataset.step)];
+      const value = event.target.value.trim();
+      if (holder.dataset.stepField === "name") {
+        step.name = value;
+      }
+      if (holder.dataset.stepField === "skip") {
+        step.skip = value;
+      }
+      if (holder.dataset.stepField === "parameter") {
+        step.with = step.with || {};
+        step.with[holder.dataset.name] = value;
+      }
+      const item = holder.closest(".setting-list-item");
+      item.querySelector(".settings-step-name").textContent = stepName(step);
+      const detail = item.querySelector(".setting-list-detail");
+      if (detail) {
+        detail.textContent = stepSummary(step, steps);
+      }
+    });
+  </script>
+</body>
+</html>
