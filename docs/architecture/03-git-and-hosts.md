@@ -65,7 +65,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 
 - The MR's head commit is fetched into the project's repository, into `FETCH_HEAD` only. No branch, ref or file of the user changes.
 - The code at that commit is copied with `git archive` into the task's own folder. Only text files are copied: no binary files, no files over 2 MB, no Git LFS pointers. This keeps the copy small, so it also works for big projects like Unreal.
-- When the user has no local copy of the repository, the app's own clone is used (`01-core-model.md`). **Open test:** does a blobless clone (`--filter=blob:none`, file contents downloaded only when needed) work on all three hosts, Azure DevOps in particular?
+- When the user has no local copy of the repository, the app's own clone is used (`01-core-model.md`). It is a bare blobless clone (`--filter=blob:none`): file contents are downloaded only when needed. This works on all three hosts, Azure DevOps included: fetching the MR head, diffs and binary files too. `git archive` of a commit downloads all files of that commit in one batch, even when limited to one folder, but never the history.
 
 ## Which host a project uses
 

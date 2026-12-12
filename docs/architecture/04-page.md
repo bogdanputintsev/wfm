@@ -85,7 +85,7 @@ The page shows what happens as it happens: agent text, tool calls, approvals, lo
 - **While the app can't be reached,** the page shows a calm banner and keeps trying. When the app was stopped or crashed, an already open tab replaces its content with a small page of its own (it can't load a new one): the app is not running, the command to start it, where the log is, and Try again; it also comes back by itself when the app runs again. After Stop wfm it only says how to start it again; after Restart it waits and comes back where the user was (`docs/ui/pages/stopped.html`).
 - A browser without SharedWorker falls back to asking every second.
 - Modules never see which way is used: it sits in one small layer of the page, so it can change later.
-- **Open test:** does the shared stream reach hidden tabs right away in Chrome, Edge and Firefox (the dot and the notification without delay)?
+- The shared stream reaches hidden tabs right away in Chrome and Edge, also after more than 5 minutes hidden, minimized or behind other apps: no event lost, under half a second late. Notifications from hidden tabs work in both. A notification that replaces an older one with the same tag pops up again only with `renotify`; without it, Edge only updates it quietly in the notification center. Firefox is not tested yet.
 
 | Approach | Trade-off | Decision |
 |---|---|---|

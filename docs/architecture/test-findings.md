@@ -112,8 +112,101 @@ All three test PRs had the same change: edits, a rename, a deleted file, a new f
 - Codex on Windows reports its sandbox as "not configured" (`windowsSandbox/readiness`) and falls back to read-only. The health check shows this. Setting the sandbox up is the user's choice.
 - Claude warns on stderr before its login expires. The health check can show it.
 
-## 8. Still open
+## 8. Open tests from the architecture
+
+The tests from `open-tests.md`, run on 2026-12-11 and 2026-12-12 with Claude Code 2.1.345 and Codex CLI 0.172.0 (other versions as above). Claude ran on `haiku`, Codex on its default model with low effort. All runs together cost a few cents.
+
+### Codex models
+
+- `model/list` gives the models of the user's plan: id, display name, a short description, `isDefault`, the reasoning efforts it supports, and `upgrade` (a newer model to move to, if any). With `includeHidden` it also lists hidden ones. The free plan showed two models.
+- **Codex has no short names** like Claude's `opus`. An unknown name is accepted by `thread/start` and fails only on the first turn, with `codexErrorInfo: modelNotFound`.
+- A thread without a model gets the model marked `isDefault`.
+
+### Resume after a hard kill
+
+Both AIs were killed with `taskkill /T /F` while a 90-second command ran, then resumed in a new process.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Saved conversation | intact, every line valid JSON; ends with the command call and no result | intact, every line valid JSON |
+| Resume | `--resume <id>` works, same session ID | `thread/resume` works, same thread ID; the killed turn shows as `interrupted` |
+| What the agent knows | that its command "was interrupted", not whether it finished | that the command was interrupted after about 10 seconds |
+
+Resuming after a kill works for both. Our code still tells the agent what happened, as planned.
+
+### Codex and untrusted projects
+
+A test project held `.codex/config.toml` (an MCP server and a hook), `.codex/hooks.json` (three hooks) and `AGENTS.md`. Every hook and server would have written to a marker file.
+
+- **Nothing ran.** Codex sends a `configWarning`: "Project-local config, hooks, and exec policies are disabled … until the project is trusted, but skills still load." `hooks/list` showed no hooks, and the project's MCP server did not start.
+- `AGENTS.md` was read (it is text, not code). Project skills still load; a skill's script could only run as a command, and commands need approval.
+- A project counts as trusted only through the user's `~/.codex/config.toml`. A `-c projects…trust_level` flag at start is ignored, so the app cannot trust a project for Codex. We did not check that the hooks run once the project is trusted, because that needs a change to the user's Codex config.
+
+### Only the user's Claude allow-list
+
+**`claude --safe-mode` does it.** It turns off CLAUDE.md, skills from plugins, hooks and MCP servers, and keeps the user's permission rules and default mode.
+
+| Setup | User's allow rule applied | User's default mode (auto) | Hooks fired | Tokens for one small task |
+|---|---|---|---|---|
+| full setup | yes | yes | yes | ~99k |
+| `--safe-mode` | yes | yes | no | ~13k |
+
+- In an untrusted test project, `--safe-mode` also skipped the project's `.claude/settings.json` hooks. Without it, they ran (as in section 3).
+- The project's own allow rule (`Bash(python *)`) was not applied in either setup.
+- Safe mode also skips the project's `CLAUDE.md`, so our code hands the agent the project rules itself.
+
+### Permission modes in background mode
+
+- **Claude:** `claude -p` takes the user's default mode from their settings (auto on the test machine). In auto mode **nothing reaches our approval handling**: allowed actions just run. When auto mode refuses, we get a `system` event `permission_denied` (tool, call ID, message), the agent gets an error as the tool result, and the final `result` lists the refused calls in `permission_denials`. The agent stopped and said what was blocked.
+- **Codex:** has no auto mode in the same sense. Its closest thing is `approvalsReviewer: "auto_review"`: a reviewer agent decides each approval instead of us. We get `item/autoApprovalReview/started` and `…/completed` with status, risk level, how clearly the user asked, and a reason. **It approved `curl … | sh` (risk: high) because the prompt asked for it exactly.** A denied action can be allowed by the user afterwards with `thread/approveGuardianDeniedAction`.
+- **For the design:** both auto modes weigh "did the user ask for this". Text from a merge request inside a prompt could look like such a request. Steps that read untrusted content must not rely on an auto mode. Their limits come from the tools they get, which is the plan already.
+
+### Ask while the agent works
+
+The agent ran two 30-second commands. A question was sent 8 seconds into the first one.
+
+| | Claude Code | Codex |
+|---|---|---|
+| How | write another user message to the running `claude -p` | `turn/steer` on the running turn |
+| Answer came | when the running command ended (22 seconds later) | after 2 seconds, while the command kept running |
+| Work went on | yes, the task finished | yes, the task finished |
+
+A separate small job (`claude -p --restricted --tools ""` on `haiku`, the log fenced as data) answered the same question from the log in about 3 seconds, with about 4k tokens.
+
+**For the design:** Codex uses `turn/steer`. Claude uses the separate small job on the log, because a message to the agent waits for the running command, which can take minutes.
+
+### Actions without "Run commands"
+
+A fake `wfm` command logged every call. The agent was asked to run `wfm action run lint`, `python …`, `powershell.exe …` (allowed by the user's own rules), and two chained commands (`wfm action run lint && python …`, `wfm action run lint; echo … > file`).
+
+- **Claude:** `--restricted --tools Bash --permission-mode dontAsk --allowedTools "Bash(wfm action run *)"` ran **only** the plain `wfm action run lint`. Everything else was refused, chained commands too. `--restricted` ignores the user's settings files. With `--safe-mode` instead, `powershell.exe` ran because of the user's own allow rule. So a step without `commands` must start with `--restricted`. Nothing reaches our approval handling in `dontAsk` mode.
+- **Codex:** with approval policy `untrusted` and a read-only sandbox, **every command asked us first**, read-only ones too (`Get-ChildItem`, `git status`). Our code accepted only an exact `wfm action run <name>`. Codex wraps each command in `powershell.exe -Command '…'`, so our code takes the inner command out before checking it. After one decline, Codex ends the rest of its turn. The test machine has no Codex rules of its own (`~/.codex/rules`), so whether those let commands through first was not tested.
+- **Another way, not tested:** Codex can be given the app's own tools (`dynamicTools` on `thread/start`, experimental, needs `experimentalApi` at `initialize`), and Claude can get one through `--mcp-config`. Then a step without `commands` gets no shell at all, only a "run action" tool.
+
+### Blobless clones
+
+`git clone --bare --filter=blob:none` on all three hosts, then reading code the way review does.
+
+- **It works on GitLab, GitHub and Azure DevOps.** The clone takes 3 to 5 seconds and holds no file contents.
+- Fetching the PR head (GitLab and GitHub by ref, Azure DevOps by the source commit's SHA), `git diff` between base and head (with the rename), and reading a binary file all work. Git downloads only the contents it needs.
+- **`git archive <commit> -- <folder>` downloads every file of that commit**, not only the folder (10 files for a 3-file folder), in one batch. It never downloads history. `git show <commit>:<file>` downloads one file.
+- Each download is a network call through the user's Git login.
+
+### Live updates in hidden tabs
+
+A small Python server sent one event every 10 seconds over Server-Sent Events. One SharedWorker per browser held the stream and passed each event to every tab. Each tab reported how late it got the event and whether it was hidden. Two tabs each in Chrome and Edge, hidden for 6 to 11 minutes: behind another tab, minimized, or behind other apps.
+
+- **One connection per browser**, shared by all its tabs.
+- **No event was lost.** Every tab got every event sent while it was open (about 65 each).
+- **Delay:** at most 0.4 seconds, mostly a few milliseconds. After more than 5 minutes hidden, when Chrome starts slowing hidden tabs, it was still under 30 ms.
+- **Notifications** from a hidden tab showed in both browsers. A new notification with the same `tag` replaces the old one; Edge then only updated it quietly in the Windows notification center, without a popup. Use `renotify: true` when a replaced notification must pop up again.
+- Firefox was not tested (not installed on the test machine).
+
+## 9. Still open
 
 - macOS and Linux: process groups instead of job objects, and the same tests in general.
 - `codex queue` with the interactive Codex terminal app, and getting the chat's session ID through a Codex hook.
 - Git LFS files on each host.
+- Live updates in hidden tabs in Firefox.
+- Whether the user's own Codex rules (`~/.codex/rules`) let a command run before our approval handling sees it.
+- Codex's and Claude's own tools for the app (`dynamicTools`, `--mcp-config`) as a way to run actions without a shell.

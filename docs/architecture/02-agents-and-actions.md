@@ -27,14 +27,16 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - Claude's plan mode is not used: planning is a workflow step, and a read-only step gets only read tools.
 - **Workflow steps can only limit.** A step may give its agent fewer tools (a review step gets only read tools, so there is nothing to approve). A step can never let an agent do more than the user's own AI settings allow. In the workflow file this is the step's `uses` (`05-config-and-extensions.md`, "Workflows"); on the page it is "What it can use", switches that only take away.
 - Codex on Windows without its sandbox asks about every file write. The health check says so once and explains how to set up the Codex sandbox; setting it up is the user's choice.
-- The user's allow-list should reach background agents without loading all their plugins (35k tokens to start an agent with the full setup, 8k with a lean one). **Open test:** can Claude load only the user's permission rules? If not, the app reads the rules from the user's Claude settings and passes them at start, unchanged.
-- **Open test:** does `claude -p` work with the user's permission mode (including auto mode) together with our approval handling, and what reaches us when the mode refuses an action? What does Codex offer here?
+- The user's allow-list reaches background agents without loading all their plugins: **Claude agents start with `--safe-mode`**, which keeps the user's permission rules and default mode and turns off plugins' skills, hooks, MCP servers and CLAUDE.md (about 13k tokens for a small task instead of 99k). Our code hands the agent the project rules itself (`test-findings.md`, section 8).
+- **In Claude's auto mode nothing reaches our approval handling.** A refused action arrives as a `permission_denied` event and in the result's list of refused calls; the page shows it as one line on the step. Codex has no such mode of its own; its `auto_review` reviewer is not used by default.
+- **Auto modes trust what the prompt asks for.** Codex's reviewer approved a risky command because the prompt asked for it. A step that reads untrusted content (an MR, a diff) gets its limits from its tools, never from an auto mode.
 
 ## Models
 
 - **Workflows never name a model. They name a level:** `fast`, `balanced` or `strong`.
 - Each AI connector maps a level to a real model. The maps ship in the built-in layer and change with app updates; the user may change them in the user layer.
-- Where the AI has short names that always point to its newest model (Claude: `opus`, `sonnet`, `haiku`), the map uses them, so new versions need no update. **Open test:** how Codex lists its models, and whether it has such short names.
+- Where the AI has short names that always point to its newest model (Claude: `opus`, `sonnet`, `haiku`), the map uses them, so new versions need no update.
+- **Codex has no short names.** Its `model/list` gives the models of the user's plan, marks the default one and names a newer model to move to (`upgrade`). The Codex map is therefore filled from `model/list` when the app starts, not from fixed names. A name Codex does not know fails only on the first turn (`modelNotFound`); the app checks names against the list before.
 - A user with only one AI gets that AI's model for each level; workflows stay AI-neutral.
 - If a level's model is not on the user's plan, the app takes the next lower level and says so in one line.
 - An exact model may be set only in the user's settings. A workflow, also one from an extension, may only name a level.
@@ -48,13 +50,13 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 ## Interrupt and stop
 
 - **Interrupt** works like Esc in a chat: the AI ends its turn, nothing is killed, background work keeps running. **On the page this is Stop** on a running step and on the Implement page: the agent and its helpers stop and listen, and the user tells it something, lets it go on, or skips the step (`../ui/README.md`, "Implement").
-- **Ask** on the Implement page asks how it goes without stopping the agent: the answer comes from the log, and the work goes on. **Open test:** how to answer from the log while the agent's turn runs (a separate small AI job on the log, or the AI's own way to take a message mid-turn).
+- **Ask** on the Implement page asks how it goes without stopping the agent: the answer comes while the work goes on. **Codex:** the question goes into the running turn (`turn/steer`); it answered in 2 seconds while its command kept running. **Claude:** a message to the running agent waits until its current command ends, so a separate small AI job (fast level, no tools, the log fenced as data) answers from the log instead, in about 3 seconds.
 - **Stop** ends the agent's process tree and the actions its task started. It is used:
   - for a stuck agent, when Interrupt does nothing (for example a command waiting for input); the page then offers Stop for that task,
   - when a task is deleted,
   - when the app stops.
 - **Continue** after a stop starts a new process that resumes the AI's own conversation (Claude `--resume`, Codex `thread/resume`). Our code then tells the agent what happened ("you were stopped while `npm test` was running; it was killed"). If resuming fails, the step runs again from the saved files.
-- **Open test:** resume after a hard kill of the process tree, for both AIs.
+- Resuming after a hard kill of the process tree works for both AIs: the saved conversation stays intact. Codex marks the killed turn as interrupted; Claude's conversation simply ends with the command call, which is why our code tells the agent what happened.
 
 ## The `wfm` command for agents
 
@@ -88,7 +90,7 @@ actions:
 - **Output to the agent is short:** exit code, the last lines and the path to the full log. An action may set an **important lines** pattern (for example `Error|FAILED`); our code pulls those lines out of the log and adds them. The agent opens the full log with its normal tools when it needs more.
 - **The full log is always saved, never cut,** and shown on the page.
 - **A project may name an action to run when a new worktree is created** (for example `npm install`). Projects where worktrees do not fit (for example Unreal, with its large build folders that are not committed) simply turn worktrees off.
-- Actions run code. Nothing of a project runs before the user trusts the project, and nothing from an extension before the user trusted it when adding it (`05-config-and-extensions.md`). **Open test:** does Codex load anything from a project folder that runs code without asking?
+- Actions run code. Nothing of a project runs before the user trusts the project, and nothing from an extension before the user trusted it when adding it (`05-config-and-extensions.md`). Codex runs nothing from a project folder until the project is trusted in the user's own Codex config: project config, hooks, MCP servers and rules stay off, and Codex says so in a `configWarning`. Only text (`AGENTS.md`) and skills load. The app cannot trust a project for Codex, so a project trusted in the app but not in Codex runs without its Codex hooks.
 
 ## Left for later topics
 
