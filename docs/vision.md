@@ -301,15 +301,26 @@ Parts worth carrying over (the architecture step maps each to the new words): th
 
 Updated on 2026-12-12, after the architecture. **Every step supports all connectors from the start**: Claude Code and Codex, GitLab, GitHub and Azure DevOps. There are no separate connector steps.
 
+**The first goal is to delete the old plugin** (decided on 2026-12-12). So the base is built only as far as the review needs it (step 2), then the review and Look at my changes come (step 3), and the rest of the base after that (step 4). Each part ends with something that runs and can be tried.
+
 0. **Project preparation.** Done: the name (wfm), the repository, the docs, the `wfm-app` name on PyPI, the license (Apache-2.0).
 1. **Architecture.** Done: `docs/architecture/` (the base, agents and actions, git and hosts, the page, config and extensions, modules and folders), the results of the throwaway tests (`docs/architecture/test-findings.md`), and the look of every designed page (`docs/ui/`). The tests still open there (macOS and Linux, Git LFS on each host, Firefox, a few Codex details) run when their part is built.
-2. **New base.** One running app and its page: projects, tasks, steps and sessions, the side list, notifications, what happens when something breaks. Config layers and Settings, setup and the health check, trust, the extension contract v1 and the registry. The git layer with worktrees and the endings of a task. The AI connector (Claude Code, Codex) and the host connector (GitLab, GitHub, Azure DevOps). Actions and the `wfm` command for agents.
-3. **Review and diff.** The old review moves over: the brief, watch-outs and the walk-through, chapters for new code, publishing, on all three hosts. Diff becomes its own module: comments for the agent, Finish, fix rounds, handing comments back to the AI chat that started it. When review works, the old plugin is deleted.
-4. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends; the endings of a task. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
-5. **Explain.**
-6. **Spec.**
-7. **Memory**, if it stays (section 8). Memory makes every other module cheaper, so it may move earlier once token numbers are known.
-8. **The Auto lead**: dynamic workflows, steps at the same time.
+2. **The base the review needs.** In this order:
+   1. **Skeleton.** The local server with its session token and origin check, the design pages turned into the app's real page files (`architecture/04-page.md`), the app frame, Home and the side list. No AI yet. The package folder is renamed from `src/wfm_app/` to `src/wfm/`.
+   2. **Projects, settings and setup.** The config layers, the Settings pages the review needs, setup and the health check, trust on the first open of a project.
+   3. **Tasks, steps and sessions.** Saved on disk; the task page, notifications, and what happens when something breaks or wfm restarts.
+   4. **Host connector.** GitLab, GitHub and Azure DevOps through their CLIs: the login check, an MR's details, diff and comments, the side list's merge requests, publishing a review.
+   5. **AI connector.** Claude Code and Codex: start an agent, its log, Ask, Stop, its questions, the usage limit and an expired login. Tried with one read-only step.
+3. **Review, then the old plugin is deleted.**
+   1. **Review a merge request**, on all three hosts, everything the old review does: the review's own copy of the code, the brief, watch-outs and the walk-through, Ask about a line, comments and drafts, publishing, chapters for new code.
+   2. **Look at my changes**: the project folder's uncommitted changes, read with an explanation like the old local review (no comments, no host). Comments for the agent come with workflows (step 5).
+   3. **Delete the old plugin** once both run on real work and nothing the old tool did is missing. Known problems of the old tool (`known-problems.md`) are fixed here when they belong to the review.
+4. **The rest of the base.** The git layer with worktrees and the endings of a task (commit, merge request, leave the changes, throw them away); actions and the `wfm` command for agents; the extension contract v1 and the registry.
+5. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends, with comments for the agent, Finish, fix rounds and handing comments back to the AI chat that started it. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
+6. **Explain.**
+7. **Spec.**
+8. **Memory**, if it stays (section 8). Memory makes every other module cheaper, so it may move earlier once token numbers are known.
+9. **The Auto lead**: dynamic workflows, steps at the same time.
 
 Later, not planned yet: a downloadable installer, paid extensions, a team layer.
 
@@ -318,7 +329,7 @@ Known small problems of today's tool (listed in `docs/known-problems.md`) are fi
 ## 17. Open
 
 - Which paid extensions to make, and which shop sells them.
-- The Spec page in detail (its deep design, roadmap step 6).
+- The Spec page in detail (its deep design, roadmap step 7).
 - Memory: whether wfm needs it at all, and if so, how the map looks and how it is stored.
 - A shared project (team) layer in the repository, if teams ask for more than extensions.
 - A shared team server later: install service, logins, permissions.

@@ -90,7 +90,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 | `wfm review <MR link or number>` | the AI chat skill `/wfm:review` | opens the review of an MR of this project |
 | `wfm diff` | the AI chat skill `/wfm:diff` | opens the diff of the folder's changes, waits for Finish, then prints the comments into the chat (`test-findings.md` section 4) |
 
-Memory commands come with memory (roadmap step 7).
+Memory commands come with memory (roadmap step 8).
 
 ## Actions
 

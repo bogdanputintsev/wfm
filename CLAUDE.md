@@ -10,7 +10,7 @@ The old tool is a Claude Code plugin with one skill, `review`. Good parts are ca
 
 ## Status
 
-Design phase. There is no code, build or test setup yet. The architecture (step 1 of the roadmap in `docs/vision.md`) is done; the next step is the new base (step 2).
+Design phase. There is no code, build or test setup yet. The architecture (step 1 of the roadmap in `docs/vision.md`) is done; the next step is step 2, the base the review needs, in five parts. The first goal is to replace and delete the old plugin (step 3).
 
 Every feature supports all connectors from the start (AI: Claude Code and Codex; hosts: GitLab, GitHub and Azure DevOps). The results of the step 1 throwaway tests are in `docs/architecture/test-findings.md`; read them before designing agents, processes, worktrees or host connectors. `docs/live-tests.md` says how to set up a machine for live tests.
 
