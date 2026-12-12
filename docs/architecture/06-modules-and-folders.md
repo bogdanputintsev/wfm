@@ -74,13 +74,13 @@ Phoenix LiveView has the same three: `mount`, `render`, `handle_event`. `page` i
 | `state` | a small dict the app saves after every change; the module keeps no state files of its own |
 | `ai.job(prompt, inputs)` | an AI job: prompt in, result file out, then our checks (vision: "AI work is a job") |
 | `actions.run(name, **parameters)` | runs an action |
-| `git`, `host`, `memory`, `config` | shortcuts to the built-in services |
+| `git`, `host`, `memory`, `config` | shortcuts to the built-in services; `memory` gives no notes when memory is off or missing, so no module needs it to run |
 | `service(name)` | any other service, only if it is in the module's `needs` |
 | `update(part)` | draw one part again (topic 4 live updates) |
 | `ask(question)` | a question in the step, in the shell's shared request block (topic 4) |
 | `done(result)` | the step is finished; the workflow goes on |
 | `back(result)` | the step needs another round; the workflow goes back (see "Going back") |
-| `failed(reason)` | something went wrong; the task shows Retry, Skip and Stop (`01-core-model.md`) |
+| `failed(reason)` | something went wrong; the step shows Try again and Skip this step (`02-agents-and-actions.md`) |
 
 - **The app owns processes and the server.** AI jobs and actions are run by the app, so Stop, restarts and logs work the same for every module.
 - **No web routes in modules.** A button reaches a module only as `on_action(name, data)`; the cookie and origin check stays in one place.
@@ -109,11 +109,11 @@ Live agent-to-agent messages (AutoGen's group chat) are rejected: the user canno
 |---|---|---|
 | `wfm.modules.review` | review a colleague's MR (exists today) | changes, threads, host |
 | `wfm.modules.diff` | show changes and collect comments for the agent | changes, threads |
-| `wfm.modules.spec` | write a spec together with the AI | ai, memory |
-| `wfm.modules.agent` | the **custom step**: an agent does what the step's instructions say (fix, build, plan, run the tests, check, or just talk) | ai, actions, memory |
+| `wfm.modules.spec` | write a spec together with the AI | ai |
+| `wfm.modules.agent` | the **custom step**: an agent does what the step's instructions say (fix, build, plan, run the tests, check, or just talk) | ai, actions |
 | `wfm.modules.try` | "try it yourself": the user checks by hand, then Done or Still broken | ai, actions |
 | `wfm.modules.questions` | the AI asks what it needs to know before the work; the user answers or skips | ai |
-| `wfm.modules.explain` | explain a hard part of the project | ai, memory |
+| `wfm.modules.explain` | explain a hard part of the project | ai |
 
 - **Every custom step is one module, `wfm.modules.agent`**: implement, a chat, a plan, running the tests or a security check differ only in their instructions and what they can use. Its page is the conversation with the agent, what it does now and its questions. Only the end differs: in a workflow the step ends when the agent finishes and our checks pass; as a plain chat, `"with": { "endsWhen": "user" }` and it ends when the user closes it. `01-core-model.md`'s chat module is this one.
 - **The Auto chat** is such a chat, started by Auto on Home, at the level picked there. It only reads: changes always go through a workflow with its checks. It has one more fixed-form answer: *start a workflow* (which one, from the workflows' `about` lines, and the task in a few lines). Our code checks that the workflow exists and can run, and it **starts without asking**: the chat says in one message what it starts ("I'll run Fix a bug: fix, then you check the diff"), like the Auto lead below. The user can say "stop" or "do it differently" in the box at any time, and nothing ends without the diff. The workflow's steps are added after the chat in the same task, each at its own level, and the first one gets a summary of the chat as input.
@@ -124,11 +124,10 @@ Live agent-to-agent messages (AutoGen's group chat) are rejected: the user canno
 
   Our code runs the step with the normal module, exactly as in a fixed workflow, and gives the lead back only a short result ("Fix: changed 3 files, all importer tests pass"), not the step's whole conversation, which keeps the lead cheap. Steps that need the user (Diff, Try, Review) wait for the user as always; everything else runs on its own. The lead's own limits are the AI's (its plan limit, its settings); wfm adds no step count. What our code always enforces: the diff before the task ends (`01-core-model.md`), the busy-folder question before the first step that writes, and nothing leaving the machine without the user's click.
 - **Steps at the same time.** Like a chat AI that starts several subagents in one turn (Claude's Agent tool, Codex's separate threads; `test-findings.md` section 1), the lead may start several steps at once when they don't depend on each other. How many is the AI's own choice, from its settings and the instructions; the user can ask for it in words. Settings › AI › "Steps at the same time": **The lead decides** (default) or **One after another**, which turns it off: the steps then wait in a queue.
-  - **Reading steps** (Measure, Explain) share the task's folder.
-  - **Each writing step gets its own worktree**, branched from the task's branch. When it ends, our code merges it back. A merge conflict goes to the lead as a result ("the two steps changed the same lines in Importer.cpp"); it runs a custom step to resolve it, or asks the user.
+  - **All of them work in the task's own folder**, writing steps too, the way a chat AI's subagents share one folder (decided on 2026-12-12). No extra worktrees and no merging: the AI decides what can run side by side, and wfm follows. The lead's instructions say to run writing steps at the same time only when they change different files.
   - On the overview they are simply several running steps one under another, each looking like any running step, with its own page, Stop and questions.
-  - The diff before the task ends covers everything, after the merges.
-- **Debug is a workflow**, not a module: a custom step "Fix" (find the root cause first, then fix it) → try → diff.
+  - The diff before the task ends covers everything.
+- **Debug is a workflow**, not a module: Fix a bug, a custom step "Fix" (systematic-debugging's phases) → try → diff (topic 5, "Built-in workflows").
 - **Every custom step can ask the user to do something by hand, at any time** (below): try it, look at the screen, close a program, push. Try it yourself stays a step of its own for a check the workflow always wants.
 - **Questions, two ways, like Try it yourself.** Any custom step can ask questions in the middle of its work (below), and a workflow can also have a **Questions** step for what should always be asked first, usually before a spec or an implementation. Its instructions say what to ask about. **It can be skipped**: Skip the questions on its page, and the next step starts without the answers; when the task is already clear, the job asks nothing and the step ends by itself. The answers go to the next steps as input, like a spec.
 - **The user can ask about a question before answering**, in both places: the box at the bottom (Implement's, and the same box on the Questions page). Claude answers there, and the questions stay open with what was already picked. For a custom step this is Ask, which never ends its *needs you*; on the Questions step the job answers and asks nothing new.
@@ -141,11 +140,12 @@ Each sketch proves the base holds the module without changes.
 
 | Module | `start` | Sections | Saves in the task | Ends |
 |---|---|---|---|---|
-| **review** | gets the MR, copies its code (topic 3), an AI job writes the brief, watch-outs and walk-through | the old review's: Brief, Watch out, walk-through steps (with Other changes), All changes, Finish; later chapters for new pushes | drafts, the AI's result, chapters | the user publishes or closes |
-| **diff** | reads the changes from git, the same AI job as review | **the same structure as review**: Brief, Watch out, walk-through, All changes, Finish | comments | Finish: `done` with no comments, `back(comments)` with comments |
+| **review** | gets the MR and copies its code (topic 3); **no AI until the user asks**: Explain it starts an AI job that writes the brief, watch-outs and walk-through | Files (the file tree and one file's changes, no AI) or Explanation (Brief, Watch out, walk-through steps), then Finish; later rounds for new pushes | drafts, the AI's result, rounds | the user publishes or closes |
+| **diff** | reads the changes from git; the same Explain it as review | **the same structure as review**: Files or Explanation, then Finish | comments | Finish: `done` with no comments, `back(comments)` with comments |
 | **spec** | an AI job writes a draft | one section per part of the spec, growing live | `spec.md` | the user approves |
 | **agent** | starts the agent with the task, earlier results and memory notes | no left list: the conversation, what the agent does now, approvals | the AI's conversation ID, the log | the agent is done and checks pass, or the user (chat) |
 | **try** | a `fast` AI job writes what to try from the diff (one line each; after Still broken, also the user's note) and names the project's action that starts what to try, if one fits | what to try, that action with Run, Done, Still broken with a note | the note | Done: `done`; Still broken: `back(note)` |
+| **questions** | an AI job reads the related code and writes the questions, or none when the task is clear | the questions one at a time, the box to ask about them | the answers | Send answers: `done` with the answers; Skip the questions or no questions: `done` without |
 | **explain** | an AI job reads the code (with the memory map) and writes an explanation | one section per part, with code views and "ask about this line" | `explain.md` | the user closes |
 
 **An agent asks the user to do something.** Any custom step can need the user's hands at any time: try the fix in the game, look at the screen, close a program that locks a file, push with force. This must work every time, on every AI, so it doesn't use Claude's or Codex's own question tools. **Every turn of a custom step ends with an answer in a fixed form our code checks**, one of three: *done*, *needs another round* (with what is wrong; see "Going back"), or *needs you*: either something to do by hand (what to do, in plain words, and an optional list of steps), or **questions** (one or more, each with choices or a field to write in; every choice list also has Other, for the user's own words). A missing or wrong form gets one "fix this" message, like a result file (`02-agents-and-actions.md`). With *needs you* the step shows a request (`04-page.md`): the agent's words, the list, Done and Didn't work (with what happened); for questions one question at a time with tabs (1) (2) (3) on top, and Send answers once all are answered, the same block as the Questions step. The answer goes to the same agent as its next message, in the same step, and it goes on. While it waits, the agent is not running and costs nothing; it is resumed with its conversation. What the agent needs started first (the game, a server) it starts itself with the project's actions it may use.
@@ -164,10 +164,10 @@ A step that sends the work back ends with `session.back(result)`. Diff with comm
 | Case | Who made the changes | What happens |
 |---|---|---|
 | a workflow with an earlier agent step (agent → diff) | that step | go back to it; it continues its own conversation, because a retried step uses the same session (`01-core-model.md`); when it finishes, the task goes forward to the same diff step |
-| started from an AI chat (`/wfm:diff`) | the chat's agent | the waiting `wfm diff` command ends and prints the result into the chat, as the old tool does |
-| only the web app, no earlier step | nobody in the task | the app puts an agent step **before** the diff in the task's own copy of its workflow, named for the job (usually "Fix"), and goes back to it; when it finishes, the task goes forward to the same diff step. Later comments go back to the same Fix step. Steps bar: `Fix → Diff` |
+| started from an AI chat (`/wfm:diff`) | the chat's agent | the waiting `wfm diff` command ends and prints the result into the chat, as the old tool does; the comments always go to the chat's agent, never to an agent of the app. The page's own AI work (Explain it, Ask Claude) runs in the app (vision section 5) |
+| only the web app, no earlier step | nobody in the task | the app puts an agent step **before** the diff in the task's own copy of its workflow, named for the job (usually "Fix"), and goes back to it; when it finishes, the task goes forward to the same diff step. Later comments go back to the same Fix step. The overview shows `Fix → Diff` |
 
-- **`backTo` replaces topic 5's `ifFails`** and works on every step that can send the work back (diff, try, custom steps); it names an earlier custom step that can change files, and without it the nearest one is used:
+- **`backTo`** works on every step that can send the work back (diff, try, custom steps); it names an earlier custom step that can change files, and without it the nearest one is used:
 
 ```json
 { "id": "diff",  "run": "wfm.modules.diff",  "backTo": "implement" }
@@ -189,7 +189,7 @@ A step that sends the work back ends with `session.back(result)`. Diff with comm
 
 ### The shell
 
-- The shell draws the frame: top bar, side list, **a task's overview** (its steps), **the request block** (`wfm.shells.default.request`: anything that needs the user, a question or an error with Retry, Skip and Stop, shown in the step it belongs to), the step page, the tool strip with its panels, notices and dialogs (topic 4).
+- The shell draws the frame: top bar, side list, **a task's overview** (its steps), **the request block** (`wfm.shells.default.request`: anything that needs the user, a question or an error with Try again and Skip this step, shown in the step it belongs to), the step page, the tool strip with its panels, notices and dialogs (topic 4).
 - **The step page** (`wfm.shells.default.step`) has three spots: **list, content, pager**. When a module returns `sections`, the shell puts `wfm.blocks.section-list` (the numbered list with its marks) into the list spot and `wfm.blocks.pager` (Previous / Next) into the pager spot. A module without sections has no left list.
 - **One shell for the whole app.** Every page sits in the same frame, `wfm.shells.default`. A module never brings its own frame. Different looks come from blocks, not from shells. Two ways to change the frame:
   - **replace some of its blocks**, for example only the top bar: `blocks/wfm.shells.default.topbar.html`,
@@ -223,7 +223,7 @@ The shell wraps **every block of a section** in a frame. It gives each one, with
 | **an anchor** | the block's `id` (or one made from its place); the left list, a link in a watch-out or a URL (`#brief/watchout-2`) jumps to it |
 | **a W/S stop** | W and S jump to the previous or next block. `"stop": false` skips it (small headers) |
 | **the highlight** | the block W/S landed on is marked as the current one, until the mouse or scrolling moves away |
-| **maximize** | only with `"maximize": true`: F, the grow animation, F or Esc back. The block places its own button and names it ("Whole file" in the code view, "Full screen" in All changes); the frame does the rest. The block fills the page area: the top bar and tool strip stay visible (the old tool covered the whole window) |
+| **maximize** | only with `"maximize": true`: F, the grow animation, F or Esc back. The block places its own button and names it ("Whole file" in the code view, "Full screen" in Files); the frame does the rest. The block fills the page area: the top bar and tool strip stay visible (the old tool covered the whole window) |
 
 The old tool wrote F twice (`code.js` and `file-browser.js`); the frame writes it once. Panels use the same maximize.
 
@@ -301,9 +301,8 @@ The old tool wrote F twice (`code.js` and `file-browser.js`); the frame writes i
   - **F or the button in its header maximizes it** with the same animation as a block, until it fills the page area. The top bar and the tool strip stay visible. F or Esc brings it back,
   - **one panel open at a time**; another icon swaps it, a click on the open panel's icon closes it,
   - **calm**: a panel never opens by itself; to ask for attention it may only put a small still dot on its icon (like the task crumb's dot, topic 4),
-  - the user chooses which panels show and their order (Settings).
 - **Rejected:** floating panels over the page (they cover code and get lost off-screen in a browser) and panels in a separate browser window (more to keep in sync; maximize covers "more room").
-- **Memory** is the service `wfm.services.memory` (keeps notes, picks the ones that matter, puts them into the agent's instructions), and the panel `wfm.panels.memory` (search, the kind of note, who decided each, add, edit and delete); Settings has no Memory group. Memory as a whole is still to be rethought and may be dropped (vision section 8). The panel needs the service: turning the service off makes the panel unable to run.
+- **Memory** is the service `wfm.services.memory` (keeps notes, picks the ones that matter, puts them into the agent's instructions), and the panel `wfm.panels.memory` (search, the kind of note, who decided each, add, edit and delete); Settings has no Memory group. Memory as a whole is still to be rethought and may be dropped (vision section 8). The panel needs the service: turning the service off makes the panel unable to run. **No module lists memory in its `needs`** (decided on 2026-12-12): modules use the notes when memory is on and go without them when it is off or not built, so turning memory off never stops a step.
 
 ## Services
 
@@ -498,7 +497,7 @@ acme changed. Restart wfm to use the new code.
 
 ## Setup
 
-The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same five pages, prefilled with the earlier answers**, so a second project is mostly Continue.
+The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages, prefilled with the earlier answers**, so a second project is mostly Continue.
 
 1. **Introduction and trust.** What wfm is in two lines, then the warning that the project's own files (the AI's project settings, the scripts actions run) can run commands on this machine. **Not now** (the project does not open; back to the project the user came from; on the very first project the page says "MyGame was not opened. Nothing ran. You can close this tab.") or **Trust and continue** (`05-config-and-extensions.md`, "Trust").
 2. **Git host.** GitHub, GitLab, Azure DevOps, **Not listed / local only**. The remote URL preselects one:
@@ -509,7 +508,8 @@ The setup pages belong to the core and can never be replaced (topic 5). **Every 
    - **No git repository:** "This folder is not a git repository." and **Create a git repository here** (`git init`, as VS Code's Source Control offers). wfm needs git; it does not need a host.
 3. **AI.** Claude Code or Codex: the one wfm uses, the same one Settings › AI shows. Each says whether it was found on this computer; one that was found is picked. A task picks only its level.
 4. **Health check.** Only what was chosen: git, the chosen AI and its login, the chosen host's CLI and login. Each missing thing has its exact fix. **Check again**, and it checks again by itself when the user comes back to the tab. Continue is possible only when git and the AI work; a missing host login only turns reviews and merge requests off.
-5. **Look, language and notifications.** Theme, page language, AI writing language, and Allow for browser notifications (the browser asks; `04-page.md`). The page itself changes as the theme is picked, so no separate preview is needed.
+5. **Actions** (decided on 2026-12-12). When the health check passes, a `fast` AI job reads the project's CLAUDE.md and AGENTS.md and the list of its script files, and suggests actions: a title, the command and its parameters, in the action format of `05-config-and-extensions.md`. Our code keeps only those whose command exists. While the job runs, the page shows a skeleton. The page lists them with switches, all on; the ones left on are saved for this project (local layer), like actions the user made, and change later in This project › Actions. None found: one line says so, and Continue. Nothing is made before Trust (`05-config-and-extensions.md`, "Trust").
+6. **Look, language and notifications.** Theme, page language, AI writing language, and Allow for browser notifications (the browser asks; `04-page.md`). The page itself changes as the theme is picked, so no separate preview is needed.
 
 - **How answers are saved** (topic 5's rule): on the first project they become the user's settings for all projects. On a later project, a page left as it is saves nothing ("Same as all projects"); a change is saved for this project only (local layer), and Settings shows it as "Codex (this project only)".
 - **Without a host:**
@@ -541,13 +541,13 @@ src/wfm/
                  the module contract, the setup, home and settings pages, the `wfm` command
   builtin/       the built-in layer, the same folders as every other layer:
     settings.json
-    workflows/   wfm.workflows.chat, fix-bug, new-feature, small-tweak, debug, review, diff
-    actions/     the built-in git actions (topic 3)
+    workflows/   wfm.workflows.chat, fix-bug, new-feature, small-tweak, review, my-changes (topic 5)
+    actions/     empty: wfm ships no actions of its own (topic 3)
     prompts/
     extensions/
       wfm/       the built-in package, the same shape as any package:
         extension.json
-        modules/      review, diff, spec, agent, try, explain
+        modules/      review, diff, spec, agent, try, questions, explain
         panels/       actions, memory
         services/     config, git, host, ai, actions, memory, changes, threads, health
         connectors/   ai/claude, ai/codex, hosts/github, hosts/gitlab, hosts/azure-devops
@@ -563,7 +563,6 @@ src/wfm/
   config/                      user layer: settings.json, workflows/, actions/, prompts/, blocks/, extensions/
   data/
     projects/<project id>/     local layer (the same subfolders) + tasks/ + memory/
-    clones/                    the app's own clones for reviews
   wt/<short task id>/          worktrees (short path, for Windows)
   logs/                        the app's log
   run/                         which port and process the running app uses
@@ -571,7 +570,7 @@ src/wfm/
 
 Nothing is written into the project's own folder. A project layer (`<Project>/.wfm/`, the same subfolders) is kept free for later.
 
-- A layer's `blocks/` folder holds single replaced or extra blocks (topic 5 called it `templates/`).
+- A layer's `blocks/` folder holds single replaced or extra blocks.
 - `run/` is how `wfm` knows the app already runs and on which port (Jupyter keeps a file like this).
 - **Where pip puts the app** depends on the install. With `pipx install wfm-app` (the README's way) it is usually `%USERPROFILE%\pipx\venvs\wfm-app\`, and the command goes to `%USERPROFILE%\.local\bin\`; `pipx environment` shows the real paths. With plain pip it is that Python's `site-packages` (`pip show wfm-app`). Nothing of the user lives there.
 

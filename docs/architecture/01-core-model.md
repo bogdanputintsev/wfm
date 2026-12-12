@@ -49,7 +49,8 @@ user input
 
 - **The AI saying it is finished never ends anything.** Together with our checks (turn ended, no subagent running, result file valid) it only moves the workflow to the next step.
 - **Only the user ends a task.** When the last step is finished, the task shows "waiting for you" with a **Done** button. The user can also end a task early at any time.
-- Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a worktree task (open an MR, keep the branch, throw it away; `03-git-and-hosts.md`).
+- Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a task that changed files (in a worktree: open an MR, keep the branch, throw it away; in the project folder: commit, or leave the changes uncommitted; `03-git-and-hosts.md`).
+- **End the task now** (the task menu) skips the steps left, but the diff rule below still holds: if files changed and no diff was seen after the last change, the diff opens first.
 - A task the user never finishes stays in the list as "waiting for you". Nothing ends behind the user's back.
 - **A task that changed files shows its diff before it ends.** Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
 - **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example a custom step) moves on by itself. Workflows need no separate "wait for OK" setting.
@@ -63,7 +64,7 @@ user input
   - one update, one restart, one health check; only one app can know which agents are running before a restart,
   - one address, so `wfm` in any folder opens a tab on the same app,
   - the old tool started a new server per review, and that was a reason for the rewrite.
-- A **project** is one repository folder: the user's own, or a clone the app made for reviewing a repository the user does not have. **A branch is not a project**; reviewing another branch is a task in the same project.
+- A **project** is one repository folder of the user's own. **A branch is not a project**; reviewing another branch is a task in the same project.
 - A project is known by its **folder path**, so two clones of one repository are two projects.
 - **Every task belongs to exactly one project.** Each project's tasks, config, memory and trust are separate. An agent of one project never sees another project's files, notes or settings.
 - **Each browser tab shows one project. Nothing crosses between tabs.**
@@ -72,7 +73,7 @@ user input
   - A tab tells about its own project only: the task moves to Needs you in the side list, a small still dot shows on the task crumb when the list is hidden, and, if the user turns it on, a browser notification (`04-page.md`). The project switcher marks another project where a task waits, so the user knows to look there; it never shows what waits.
 - **Switching projects:** an arrow next to the project name in the top bar opens the recently opened projects; picking one opens it in the same tab. There is no Browse button: a browser can't give the app a folder's path. A new project is opened by running `wfm` in its folder or by using the skill inside it.
 - **There is always a project**: the app only starts from `wfm` in a folder or from the skill. The one exception, Not now on the very first project, is a closed state of the setup page (`06-modules-and-folders.md`, "Setup"). A recent project whose folder is gone shows greyed in the list with Remove.
-- **Merge requests:** a project shows only MRs of its own repository. The app asks the host only for projects that have an open tab, and checks right away when a tab opens ("2 MRs waiting for your review"). Missing an MR of a project that is not open is fine. A pasted link to an MR of another repository still works through the app's own clone.
+- **Merge requests:** a project shows only MRs of its own repository. The app asks the host only for projects that have an open tab, and checks right away when a tab opens ("2 MRs waiting for your review"). Missing an MR of a project that is not open is fine. **Only MRs of the project's own repository can be reviewed** (decided on 2026-12-12): the app keeps no clones of other repositories, and a pasted link to an MR of another repository gets one plain line saying so.
 
 ## Port and page login
 
@@ -102,16 +103,14 @@ user input
 - Other app data:
   - tasks and history: `~/.wfm/data/projects/<project id>/tasks/`,
   - the generated memory map: in the local layer, never committed,
-  - the app's own clones: `~/.wfm/data/clones/`,
   - worktrees: `~/.wfm/wt/<short task id>` (a short path because of the Windows long-path problem in `test-findings.md`).
 - The project ID is the folder name plus a short hash of the full path.
 
 ## Saving and cleanup
 
 - Task state is saved after every step. Every write goes to a temporary file first and is then renamed into place, so a crash or a full disk never leaves a half-written file.
-- A task's worktree is removed when the task ends (merged, MR opened, thrown away). "Keep the branch" keeps the branch but still removes the folder.
+- A task's worktree is removed when the task ends (an MR opened, the branch kept, thrown away). "Keep the branch" keeps the branch but still removes the folder.
 - On every start the app removes leftover worktrees whose task is gone (after a crash), using the "file still open" handling from `test-findings.md`.
-- The app's own clones are removed after a number of days without use (a setting).
 
 ## Left for later topics
 

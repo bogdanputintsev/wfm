@@ -55,13 +55,13 @@ Agreed terminology. Code, docs and talks use these words.
 |---|---|---|
 | **App** | the whole product | wfm |
 | **Project** | one folder the app is opened in, like a Claude Code project; a subfolder is a different project | `C:\Projects\MyGame` |
-| **Module** | one developer job with its own page | review, diff, explain, spec, debug |
+| **Module** | one developer job with its own page | review, diff, explain, spec, questions, try it yourself |
 | **Service** | a shared part with no job of its own, used by modules and agents | memory, config |
 | **Shell** | the app's own frame around the modules | hub, the task list |
 | **Session** | one run of a module on one thing | review of MR !123, my current diff |
-| **Task** | one piece of work with a goal; it can go through several sessions | "fix the importer bug" → debug → diff |
-| **Workflow** | a configurable chain of steps a task follows | idea → questions → spec → plan → implement → diff → test |
-| **Step** | one stage of a workflow; it runs one module or one action | the spec step |
+| **Task** | one piece of work with a goal; it can go through several sessions | "fix the importer bug" → fix → try it yourself → diff |
+| **Workflow** | a configurable chain of steps a task follows | questions → spec → implement → diff |
+| **Step** | one stage of a workflow; it runs one module | the spec step |
 | **View** | another way to show the same session | walk-through, architecture diagram |
 | **Block** | one piece of a page | brief, watch-outs, code block, diagram |
 | **Agent** | one running AI process doing work | a Claude Code or Codex process |
@@ -76,13 +76,13 @@ We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI to
 
 ## 5. Agents
 
-- **An agent always runs in the background** for a task, through the AI connector set for the project (Claude, Codex, …). The person may choose another AI or model than the project suggests.
+- **An agent always runs in the background** for a task, through the AI connector the user picked (Claude, Codex, …), for all projects or for one project. A task picks only its level (`fast`, `balanced`, `strong`), never a model.
 - **One agent per task, not per project.** Tasks running in parallel must not share one conversation.
 - **A fresh agent for each heavy step,** handed a small file (for example the approved spec and plan) instead of a long chat history. This saves tokens, makes results steadier and lets steps use different models (cheap for routing, strong for implementing). **(proposal)**
-- **Subagents are our feature, not one AI's.** The app starts and tracks subagents through the connector, so every AI behaves the same.
+- **Subagents:** Claude and Codex start their own; the app watches them, shows them, counts their tokens and stops them (`architecture/02-agents-and-actions.md`, "Subagents").
 - **A workflow step can only take powers away.** Each step lists what its agent can use (for example: read only; or change files and run named actions). What is not listed, the agent does not get at all. What is listed still follows the user's own AI permissions, and every question shows on the page for the user to approve or deny. This must work the same with Claude, Codex and later AIs.
 - **Agents use the app through our own terminal command** (`wfm …`): run actions, read and write memory, start subagents. Any AI that can run a shell can use it, and it costs almost no tokens. **No MCP server for now:** our agents are started by the app and told about the command in their instructions, so MCP would add nothing for them. It only makes sense later if the user's own plain AI chat, outside the app, should use app parts like memory. The agent-facing commands sit behind one layer, so an MCP wrapper can be added then without changes elsewhere.
-- **AI work is a job.** A module's AI work is always: instructions and context in, a result file out, then our checks. The app's background agent and the agent of an AI chat run the same job. **When a session starts from an AI chat, the chat's own agent does the work** (it already has the context, and a second agent would pay twice). There is no second mode per module.
+- **AI work is a job.** A module's AI work is always: instructions and context in, a result file out, then our checks. **When a session starts from an AI chat** (decided on 2026-12-12), the AI work on the page (Explain it, Ask Claude on a line) runs in the app, as when it starts from Home. What goes back to the chat is the diff's comments on Finish: the chat's agent made the changes, so it fixes them, never an agent of the app. There is no second mode per module.
 - **Tasks survive restarts, crashes and updates.** State is saved to files after every step. After a restart, a step that was running shows as "interrupted"; resume either continues the AI's own conversation through its CLI's resume feature (when the connector supports it, to save tokens) or runs the step again from the saved files. **Updating the app while agents work:** a new version needs the app to restart. The app never restarts by itself; the user always starts the restart. If steps are running, the button says so ("Stop 2 tasks and restart"): the running steps are interrupted and can continue after the restart.
 - **Stop works everywhere.** The user can stop a whole task or one step at any moment, also when the agent is stuck: the app ends the agent process and all its subagents itself. What was done so far is kept; the user can resume or throw it away (throwing away also removes the task's worktree).
 - **Health check** when the app starts and before a task begins: AI CLI installed and logged in, host CLI logged in, the agent's folder really holds the code. Problems show as one clear line with the fix (for example "Codex is not logged in, run `codex login`").
@@ -90,16 +90,16 @@ We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI to
 
 ## 6. Parallel work on one project
 
-Most steps only read (review, explain, spec, plan, debug analysis, reviewing a colleague's MR; review already reads from its own `git archive` copy). Only implement and fix steps write.
+Most steps only read (review, explain, questions, spec, the Auto chat; review reads from its own `git archive` copy). Only custom steps that change files write.
 
 - **By default a task works in the project folder**, like an AI chat does today.
 - **A worktree is optional**: a task can work in its own git worktree on its own branch (the user chooses per task; a project can make it its default). **Writing in parallel means worktrees.**
 - If a task wants to write in the project folder while another task is already writing there, the app says so and offers: start it in a worktree, or wait. Two tasks never write into the same folder silently.
 - **The diff always shows exactly what git shows**: all uncommitted changes of the task's folder, as today. No filtering by "who changed what", so what the user sees is what a commit contains.
 
-**How a writing task ends.** In the project folder the changes simply stay there, and the user diffs and commits as usual. In a worktree the user chooses at the end: open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
+**How a writing task ends.** In the project folder the user chooses: commit (with a suggested message the user can edit), or leave the changes uncommitted (decided on 2026-12-12). In a worktree the user chooses at the end: open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
 
-**Code without a local checkout.** To review a colleague's MR when the user has no checkout of that repository, the app may keep its own clone in its data folder, so the agent always sees the full code.
+**Only the project's own repository.** A review is always of an MR in the project's own repository, from its git host. The app keeps no clones of other repositories (decided on 2026-12-12).
 
 ## 7. Config, layers, sharing and trust
 
@@ -188,7 +188,7 @@ What is known now. Each module gets its own deep design right before it is built
 - Write specifications together with the AI in the browser, seeing the document grow on the screen like co-working.
 - Comment on a specific sentence to disagree or ask for a change.
 - Can be a step of a bigger workflow (idea, questions, spec, plan, implementation, testing; all configurable).
-- Initial idea: replace the brainstorming skill, or use it inside the app as a web workflow. Details open.
+- The built-in New feature workflow follows the brainstorming skill: Questions, then Spec (the ways to build it first, the user picks one, then the design, a builder check and the user's approval), Implement, Diff (`architecture/05-config-and-extensions.md`, "Built-in workflows"). The Spec page itself is designed right before it is built.
 
 ### Debug (a workflow)
 
@@ -207,8 +207,8 @@ See section 8.
 ### Git (no page of its own)
 
 - **Dropped: the git page.** For daily git the user keeps their own git tool, and agents use git themselves, as in a normal chat (`architecture/03-git-and-hosts.md`, "No git page").
-- Plain deterministic code over the `git` command, no AI, serves the rest of the app: task worktrees, the diff, the endings of a task, and **built-in git actions** (commit, push, open an MR) that a workflow uses when something must surely happen.
-- Anything that leaves the machine (push) or loses work (discard changes, force push, deleting a branch) asks the user on the page first, whoever starts it.
+- Plain deterministic code over the `git` command, no AI, serves the rest of the app: task worktrees, the diff and the endings of a task (commit, push, open an MR on the user's click). There are no built-in git actions and no git steps (decided on 2026-12-12).
+- wfm itself never pushes, discards changes or deletes a branch without the user's click, and asks first when work would be lost. What an agent runs in its own shell follows the user's own AI permissions, as in their normal chat (decided on 2026-12-12).
 
 ### Workflows
 
@@ -221,7 +221,7 @@ See section 8.
 - **Switching between tasks** is the shell's task list: the side list with Needs you, the task menu, notifications.
 - **The orchestrator is the Auto chat leading a task** (a dynamic workflow): the steps are not known in advance; the lead decides the next one while the task runs. Auto either starts one fixed workflow or, when the work doesn't fit one, leads the task itself; both without asking first. It starts only from the Auto chat.
 - The lead picks steps from the seven kinds and never edits code itself; our code runs each step and checks what matters. It runs on its own; the user steps in where a step waits anyway (Diff, Try, Review). Details: `architecture/06-modules-and-folders.md`, "The Auto lead".
-- **Steps at the same time:** the lead may start several steps at once when they don't depend on each other, as a chat AI starts subagents; each writing step works in its own worktree and is merged back. A setting turns it off, and then the steps wait in a queue.
+- **Steps at the same time:** the lead may start several steps at once when they don't depend on each other, as a chat AI starts subagents. Like those subagents, they all work in the task's own folder: the AI decides what can run side by side, and wfm follows. A setting turns it off, and then the steps wait in a queue.
 
 ### Config (service)
 
@@ -268,7 +268,7 @@ The app has failed, even if it technically works, when:
   3. later: a downloadable installer.
 - **License and money (decided on 2026-12-12).**
   - **The core is Apache-2.0** (`LICENSE`), owned by Bogdan Putintsev. Everyone may use, change and share it, companies included. Who shares a copy keeps the license and the `NOTICE` file (the copyright line); nobody may present a copy as the official wfm.
-  - **Donations:** GitHub Sponsors on the repository, and one quiet "Support wfm" link in Settings › About. Never a popup or a reminder.
+  - **Donations:** GitHub Sponsors on the repository, and one quiet "Support wfm" link in Settings › General, next to the app's version. Never a popup or a reminder.
   - **Paid extensions:** ordinary extension packages, in their own private repositories, sold through a shop that handles VAT (a merchant of record), under their own license. The buyer adds the zip in Settings › Extensions like any other extension.
   - **One direction only.** Paid extensions use the free core through the same extension contract as everyone else. The core never needs a paid part to work. If we cannot build a paid extension with the contract, it is not good enough for anyone.
   - **Free and paid code never share a folder or a repository**, so license, history and releases stay apart.
@@ -303,9 +303,9 @@ Updated on 2026-12-12, after the architecture. **Every step supports all connect
 
 0. **Project preparation.** Done: the name (wfm), the repository, the docs, the `wfm-app` name on PyPI, the license (Apache-2.0).
 1. **Architecture.** Done: `docs/architecture/` (the base, agents and actions, git and hosts, the page, config and extensions, modules and folders), the results of the throwaway tests (`docs/architecture/test-findings.md`), and the look of every designed page (`docs/ui/`). The tests still open there (macOS and Linux, Git LFS on each host, Firefox, a few Codex details) run when their part is built.
-2. **New base.** One running app and its page: projects, tasks, steps and sessions, the side list, notifications, what happens when something breaks. Config layers and Settings, setup and the health check, trust, the extension contract v1 and the registry. The git layer with worktrees and the built-in git actions. The AI connector (Claude Code, Codex) and the host connector (GitLab, GitHub, Azure DevOps). Actions and the `wfm` command for agents.
+2. **New base.** One running app and its page: projects, tasks, steps and sessions, the side list, notifications, what happens when something breaks. Config layers and Settings, setup and the health check, trust, the extension contract v1 and the registry. The git layer with worktrees and the endings of a task. The AI connector (Claude Code, Codex) and the host connector (GitLab, GitHub, Azure DevOps). Actions and the `wfm` command for agents.
 3. **Review and diff.** The old review moves over: the brief, watch-outs and the walk-through, chapters for new code, publishing, on all three hosts. Diff becomes its own module: comments for the agent, Finish, fix rounds, handing comments back to the AI chat that started it. When review works, the old plugin is deleted.
-4. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends; the endings of a worktree task. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
+4. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends; the endings of a task. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
 5. **Explain.**
 6. **Spec.**
 7. **Memory**, if it stays (section 8). Memory makes every other module cheaper, so it may move earlier once token numbers are known.
@@ -318,7 +318,7 @@ Known small problems of today's tool (listed in `docs/known-problems.md`) are fi
 ## 17. Open
 
 - Which paid extensions to make, and which shop sells them.
-- The spec workflow in detail, and how it relates to the brainstorming skill.
+- The Spec page in detail (its deep design, roadmap step 6).
 - Memory: whether wfm needs it at all, and if so, how the map looks and how it is stored.
 - A shared project (team) layer in the repository, if teams ask for more than extensions.
 - A shared team server later: install service, logins, permissions.

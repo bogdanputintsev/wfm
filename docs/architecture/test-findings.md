@@ -67,7 +67,7 @@ Tested with a stand-in for `wfm wait`: a command that blocks until the user pres
 | Push a message into the chat instead | no CLI command for it | `codex queue --thread <id> --message <text>` works: a session that is open picks the message up and starts a new turn by itself, **no tokens while waiting**. Not yet tested with the interactive terminal app |
 | Agent knows its own session ID | not needed for the background wait | no: Codex gives its commands no session ID in the environment. A hook in our Codex plugin (Codex hooks receive the session ID) is the likely way; to be checked when the plugin is built |
 
-**For the design:** Finish handback is per AI connector. Claude: the chat runs `wfm wait` in the background. Codex: the app queues the comments into the chat's session with `codex queue`. The foreground wait stays as a fallback for any AI that can run a shell.
+**For the design:** Finish handback is per AI connector. Claude: the chat runs `wfm diff` (the stand-in above) in the background. Codex: the app queues the comments into the chat's session with `codex queue`. The foreground wait stays as a fallback for any AI that can run a shell.
 
 ## 5. Task worktrees
 
@@ -202,6 +202,35 @@ A small Python server sent one event every 10 seconds over Server-Sent Events. O
 - **Notifications** from a hidden tab showed in both browsers. A new notification with the same `tag` replaces the old one; Edge then only updated it quietly in the Windows notification center, without a popup. Use `renotify: true` when a replaced notification must pop up again.
 - Firefox was not tested (not installed on the test machine).
 
+### Run on 2026-12-12, after the architecture review
+
+Claude Code 2.1.346 on `haiku`, Codex CLI 0.172.0 on its default model, Windows 11 with the Codex sandbox not set up.
+
+**The user's own CLAUDE.md under `--safe-mode`.** Asked to quote a rule from `~/.claude/CLAUDE.md`, Claude did it word for word without safe mode and answered "NONE" with it. **Safe mode drops the user's own CLAUDE.md too**, so our code hands it to the agent with the project's rules.
+
+**A fixed-form answer at the end of a turn.**
+
+| | Claude Code | Codex |
+|---|---|---|
+| How | `--json-schema '<schema>'` (print mode, also with `--input-format stream-json`) | `outputSchema` on `turn/start`, for that turn |
+| Where the answer comes | `structured_output` in the `result` event, the same JSON as `result` | the last `agentMessage` of the turn is the JSON |
+| With tools | read the file with Read, then answered in the schema | ran a command first, then answered in the schema |
+| Several turns | the schema held on every turn of one running conversation (`needs_you` with a question, then `done`) | set again on each `turn/start` |
+| Schema rules | accepted a schema with optional fields | **strict only**: refused the turn with `invalid_json_schema` unless every field is in `required`; an optional field must allow `null` |
+
+One strict schema works for both.
+
+**Codex reading code under limits.** Codex reads files with shell commands (`powershell.exe -Command 'Get-Content -LiteralPath calc.py'`), it has no separate read tool. Tried on one turn, declining every approval:
+
+| Approval policy, sandbox | What happened |
+|---|---|
+| `untrusted`, read-only | asked to run `Get-Content`; declined; ended with `needs_you` asking to paste the file |
+| `on-request`, read-only | the same |
+| `on-request`, workspace-write | the same |
+| `never`, read-only | no question; the command was blocked by the environment; ended asking to provide the file |
+
+With the Codex sandbox not set up on Windows, **every command asks first, reading included**; without asking, nothing runs. With the sandbox set up, reading inside it should run without asking: not tested, because setting it up changes the user's machine.
+
 ## 9. Still open
 
 - macOS and Linux: process groups instead of job objects, and the same tests in general.
@@ -210,3 +239,5 @@ A small Python server sent one event every 10 seconds over Server-Sent Events. O
 - Live updates in hidden tabs in Firefox.
 - Whether the user's own Codex rules (`~/.codex/rules`) let a command run before our approval handling sees it.
 - Codex's and Claude's own tools for the app (`dynamicTools`, `--mcp-config`) as a way to run actions without a shell.
+- With the Codex sandbox set up on Windows: does reading run without asking under `on-request` and the read-only sandbox, and how does `wfm action run` reach the app from inside the sandbox (`05-config-and-extensions.md`, `uses`).
+- A Claude step with `edit` but without `commands`: `--restricted` with `--permission-prompt-tool stdio` (`05-config-and-extensions.md`, `uses`).

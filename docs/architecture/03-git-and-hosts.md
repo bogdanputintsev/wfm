@@ -14,7 +14,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## The git layer
 
-- **One git layer for the whole app**: plain code over the `git` command (`wfm.services.git`). Worktrees, diff, the built-in git actions and the end of a task all use it.
+- **One git layer for the whole app**: plain code over the `git` command (`wfm.services.git`). Worktrees, the diff and the end of a task all use it.
 - **Our git commands never wait for a password.** Prompts are turned off, so a missing login fails with a clear message instead of hanging.
 - **Our background reads take no lock.** Read-only commands (status, diff) run with `--no-optional-locks`, so they never make the user's own `git commit` fail on `index.lock`.
 - **One writing git command at a time per folder.** The app's own writes wait in a queue instead of clashing.
@@ -22,16 +22,15 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## No git page
 
-**The vision's git page (section 9, "Git (shell part)") is dropped.** For daily git the user keeps their own git tool, and agents use git themselves, as in a normal chat.
+**The vision's git page (section 9, "Git") is dropped.** For daily git the user keeps their own git tool, and agents use git themselves, as in a normal chat.
 
-- When a workflow must be sure something happens (a commit, a push, opening an MR), it uses a **built-in git action** as a step. The worktree endings use the same actions.
-- Built-in git actions are thin wrappers over the git layer. Like every action, a step, an agent or a user button can start them.
-- **Risky built-in actions ask the user on the page first, whoever starts them:** push, discarding changes, force push, deleting a branch. The app never says yes for the user (`02-agents-and-actions.md`).
-- Actions may take parameters (a commit message, a branch name, a test filter). The format is part of topic 5.
+- **No built-in git actions** (decided on 2026-12-12). Commit, push and opening an MR are plain functions of the git layer, used only by the end of a task (below: commit in the project folder; commit, push and open an MR in a worktree), on the user's click. They are not actions and not workflow steps, and wfm ships no actions of its own.
+- What the app itself does with git that leaves the machine or loses work (push, throwing away a worktree, deleting a branch) happens only on the user's click, and asks first when work would be lost. What an agent runs in its own shell follows the user's AI permissions (`02-agents-and-actions.md`).
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Built-in git actions, no git page | little to build; the user's own git tool does the rest | **chosen** |
+| No git page; the git layer serves only worktrees, the diff and the end of a task | little to build; the user's own git tool does the rest | **chosen** |
+| Built-in git actions (commit, push, open an MR) that workflows use as steps | a workflow could make sure a commit happens, but actions are not steps for now, and agents already use git themselves | rejected |
 | A small git page (status, stage, commit, push, pull, branches) | handy, but it repeats what every git tool already does | rejected |
 | A full git client as in the vision | months of work with nothing to do with AI | rejected |
 
@@ -40,6 +39,13 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - While a task writes in the project folder, the app watches the folder's current branch. If it changes, the task page shows one line: "The branch changed from `main` to `feature/x` while this task was writing." Nothing is interrupted and nothing is decided for the user.
 - Why, when a normal chat has nothing like it: in a chat the agent works in front of the user, while in the app tasks run in the background, maybe several at once, and it is easy to forget one is still writing.
 - Cheap: the app reads the tiny `.git/HEAD` file when the agent reports a finished tool call, and every few seconds while the task runs. No git command, no extra process. It runs only for tasks that write in the project folder; worktree tasks have their own branch.
+
+## The end of a task in the project folder
+
+Decided on 2026-12-12. When a task that worked in the project folder changed files, its end offers two choices:
+
+- **Commit**: the app commits what the task's diff showed (all uncommitted changes of the folder, vision section 6) on the folder's current branch, with a suggested message the user can edit. Nothing is pushed.
+- **Leave the changes uncommitted**: nothing happens in git; the user commits later with their own tool.
 
 ## Worktree tasks
 
@@ -67,7 +73,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 
 - The MR's head commit is fetched into the project's repository, into `FETCH_HEAD` only. No branch, ref or file of the user changes.
 - The code at that commit is copied with `git archive` into the task's own folder. Only text files are copied: no binary files, no files over 2 MB, no Git LFS pointers. This keeps the copy small, so it also works for big projects like Unreal.
-- When the user has no local copy of the repository, the app's own clone is used (`01-core-model.md`). It is a bare blobless clone (`--filter=blob:none`): file contents are downloaded only when needed. This works on all three hosts, Azure DevOps included: fetching the MR head, diffs and binary files too. `git archive` of a commit downloads all files of that commit in one batch, even when limited to one folder, but never the history.
+- Only MRs of the project's own repository are reviewed; the app keeps no clones of other repositories (`01-core-model.md`).
 
 ## New code during a review
 
@@ -96,7 +102,7 @@ One interface, one adapter each for GitLab, GitHub and Azure DevOps. It covers:
 - **who am I**, and **the list of open MRs** (asked only while a tab of the project is open, `01-core-model.md`),
 - **one MR**: its details, head and base commits, its pushes, and the ref to fetch,
 - **comments**: read the existing threads, post a comment, resolve a thread, delete a comment,
-- **approve**, and **open an MR** (for the "open an MR" ending and the built-in action).
+- **the verdict**: approve, request changes or comment only, as each host allows (a host without one: the rule below), and **open an MR** (for the "open an MR" ending).
 
 Rules:
 
@@ -112,7 +118,7 @@ Rules:
 
 ## Setup
 
-The setup pages are part of the core. What they show and save goes through the **config service** and the **health check** (a service too: the hub and `wfm status` use it as well). **The final design is in `06-modules-and-folders.md`, "Setup"**: five pages, the same for every project (trust, git host, AI, health check, theme), and what works without a host.
+The setup pages are part of the core. What they show and save goes through the **config service** and the **health check** (a service too: the hub and `wfm status` use it as well). **The final design is in `06-modules-and-folders.md`, "Setup"**: six pages, the same for every project (trust, git host, AI, health check, actions, look), and what works without a host.
 
 - The health check also runs later (on start, and from the page), because logins expire.
 

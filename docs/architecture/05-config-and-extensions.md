@@ -67,7 +67,7 @@ Opening someone else's repository must not run their code. Nothing of wfm's come
 - **The first time a project opens**, its setup page asks for trust (`06-modules-and-folders.md`, "Setup"). It warns plainly that the project's own files, such as the AI's project settings and the scripts actions run, can run commands on this machine.
   - **Trust**: the project opens and everything works.
   - **Not now**: the project does not open; nothing runs. The user goes back to the project they came from; on the very first project the setup page says the project was not opened.
-  - This question stands in for Claude's and Codex's own folder trust. Until the user trusts a project, no agent loads the project's own AI settings.
+  - **What trust turns on** (decided on 2026-12-12): before the user trusts a project, nothing of it runs or gets prepared: no agent starts, no action is made from its scripts, and no action runs. After Trust, all of these can. The repository's own AI settings and hooks never load either way: Claude agents run with `--safe-mode`, and Codex keeps them off until the user trusts the project in Codex's own config (`02-agents-and-actions.md`).
   - **The answer is saved in the local layer**, never in the repository: a repository cannot trust itself.
 - **When an extension is added**: Add shows what the package holds and says plainly that it runs code on this machine (`06-modules-and-folders.md`, "Adding, turning off, removing, updating"). Nothing in a package runs before that. It is added where the page is: All projects › Extensions or This project › Extensions; both stay on the user's computer.
 - **Setup and both questions can't be replaced** by an extension, so no package can fake them.
@@ -84,7 +84,7 @@ How someone adds their own things to wfm, and what they may change.
 
 - **Two sizes:**
   - **Single files** for small things: one workflow, one action, one prompt, one replaced block. Dropped into a layer's folder, they work.
-  - **A package** for bigger things: modules, panels, services, connectors, blocks, shells, a theme, or a kit of workflows and actions a team shares. A folder (or a zip of it) with an `extension.json` (name, version, which wfm versions it works with), shared and added as one piece. The folders inside say what it holds. A paid `wfm-pro` is a package too (vision section 15). The full package shape, names, adding and removing: `06-modules-and-folders.md`.
+  - **A package** for bigger things: modules, panels, services, connectors, blocks, shells, a theme, or a kit of workflows and actions a team shares. A folder (or a zip of it) with an `extension.json` (name, version, which wfm versions it works with), shared and added as one piece. The folders inside say what it holds. A paid `wfm-pro` is a package too (vision section 13). The full package shape, names, adding and removing: `06-modules-and-folders.md`.
 
 ```
 acme-kit/
@@ -142,7 +142,7 @@ One file per workflow, for example `workflows/fix-bug.json`:
 | Kind | Module | What it does |
 |---|---|---|
 | Custom | `wfm.modules.agent` | an agent does what the step's instructions say: fix, build, plan, run the tests, check, or just talk |
-| Questions | `wfm.modules.questions` | a fast AI job asks what it needs to know before the work (the instructions say what to ask about); the user answers or skips; the answers go to the next steps |
+| Questions | `wfm.modules.questions` | an AI job (`balanced` by default) reads the related code first and asks only what the project can't answer and what would change what gets built, the why included (the instructions say what to ask about); the user answers or skips; the answers go to the next steps |
 | Spec | `wfm.modules.spec` | the user writes a spec together with the AI |
 | Explain | `wfm.modules.explain` | the AI explains a hard part of the project |
 | Diff | `wfm.modules.diff` | the user reads the changes and comments |
@@ -151,7 +151,18 @@ One file per workflow, for example `workflows/fix-bug.json`:
 
 Any custom step can also ask the user to do something by hand, or ask questions, at any time, with no setting (`06-modules-and-folders.md`). Actions are not steps for now. A custom step runs them (`"uses": ["actions.tests"]`) and, when they fail, sends the work back like any other check. Actions as steps may come later.
 
-- **`about`**: one line; the Auto chat reads it to offer the workflow that fits what the user asks for.
+**Built-in workflows** (decided on 2026-12-12). Fix a bug and New feature copy two proven AI-chat skills, superpowers' systematic-debugging and brainstorming, with the step kinds above:
+
+| Workflow | Steps |
+|---|---|
+| Fix a bug (`wfm.workflows.fix-bug`) | **Fix** (custom, `strong`), with systematic-debugging's phases as its instructions: find the root cause before any fix (read the errors, reproduce, check recent changes, trace where the bad value comes from), compare with similar code that works, test one idea at a time with the smallest change, write a failing test first when the project has tests, make one fix and run the tests. It can't reproduce the bug: *needs you* for the steps. Three fixes failed: it stops with *needs you*, because the design itself may be wrong. One step, not one per phase: the phases need the same context. → **Try it yourself** → **Diff** |
+| New feature (`wfm.workflows.new-feature`) | **Questions** (`balanced`), as brainstorming asks: the why, goals and non-goals, only what changes what gets built, nothing when the request is already clear → **Spec** (`strong`): first two or three ways to build it, with trade-offs and a recommendation, for the user to pick; then the design (the why, goals, non-goals, constraints, the approaches, what the user decided, what is left to the builder); a fresh agent reads it as the builder would and its questions come back once; the user approves → **Implement** (custom, `strong`): plans for itself first, then builds what the spec says → **Diff** |
+| Small tweak (`wfm.workflows.small-tweak`) | **Implement** (custom, `balanced`) → **Diff** |
+| Review a merge request (`wfm.workflows.review`) | **Review** |
+| Look at my changes (`wfm.workflows.my-changes`) | **Diff** of the project folder's uncommitted changes (the old tool's local review) |
+| Auto (`wfm.workflows.chat`) | the Auto chat: a read-only custom step that ends when the user closes it (`06-modules-and-folders.md`, "The Auto chat"); shown on Home as Auto, not in the workflow list |
+
+- **`about`**: one line; the Auto chat reads it to pick the workflow that fits what the user asks for.
 - **`run`**: the module the step runs, always by its full name (`wfm.modules.diff`; `06-modules-and-folders.md`, "Names").
 - **`with`**: the module's options (`06-modules-and-folders.md`), for example `{ "endsWhen": "user" }` for a chat that ends when the user closes it.
 - **`id`** is only a label inside the file, used to jump back. One workflow may use the same module twice.
@@ -167,7 +178,9 @@ Any custom step can also ask the user to do something by hand, or ask questions,
   - **what it leaves out, the agent does not get at all** (Claude's tool list, Codex's sandbox), so nothing in a prompt or a file can talk the agent into it;
   - **what it lists still follows the user's own AI permissions**, so the agent asks on the page unless the user's settings allow it.
   - A workflow for all projects can name only actions for all projects; a project's workflow can name both.
-  - agents run actions through the `wfm` command, which is a shell command. **A step without `commands` lets `wfm action run` through and nothing else.** Claude starts with `--restricted --permission-mode dontAsk` and one allow rule, `Bash(wfm action run *)`: chained commands are refused too, and the user's own allow-list is not loaded (with it, an allowed command slipped through). Codex runs with approval policy `untrusted`, so every command asks first, and our code accepts only an exact `wfm action run <name>`. Not tested yet: whether the user's own Codex rules let a command through before it asks. Not settled yet: `--restricted` also drops the user's Claude rules for edits, so how a step with `edit` but without `commands` handles edits needs one more decision.
+  - agents run actions through the `wfm` command, which is a shell command. **A step without `commands` lets `wfm action run` through and nothing else.** Claude starts with `--restricted --permission-mode dontAsk` and one allow rule, `Bash(wfm action run *)`: chained commands are refused too, and the user's own allow-list is not loaded (with it, an allowed command slipped through).
+    - **Codex reads files with shell commands**, so "accept only `wfm action run`" would leave it unable to read anything (`test-findings.md` section 8). Proposed, not tested yet: approval policy `on-request` with the read-only sandbox (workspace-write with `edit`), so reading runs inside the sandbox without asking, and anything that leaves the sandbox asks; our code accepts only an exact `wfm action run <name>` and declines the rest. It needs the Codex sandbox set up, so it is tested on a machine where it is.
+    - **A Claude step with `edit` but without `commands`**, proposed, not tested yet: `--restricted` with our approval handling (`--permission-prompt-tool stdio`) instead of `dontAsk`. `wfm action run <name>` is allowed, other commands are refused, and each edit asks on the page unless wfm's own permission setting is "Auto".
 - **`backTo`**: where the work goes when the step finds a problem: Diff with comments, Try it yourself with Still broken, a custom step that found one (failed tests, a security problem). It names an earlier custom step that can change files; without it, the nearest one. On the page every such step has the same field, "If it finds a problem, go back to", with the names of those steps (`06-modules-and-folders.md`, "Going back").
 - **Workflow names follow the name rule**: built-in `wfm.workflows.fix-bug`, from a package `acme.workflows.fix-bug`, the user's own files without an owner (`workflows.fix-bug`). A file named `wfm.workflows.fix-bug.json` replaces the built-in one.
 
