@@ -71,6 +71,7 @@ a.steps-name:hover {
 .steps-time {
   color: var(--text-muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .steps-summary {
@@ -93,11 +94,11 @@ a.steps-name:hover {
   background: var(--panel);
 }
 
-.steps-item.is-needs-you .steps-card {
+.steps-card.is-needs-you {
   border-color: color-mix(in srgb, var(--warning) 45%, var(--panel-border));
 }
 
-.steps-item.is-failed .steps-card {
+.steps-card.is-failed {
   border-color: color-mix(in srgb, var(--danger) 45%, var(--panel-border));
 }
 
@@ -126,3 +127,38 @@ a.steps-name:hover {
 }
 
 /* A thin light that runs along the top edge of the running step's card. */
+
+/* Why the Auto lead picked the step: quiet, in its own words. */
+.steps-reason {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.steps-reason .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  opacity: 0.8;
+  transform: translateY(1px);
+}
+
+.steps-line-head .tag,
+.steps-card-head .tag {
+  align-self: center;
+}
+
+/* The lead's plan: faded, joined by a dashed line, as it may still change. */
+.steps-item.is-planned > * {
+  opacity: 0.6;
+}
+
+.steps-item:has(+ .steps-item.is-planned)::before,
+.steps-item.is-planned:not(:last-child)::before {
+  width: 0;
+  background: none;
+  border-left: 1px dashed var(--text-muted);
+}

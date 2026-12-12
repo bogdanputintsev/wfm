@@ -109,15 +109,30 @@ Live agent-to-agent messages (AutoGen's group chat) are rejected: the user canno
 |---|---|---|
 | `wfm.modules.review` | review a colleague's MR (exists today) | changes, threads, host |
 | `wfm.modules.diff` | show changes and collect comments for the agent | changes, threads |
-| `wfm.modules.questions` | the AI asks what it needs to know; the user answers | ai |
 | `wfm.modules.spec` | write a spec together with the AI | ai, memory |
-| `wfm.modules.agent` | the agent works: makes a change, or just talks | ai, actions, memory |
-| `wfm.modules.try` | "try it yourself": the user checks by hand, then Done or Still broken | ai |
+| `wfm.modules.agent` | the **custom step**: an agent does what the step's instructions say (fix, build, plan, run the tests, check, or just talk) | ai, actions, memory |
+| `wfm.modules.try` | "try it yourself": the user checks by hand, then Done or Still broken | ai, actions |
+| `wfm.modules.questions` | the AI asks what it needs to know before the work; the user answers or skips | ai |
 | `wfm.modules.explain` | explain a hard part of the project | ai, memory |
 
-- **Chat and implement are one module, `wfm.modules.agent`.** Both pages are the conversation with the agent, what it does now and its questions. Only the end differs: in a workflow the step ends when the agent finishes and our checks pass; as a plain chat, `"with": { "endsWhen": "user" }` and it ends when the user closes it. `01-core-model.md`'s chat module is this one.
-- **Debug is a workflow**, not a module: questions → agent (with the root-cause prompt) → try → diff.
-- **Plan is spec with another prompt**: `{ "run": "wfm.modules.spec", "with": { "kind": "plan" } }`.
+- **Every custom step is one module, `wfm.modules.agent`**: implement, a chat, a plan, running the tests or a security check differ only in their instructions and what they can use. Its page is the conversation with the agent, what it does now and its questions. Only the end differs: in a workflow the step ends when the agent finishes and our checks pass; as a plain chat, `"with": { "endsWhen": "user" }` and it ends when the user closes it. `01-core-model.md`'s chat module is this one.
+- **The Auto chat** is such a chat, started by Auto on Home, at the level picked there. It only reads: changes always go through a workflow with its checks. It has one more fixed-form answer: *start a workflow* (which one, from the workflows' `about` lines, and the task in a few lines). Our code checks that the workflow exists and can run, and it **starts without asking**: the chat says in one message what it starts ("I'll run Fix a bug: fix, then you check the diff"), like the Auto lead below. The user can say "stop" or "do it differently" in the box at any time, and nothing ends without the diff. The workflow's steps are added after the chat in the same task, each at its own level, and the first one gets a summary of the chat as input.
+- **The Auto lead (a dynamic workflow).** When the user asks for work that no single workflow fits (the next step depends on what an earlier one finds), the Auto chat leads the task itself, **without asking first**: it says in one message that it leads and how it starts, and goes. A question stays a chat; only a request for work starts the lead. It is the same agent as the chat, not a new one. The user can talk to it at any time to change the plan, or Stop. It never edits code itself; each turn it gives one fixed-form answer that our code checks:
+  - *run steps*: one or more steps of the seven kinds (a custom step with its instructions and level, Questions, Spec, Explain, Diff, Try, Review), each with one line on why. Several at once run at the same time,
+  - *ask the user*: a question between steps, shown as its own item on the overview ("Go further?"), or *needs you* like any custom step,
+  - *done*, with a short summary.
+
+  Our code runs the step with the normal module, exactly as in a fixed workflow, and gives the lead back only a short result ("Fix: changed 3 files, all importer tests pass"), not the step's whole conversation, which keeps the lead cheap. Steps that need the user (Diff, Try, Review) wait for the user as always; everything else runs on its own. The lead's own limits are the AI's (its plan limit, its settings); wfm adds no step count. What our code always enforces: the diff before the task ends (`01-core-model.md`), the busy-folder question before the first step that writes, and nothing leaving the machine without the user's click.
+- **Steps at the same time.** Like a chat AI that starts several subagents in one turn (Claude's Agent tool, Codex's separate threads; `test-findings.md` section 1), the lead may start several steps at once when they don't depend on each other. How many is the AI's own choice, from its settings and the instructions; the user can ask for it in words. Settings › AI › "Steps at the same time": **The lead decides** (default) or **One after another**, which turns it off: the steps then wait in a queue.
+  - **Reading steps** (Measure, Explain) share the task's folder.
+  - **Each writing step gets its own worktree**, branched from the task's branch. When it ends, our code merges it back. A merge conflict goes to the lead as a result ("the two steps changed the same lines in Importer.cpp"); it runs a custom step to resolve it, or asks the user.
+  - On the overview they are simply several running steps one under another, each looking like any running step, with its own page, Stop and questions.
+  - The diff before the task ends covers everything, after the merges.
+- **Debug is a workflow**, not a module: a custom step "Fix" (find the root cause first, then fix it) → try → diff.
+- **Every custom step can ask the user to do something by hand, at any time** (below): try it, look at the screen, close a program, push. Try it yourself stays a step of its own for a check the workflow always wants.
+- **Questions, two ways, like Try it yourself.** Any custom step can ask questions in the middle of its work (below), and a workflow can also have a **Questions** step for what should always be asked first, usually before a spec or an implementation. Its instructions say what to ask about. **It can be skipped**: Skip the questions on its page, and the next step starts without the answers; when the task is already clear, the job asks nothing and the step ends by itself. The answers go to the next steps as input, like a spec.
+- **The user can ask about a question before answering**, in both places: the box at the bottom (Implement's, and the same box on the Questions page). Claude answers there, and the questions stay open with what was already picked. For a custom step this is Ask, which never ends its *needs you*; on the Questions step the job answers and asks nothing new.
+- **No Plan module.** A plan is a custom step whose instructions say to plan.
 - Users make their own variants the same way, with no code.
 
 ### Sketches
@@ -128,17 +143,20 @@ Each sketch proves the base holds the module without changes.
 |---|---|---|---|---|
 | **review** | gets the MR, copies its code (topic 3), an AI job writes the brief, watch-outs and walk-through | the old review's: Brief, Watch out, walk-through steps (with Other changes), All changes, Finish; later chapters for new pushes | drafts, the AI's result, chapters | the user publishes or closes |
 | **diff** | reads the changes from git, the same AI job as review | **the same structure as review**: Brief, Watch out, walk-through, All changes, Finish | comments | Finish: `done` with no comments, `back(comments)` with comments |
-| **questions** | an AI job writes questions from the task | one section: questions with answer fields | `answers.md` | the user sends the answers |
 | **spec** | an AI job writes a draft | one section per part of the spec, growing live | `spec.md` | the user approves |
 | **agent** | starts the agent with the task, earlier results and memory notes | no left list: the conversation, what the agent does now, approvals | the AI's conversation ID, the log | the agent is done and checks pass, or the user (chat) |
-| **try** | a `fast` AI job writes what to test from the diff | one section: "try this", Done, Still broken with a note | the note | Done: `done`; Still broken: `back(note)` |
+| **try** | a `fast` AI job writes what to try from the diff (one line each; after Still broken, also the user's note) and names the project's action that starts what to try, if one fits | what to try, that action with Run, Done, Still broken with a note | the note | Done: `done`; Still broken: `back(note)` |
 | **explain** | an AI job reads the code (with the memory map) and writes an explanation | one section per part, with code views and "ask about this line" | `explain.md` | the user closes |
+
+**An agent asks the user to do something.** Any custom step can need the user's hands at any time: try the fix in the game, look at the screen, close a program that locks a file, push with force. This must work every time, on every AI, so it doesn't use Claude's or Codex's own question tools. **Every turn of a custom step ends with an answer in a fixed form our code checks**, one of three: *done*, *needs another round* (with what is wrong; see "Going back"), or *needs you*: either something to do by hand (what to do, in plain words, and an optional list of steps), or **questions** (one or more, each with choices or a field to write in; every choice list also has Other, for the user's own words). A missing or wrong form gets one "fix this" message, like a result file (`02-agents-and-actions.md`). With *needs you* the step shows a request (`04-page.md`): the agent's words, the list, Done and Didn't work (with what happened); for questions one question at a time with tabs (1) (2) (3) on top, and Send answers once all are answered, the same block as the Questions step. The answer goes to the same agent as its next message, in the same step, and it goes on. While it waits, the agent is not running and costs nothing; it is resumed with its conversation. What the agent needs started first (the game, a server) it starts itself with the project's actions it may use.
+
+**How try picks the action to start.** The job gets the project's actions (title, what each does, its parameters) and answers in a fixed form: the list, and one action's name with its parameter values, or none. Our code checks that the action exists and that the values pass its parameter checks; anything else is dropped, and then the page shows no Start it. The AI only suggests: nothing runs until the user presses Run, and the run is an ordinary action run (`actions.run`), with its log in Actions and stopped when the task ends.
 
 Review and diff share most of their Python through `wfm.services.changes` (see "The mapping"); each keeps only what is its own (review: chapters, old comments, publishing; diff: comments for the agent, Finish).
 
 ## Going back
 
-A step that sends the work back ends with `session.back(result)`. Diff with comments, try with Still broken and failed tests are the same thing.
+A step that sends the work back ends with `session.back(result)`. Diff with comments, try with Still broken and a custom step that found a problem (failed tests, a security problem) are the same thing.
 
 - **The module decides *whether* to go back; the app decides *where to*.** Like an error in code: the function throws, the caller handles it. If every module decided, diff, try and spec would each carry their own copy and drift apart.
 - **The rule: the result goes back to whoever made the changes.**
@@ -149,15 +167,16 @@ A step that sends the work back ends with `session.back(result)`. Diff with comm
 | started from an AI chat (`/wfm:diff`) | the chat's agent | the waiting `wfm diff` command ends and prints the result into the chat, as the old tool does |
 | only the web app, no earlier step | nobody in the task | the app puts an agent step **before** the diff in the task's own copy of its workflow, named for the job (usually "Fix"), and goes back to it; when it finishes, the task goes forward to the same diff step. Later comments go back to the same Fix step. Steps bar: `Fix → Diff` |
 
-- **`backTo` replaces topic 5's `ifFails`** and works on every step that can send the work back (diff, try, actions); it names an earlier agent step:
+- **`backTo` replaces topic 5's `ifFails`** and works on every step that can send the work back (diff, try, custom steps); it names an earlier custom step that can change files, and without it the nearest one is used:
 
 ```json
 { "id": "diff",  "run": "wfm.modules.diff",  "backTo": "implement" }
 { "id": "try",   "run": "wfm.modules.try",   "backTo": "implement" }
-{ "id": "tests", "run": "actions.tests",     "backTo": "implement" }
+{ "id": "tests", "run": "wfm.modules.agent", "backTo": "implement" }
 ```
 
-- A step that goes back without `backTo` follows the table above. A failing action step without `backTo` waits with Retry, Skip and Stop (`01-core-model.md`).
+- **A custom step can send the work back too**, for example a security check after Fix. Its final answer says, in a fixed form our code checks, either done or "needs another round" with what is wrong (or "needs you", above); that text goes to the step it goes back to, like diff comments. A missing or wrong answer gets one "fix this" message, like a result file (`02-agents-and-actions.md`). Only a step with an earlier custom step that can change files goes back, so the first custom step of a workflow never does.
+- When there is no earlier custom step that can change files, the table above applies.
 - **The diff always shows all the task's changes**, never only what the last fix changed. New diff steps are never added; the task's overview shows no rounds, and the Implement log folds the earlier round.
 
 | Approach | Trade-off | Decision |
@@ -317,7 +336,7 @@ The old tool wrote F twice (`code.js` and `file-browser.js`); the frame writes i
 - Two things of different kinds never share a name, and `needs`, health lines and logs are never unclear.
 - **The user's own single files have no owner** (topic 5): `actions/tests.json` in a layer is `actions.tests`.
 - **A single file that replaces something carries the full name**: `blocks/wfm.shells.default.topbar.html`, `prompts/wfm.modules.review.prompts.brief.md`, `workflows/wfm.workflows.fix-bug.json`.
-- **A workflow step has one field, `run`**, because the kind is in the name: `"run": "wfm.modules.diff"` or `"run": "actions.tests"`. `uses` takes the same names: `["edit", "actions.tests"]`.
+- **A workflow step has one field, `run`**, with the module's full name: `"run": "wfm.modules.diff"`. `uses` names actions the same way: `["edit", "actions.tests"]`.
 - Only the built-in package may be called `wfm`; any other package named `wfm` is refused.
 
 | Approach | Trade-off | Decision |
@@ -490,14 +509,14 @@ The setup pages belong to the core and can never be replaced (topic 5). **Every 
    - **No git repository:** "This folder is not a git repository." and **Create a git repository here** (`git init`, as VS Code's Source Control offers). wfm needs git; it does not need a host.
 3. **AI.** Claude Code or Codex: the one wfm uses, the same one Settings › AI shows. Each says whether it was found on this computer; one that was found is picked. A task picks only its level.
 4. **Health check.** Only what was chosen: git, the chosen AI and its login, the chosen host's CLI and login. Each missing thing has its exact fix. **Check again**, and it checks again by itself when the user comes back to the tab. Continue is possible only when git and the AI work; a missing host login only turns reviews and merge requests off.
-5. **Look and language.** Theme, page language, AI writing language. The page itself changes as the theme is picked, so no separate preview is needed.
+5. **Look, language and notifications.** Theme, page language, AI writing language, and Allow for browser notifications (the browser asks; `04-page.md`). The page itself changes as the theme is picked, so no separate preview is needed.
 
 - **How answers are saved** (topic 5's rule): on the first project they become the user's settings for all projects. On a later project, a page left as it is saves nothing ("Same as all projects"); a change is saved for this project only (local layer), and Settings shows it as "Codex (this project only)".
 - **Without a host:**
 
 | Feature | Without a host |
 |---|---|
-| diff, agent, spec, questions, try, explain | work normally |
+| diff, agent, spec, try, explain | work normally |
 | worktree tasks | work; the end offers keep the branch or throw it away, not open an MR |
 | review of an MR | can't run |
 | MRs on the home page | not shown |
@@ -528,7 +547,7 @@ src/wfm/
     extensions/
       wfm/       the built-in package, the same shape as any package:
         extension.json
-        modules/      review, diff, questions, spec, agent, try, explain
+        modules/      review, diff, spec, agent, try, explain
         panels/       actions, memory
         services/     config, git, host, ai, actions, memory, changes, threads, health
         connectors/   ai/claude, ai/codex, hosts/github, hosts/gitlab, hosts/azure-devops
@@ -607,5 +626,5 @@ Where each part of the old tool (`greencode-claude-plugin`) goes. Code moves ove
 
 ## Left for later
 
-- How a package is unlocked when it is paid (vision section 15) leaves room in `extension.json`; not designed now.
+- Paid packages need nothing of their own: no keys, no locked state (vision section 13, "License and money").
 - Each module's deep design comes right before it is built (vision section 9).

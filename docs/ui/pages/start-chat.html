@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From Home to the chat · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/start-box/start-box.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/activity/activity.css">
+  <link rel="stylesheet" href="../blocks/composer/composer.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* Home's layout, the same as home.html. */
+    .home {
+      display: flex;
+      width: min(720px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: 16vh auto var(--space-7);
+    }
+
+    .home h1 {
+      font-size: 30px;
+      letter-spacing: -0.01em;
+    }
+
+    /* The chat's layout, the same as chat.html. */
+    .chat-page {
+      display: flex;
+      height: 100%;
+      flex-direction: column;
+    }
+
+    .chat-log {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .chat-column {
+      display: flex;
+      width: min(760px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-6);
+      margin: 0 auto;
+      padding: var(--space-7) 0 var(--space-5);
+    }
+
+    .chat-bottom {
+      width: min(760px, 100% - 48px);
+      margin: 0 auto;
+      /* Room for the design bar under the box (design only). */
+      padding-bottom: 56px;
+    }
+
+    /* The start box on its way down to become the chat's box: only its frame moves, the text travels on its own. */
+    .travel-box {
+      position: fixed;
+      z-index: 5;
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-card);
+      background: var(--panel);
+      pointer-events: none;
+    }
+
+    /* What the user wrote, on its way up to become the first message. */
+    .travel-text {
+      position: fixed;
+      z-index: 6;
+      margin: 0;
+      color: var(--text);
+      transform-origin: top left;
+      pointer-events: none;
+    }
+
+    /* Start pressed: a short, soft press before anything moves. */
+    .start-box .button.is-pressed {
+      transform: scale(0.97);
+      transition: transform 120ms ease;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/start-box/start-box.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/activity/activity.js"></script>
+  <script src="../blocks/composer/composer.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    /*
+     * A design view, not a page of the app: how Home turns into the chat when the user starts with Auto.
+     * It plays by itself: the question is typed, Start is pressed, and Home calmly becomes the chat.
+     * The user can also type and press Start. R plays it again.
+     */
+
+    const html = ui.html;
+    const AUTO = "Auto";
+    const TASK_TITLE = "Why the importer crashes";
+    const QUESTION = "Why does the importer crash when I leave the asset path empty?";
+    const IMPORTER_FILE = "Source/Import/Importer.cpp";
+
+    // The pace of the whole thing: slow enough to follow, never slow enough to wait for.
+    const EASE_CALM = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const EASE_OUT = "cubic-bezier(0.33, 1, 0.68, 1)";
+    const TYPE_START_MS = 900;
+    const TYPE_CHAR_MS = 38;
+    const TYPE_JITTER_MS = 30;
+    const BEFORE_START_MS = 650;
+    const PRESS_MS = 140;
+    const HOME_OUT_MS = 260;
+    const TRAVEL_MS = 720;
+    const FADE_IN_MS = 420;
+    const ROW_IN_MS = 460;
+    const FIRST_MESSAGE_DELAY_MS = 500;
+    const WORK_DELAY_MS = 750;
+    const ACTION_EVERY_MS = 1100;
+    const GLOW_MS = 900;
+
+    const READ_ACTIONS = [
+      { kind: "read", target: IMPORTER_FILE },
+      { kind: "search", target: "LoadAsset(" },
+      { kind: "read", target: "Source/Import/Importer.h" }
+    ];
+
+    const NEW_TASK = { title: TASK_TITLE, detail: "Reading the importer", state: "running", stateLabel: "Running", href: "chat.html", current: true };
+
+    const isReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // --- the two views ---
+
+    const WORKFLOW_CHOICE = {
+      button: { label: AUTO, icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" },
+      width: 380,
+      items: [{ label: AUTO, detail: "Talk first; it starts a workflow, or leads the work itself", current: true }]
+    };
+
+    const AI_CHOICE = {
+      button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "The chat's AI and level" },
+      width: 260,
+      items: [{ label: "balanced", value: "Claude · balanced", detail: "sonnet", current: true }]
+    };
+
+    const FOLDER_CHOICE = {
+      button: { label: "Project folder", icon: "folder", look: "ghost", small: true, tip: "Where the task works" },
+      width: 280,
+      items: [{ label: "Project folder", detail: "MyGame, branch main", current: true }]
+    };
+
+    function homeView() {
+      const start = ui.use("start-box", {
+        placeholder: "Describe a bug, a feature or a question, or paste a merge request link",
+        choices: [WORKFLOW_CHOICE, AI_CHOICE, FOLDER_CHOICE]
+      });
+
+      return ui.use("app-frame", {
+        topbar: { projects: mock.projects },
+        sidebar: ui.use("task-list", { groups: mock.taskGroups }),
+        main: html`<div class="home"><h1>What do you want to do?</h1>${start}</div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    /** The task list with the new chat on top of Running. */
+    function groupsWithNewTask() {
+      return mock.taskGroups.map(function (group) {
+        return group.title === "Running" ? Object.assign({}, group, { items: [NEW_TASK].concat(group.items) }) : group;
+      });
+    }
+
+    function chatView(question) {
+      const header = ui.use("page-header", {
+        eyebrow: AUTO,
+        title: "Chat",
+        meta: [
+          { icon: "robot", text: "Claude · balanced", tip: "The chat's AI and level" },
+          { icon: "eye", text: "Reads only", tip: "Changes go through a workflow the chat offers" }
+        ],
+        divider: true
+      });
+      const firstMessage = { you: "You", body: html`<p>${question}</p>` };
+      const composer = ui.use("composer", {
+        note: "Claude keeps reading while you ask.",
+        placeholder: "Ask about the work",
+        buttons: [
+          { label: "Stop", icon: "stop", tip: "Stop Claude to tell it something" },
+          { label: "Ask", icon: "paper-plane", look: "primary" }
+        ]
+      });
+
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [{ label: TASK_TITLE, menu: mock.openTaskMenu(NEW_TASK), tip: "Switch task" }],
+          actions: [mock.taskMenu(false)]
+        },
+        sidebar: ui.use("task-list", { groups: groupsWithNewTask() }),
+        main: html`
+          <div class="chat-page">
+            <div class="chat-log" data-log>
+              <div class="chat-column">${header}${ui.use("activity", { items: [firstMessage] })}</div>
+            </div>
+            <div class="chat-bottom">${composer}</div>
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    let question = QUESTION;
+
+    ui.page(function (stateId) {
+      return stateId === "chat" ? chatView(question) : homeView();
+    });
+
+    // --- small helpers ---
+
+    function wait(milliseconds) {
+      return new Promise(function (resolve) {
+        window.setTimeout(resolve, milliseconds);
+      });
+    }
+
+    function animate(element, keyframes, duration, delay, easing) {
+      if (!element) {
+        return Promise.resolve();
+      }
+      const animation = element.animate(keyframes, { duration: duration, delay: delay || 0, easing: easing || EASE_CALM, fill: "both" });
+
+      // Done by the clock, not by animation.finished, so every browser goes on the same way.
+      // Keep the end state as plain styles, so later animations start from it. Where the browser can't, the fill keeps it.
+      return wait((delay || 0) + duration).then(function () {
+        try {
+          animation.commitStyles();
+          animation.cancel();
+        } catch (error) {
+          return;
+        }
+      });
+    }
+
+    function fadeUp(element, delay) {
+      return animate(element, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], FADE_IN_MS, delay);
+    }
+
+    /** One entry of the conversation, drawn by the activity block and added at its end. */
+    function appendEntry(item) {
+      const holder = document.createElement("div");
+      holder.innerHTML = ui.use("activity", { items: [item] }).toString();
+      const entry = holder.querySelector(".activity > li");
+      document.querySelector(".chat-column > .activity").appendChild(entry);
+
+      return entry;
+    }
+
+    // --- Home: the question is typed by itself ---
+
+    let hasStarted = false;
+    let isTypingByItself = false;
+
+    async function typeQuestion() {
+      await wait(TYPE_START_MS);
+      const input = document.querySelector(".start-box-input");
+      if (!input || input.value || hasStarted) {
+        return;
+      }
+      isTypingByItself = true;
+      for (const character of QUESTION) {
+        if (!isTypingByItself) {
+          return;
+        }
+        input.value += character;
+        await wait(TYPE_CHAR_MS + Math.random() * TYPE_JITTER_MS);
+      }
+      isTypingByItself = false;
+      await wait(BEFORE_START_MS);
+      if (!hasStarted) {
+        startChat();
+      }
+    }
+
+    // --- Start: Home becomes the chat ---
+
+    /** Where the start box and its text are now, before Home goes away. */
+    function measureHome() {
+      const box = document.querySelector(".start-box");
+      const input = document.querySelector(".start-box-input");
+      const inputStyle = window.getComputedStyle(input);
+
+      return {
+        box: box.getBoundingClientRect(),
+        textLeft: input.getBoundingClientRect().left + parseFloat(inputStyle.paddingLeft),
+        textTop: input.getBoundingClientRect().top + parseFloat(inputStyle.paddingTop),
+        font: inputStyle.font,
+        fontSize: parseFloat(inputStyle.fontSize),
+        lineHeight: inputStyle.lineHeight
+      };
+    }
+
+    async function leaveHome() {
+      const button = document.querySelector("[data-start]");
+      button.classList.add("is-pressed");
+      await wait(PRESS_MS);
+      button.classList.remove("is-pressed");
+      const fadeOut = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-6px)" }];
+      animate(document.querySelector(".home h1"), fadeOut, HOME_OUT_MS, 0, EASE_OUT);
+      animate(document.querySelector(".start-box-bar"), [{ opacity: 1 }, { opacity: 0 }], HOME_OUT_MS * 0.8, 0, EASE_OUT);
+      await wait(HOME_OUT_MS * 0.6);
+    }
+
+    /** The box frame glides from Home's middle down to the chat's box, which then shows its own content. */
+    function travelBox(from, composerBox) {
+      const to = composerBox.getBoundingClientRect();
+      const ghost = document.createElement("div");
+      ghost.className = "travel-box";
+      document.body.appendChild(ghost);
+      const rect = function (box) {
+        return { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" };
+      };
+
+      return animate(ghost, [rect(from), rect(to)], TRAVEL_MS).then(function () {
+        ghost.remove();
+      });
+    }
+
+    /** The user's words float up into the first message; its frame fades in around them. */
+    function travelText(home, firstMessage) {
+      const target = firstMessage.querySelector(":scope > p:not(.activity-you-title)");
+      const to = target.getBoundingClientRect();
+      const targetSize = parseFloat(window.getComputedStyle(target).fontSize);
+      const ghost = document.createElement("p");
+      ghost.className = "travel-text";
+      ghost.textContent = question;
+      ghost.style.font = home.font;
+      ghost.style.lineHeight = home.lineHeight;
+      ghost.style.width = (to.width * home.fontSize / targetSize) + "px";
+      ghost.style.left = home.textLeft + "px";
+      ghost.style.top = home.textTop + "px";
+      document.body.appendChild(ghost);
+      target.style.visibility = "hidden";
+      const moveX = to.left - home.textLeft;
+      const moveY = to.top - home.textTop;
+      const scale = targetSize / home.fontSize;
+
+      fadeUp(firstMessage.querySelector(".activity-you-title"), TRAVEL_MS * 0.45);
+
+      return animate(ghost, [
+        { transform: "none" },
+        { transform: "translate(" + moveX + "px, " + moveY + "px) scale(" + scale + ")" }
+      ], TRAVEL_MS).then(function () {
+        target.style.visibility = "";
+        ghost.remove();
+      });
+    }
+
+    /** The new task slides into Running, and its name into the top bar. */
+    function showNewTask() {
+      const row = Array.from(document.querySelectorAll(".task-list-row")).find(function (element) {
+        return element.textContent.indexOf(TASK_TITLE) !== -1;
+      });
+      if (row) {
+        const item = row.closest("li");
+        const height = item.getBoundingClientRect().height;
+        item.style.overflow = "hidden";
+        animate(item, [{ height: "0px", opacity: 0 }, { height: height + "px", opacity: 1 }], ROW_IN_MS, TRAVEL_MS * 0.3).then(function () {
+          item.style.removeProperty("height");
+          item.style.removeProperty("overflow");
+        });
+      }
+      document.querySelectorAll(".topbar-crumbs > *:not(:first-child), .topbar-actions > :first-child").forEach(function (element) {
+        animate(element, [{ opacity: 0 }, { opacity: 1 }], FADE_IN_MS, TRAVEL_MS * 0.4);
+      });
+    }
+
+    /** Claude starts: a short message, then its reading, one file after another. */
+    async function claudeStarts() {
+      await wait(FIRST_MESSAGE_DELAY_MS);
+      fadeUp(appendEntry({ message: "I'll look at how the importer gets the path." }));
+      await wait(WORK_DELAY_MS);
+      const work = appendEntry({ work: "Reading the importer", state: "running", stateLabel: "Working", open: true, actions: READ_ACTIONS.slice(0, 1) });
+      fadeUp(work);
+      const list = work.querySelector(".activity-actions");
+      for (const action of READ_ACTIONS.slice(1)) {
+        await wait(ACTION_EVERY_MS);
+        const holder = document.createElement("div");
+        holder.innerHTML = ui.use("activity", { items: [{ work: "", state: "running", open: true, actions: [action] }] }).toString();
+        const row = holder.querySelector(".activity-action");
+        row.classList.add("is-new");
+        list.appendChild(row);
+      }
+    }
+
+    async function startChat() {
+      if (hasStarted) {
+        return;
+      }
+      hasStarted = true;
+      isTypingByItself = false;
+      const typed = document.querySelector(".start-box-input").value.trim();
+      question = typed || QUESTION;
+
+      if (isReducedMotion) {
+        ui.redraw("chat");
+        claudeStarts();
+
+        return;
+      }
+
+      const home = measureHome();
+      await leaveHome();
+
+      ui.redraw("chat");
+      const header = document.querySelector(".chat-column > .page-header");
+      const firstMessage = document.querySelector(".activity-you");
+      const composer = document.querySelector(".composer");
+      // Everything of the chat starts hidden; each part arrives in its turn.
+      [header, composer].forEach(function (element) {
+        element.style.opacity = "0";
+      });
+      firstMessage.querySelector(".activity-you-title").style.opacity = "0";
+      const messageStyle = window.getComputedStyle(firstMessage);
+      const messageFrame = [
+        { borderColor: "transparent", backgroundColor: "transparent" },
+        { borderColor: messageStyle.borderTopColor, borderLeftColor: messageStyle.borderLeftColor, backgroundColor: messageStyle.backgroundColor }
+      ];
+      firstMessage.style.borderColor = "transparent";
+      firstMessage.style.backgroundColor = "transparent";
+
+      showNewTask();
+      const boxDone = travelBox(home.box, composer.querySelector(".composer-box"));
+      const textDone = travelText(home, firstMessage);
+      animate(firstMessage, messageFrame, FADE_IN_MS, TRAVEL_MS * 0.5, EASE_OUT);
+      fadeUp(header, TRAVEL_MS * 0.35);
+
+      await boxDone;
+      animate(composer, [{ opacity: 0 }, { opacity: 1 }], FADE_IN_MS * 0.6, 0, EASE_OUT);
+      await textDone;
+      // One soft glow says: this is where your words went.
+      const glow = window.getComputedStyle(document.documentElement).getPropertyValue("--accent-soft").trim();
+      animate(firstMessage, [
+        { boxShadow: "0 0 0 0 transparent" },
+        { boxShadow: "0 0 0 4px " + glow },
+        { boxShadow: "0 0 0 0 transparent" }
+      ], GLOW_MS, 0, "ease-in-out");
+
+      await claudeStarts();
+    }
+
+    // --- the user's own input ---
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-start]")) {
+        startChat();
+      }
+      if (event.target.closest(".start-box-input")) {
+        isTypingByItself = false;
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.ctrlKey && event.key === "Enter" && event.target.classList.contains("start-box-input")) {
+        startChat();
+      }
+      const isTyping = event.target.matches && event.target.matches("textarea, input");
+      if (!isTyping && (event.key === "r" || event.key === "R")) {
+        window.location.reload();
+      }
+    });
+
+    typeQuestion();
+  </script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/card/card.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/skeleton/skeleton.css">
+  <link rel="stylesheet" href="../blocks/question-list/question-list.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/activity/activity.css">
+  <link rel="stylesheet" href="../blocks/composer/composer.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* One calm column next to the side list, like the task's overview. */
+    .questions {
+      display: flex;
+      width: min(760px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: var(--space-7) auto 0;
+    }
+
+    /* The box to ask about a question stays at the bottom. */
+    .questions-bottom {
+      position: sticky;
+      bottom: 0;
+      padding-bottom: 56px;
+      background: var(--bg);
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/card/card.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/skeleton/skeleton.js"></script>
+  <script src="../blocks/question-list/question-list.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/activity/activity.js"></script>
+  <script src="../blocks/composer/composer.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const TASK_TITLE = "Add controller rumble";
+    const TASK_PAGE = "task.html";
+    const STEP_NAME = "Questions";
+    /** The step after this one: it gets the answers, or starts without them when the user skips. */
+    const NEXT_STEP = "Spec";
+    const SEND_DELAY_MS = 600;
+
+    const OPEN_TASK = { title: TASK_TITLE, detail: "Asks you 3 questions", state: "needs-you", stateLabel: "Needs you" };
+
+    /** The step crumb's menu: this task's steps, the open one marked. */
+    const STEPS_MENU = [
+      { label: "Overview", icon: "list-check", href: TASK_PAGE },
+      { separator: true },
+      { label: STEP_NAME, detail: "Needs you", current: true },
+      { label: NEXT_STEP, detail: "Not started" },
+      { label: "Implement", detail: "Not started" },
+      { label: "Diff", detail: "Not started" }
+    ];
+
+    /** What Claude asks before the spec, from the task and the step's instructions. */
+    const QUESTIONS = [
+      { text: "When should the controller rumble?", choices: ["On every hit", "Only on hard hits", "On hits and on hard landings"] },
+      { text: "Can players turn it off?", choices: ["Yes, in Settings › Controls", "No"] },
+      { text: "Anything else Claude should know?", placeholder: "Optional" }
+    ];
+
+    function header() {
+      return ui.use("page-header", {
+        eyebrow: "New feature · Step 1",
+        title: STEP_NAME,
+        text: "Claude asks before it writes the spec, so it doesn't guess. Answer what you know.",
+        meta: [{ icon: "robot", text: "Claude · fast", tip: "Who wrote the questions, and its level" }],
+        divider: true
+      });
+    }
+
+    function questionsCard(stateId) {
+      if (stateId === "writing") {
+        return ui.use("card", { body: ui.use("skeleton", { shape: "lines", lines: 4 }) });
+      }
+      return ui.use("card", {
+        body: ui.use("question-list", {
+          items: QUESTIONS,
+          send: { label: "Send answers", icon: "paper-plane", look: "primary", attrs: html`data-questions-send` },
+          buttons: [{ label: "Skip the questions", look: "ghost", tip: NEXT_STEP + " starts without them", attrs: html`data-questions-send` }]
+        })
+      });
+    }
+
+    /** The user asked about a question before answering: the same look as every chat with the AI. */
+    function askedLog() {
+      return ui.use("activity", {
+        items: [
+          { you: "You", body: html`<p>What counts as a hard hit?</p>` },
+          {
+            message: "Damage.cpp already splits hits: above 30 km/h is a crash, below is a bump. "
+              + "\"Only on hard hits\" would mean crashes only."
+          }
+        ]
+      });
+    }
+
+    function askBox() {
+      return ui.use("composer", {
+        note: "Ask about a question before you answer.",
+        placeholder: "For example: what counts as a hard hit?",
+        buttons: [{ label: "Ask", icon: "paper-plane", look: "secondary" }]
+      });
+    }
+
+    function questionsPage(stateId) {
+      const openTask = stateId === "writing"
+        ? Object.assign({}, OPEN_TASK, { detail: "Claude writes the questions", state: "running", stateLabel: "Running" })
+        : OPEN_TASK;
+
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [
+            { label: TASK_TITLE, menu: mock.openTaskMenu(openTask), tip: "Switch task", dot: mock.othersNeedYou(openTask) },
+            { label: STEP_NAME, menu: STEPS_MENU, tip: "Go to another step" }
+          ],
+          actions: [mock.taskMenu(false)]
+        },
+        sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
+        main: html`
+          <div class="questions">
+            ${header()}
+            ${questionsCard(stateId)}
+            ${stateId === "asked" ? askedLog() : ""}
+            ${stateId === "writing" ? "" : html`<div class="questions-bottom">${askBox()}</div>`}
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(questionsPage);
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("click", function (event) {
+      const send = event.target.closest("[data-questions-send]");
+      if (send) {
+        send.disabled = true;
+        send.querySelector(".button-label").textContent = "Sending…";
+        window.setTimeout(function () {
+          window.location.href = TASK_PAGE;
+        }, SEND_DELAY_MS);
+      }
+    });
+  </script>
+</body>
+</html>

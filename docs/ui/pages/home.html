@@ -86,29 +86,31 @@
 
     const html = ui.html;
 
+    const AUTO = "Auto";
+
+    /** The workflow. Auto is a chat that starts the right workflow when you ask for one; a workflow's line shows its steps and their levels. */
     const WORKFLOW_CHOICE = {
-      button: { label: "Auto", icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" },
-      width: 340,
+      button: { label: AUTO, icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" },
+      width: 380,
       items: [
-        { label: "Auto", detail: "Picks one from what you write", current: true },
+        { label: AUTO, detail: "Talk first; it starts a workflow, or leads the work itself", current: true },
         { separator: true },
-        { label: "Quick fix", detail: "Implement · Diff" },
-        { label: "Fix a bug, with tests", detail: "Questions · Fix · Diff · Run tests" },
-        { label: "New feature", detail: "Questions · Spec · Plan · Implement · Diff" },
-        { label: "Small tweak", detail: "Implement · Diff" },
-        { label: "Review a merge request", detail: "Review" },
-        { label: "Release check", detail: "Build · Run tests · Static analysis", disabled: true,
+        { label: "Quick fix", detail: "Fix (balanced) · Diff" },
+        { label: "Fix a bug, with tests", detail: "Fix (strong) · Run tests (fast) · Diff" },
+        { label: "New feature", detail: "Questions (fast) · Spec (strong) · Implement (strong) · Diff" },
+        { label: "Review a merge request", detail: "Review (balanced)" },
+        { label: "Release check", detail: "Release check (fast)", disabled: true,
           tip: "Can't run: Static analysis needs pvs-studio. Set where it is in Settings › Tools." },
         { separator: true },
         { label: "Manage workflows", icon: "gear", href: "settings.html?state=workflows" }
       ]
     };
 
+    /** The chat's level, only with Auto. A workflow's steps have their own levels. */
     const AI_CHOICE = {
-      button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "Level of Claude Code" },
+      button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "The chat's AI and level" },
       width: 260,
       items: [
-        { label: "Auto", value: "Claude · auto", detail: "Picks the level for each step" },
         { label: "fast", value: "Claude · fast", detail: "haiku" },
         { label: "balanced", value: "Claude · balanced", detail: "sonnet", current: true },
         { label: "strong", value: "Claude · strong", detail: "opus" },
@@ -163,9 +165,21 @@
 
     // --- the mock's clicks ---
 
+    /** Workflows that don't change the project folder: the Auto chat only reads, a review works in its own copy. */
+    const READ_ONLY_WORKFLOWS = [AUTO, "Review a merge request"];
+
+    /** Only a workflow that changes files asks when another task already writes in the project folder. */
     function startTask() {
+      const workflow = document.querySelector(".start-box-choices > .dropdown:first-child .button-label").textContent;
       const folder = document.querySelector(".start-box .dropdown:last-child .button-label").textContent;
-      if (folder !== "Project folder") {
+      if (workflow === AUTO) {
+        window.location.href = "chat.html";
+
+        return;
+      }
+      if (folder !== "Project folder" || READ_ONLY_WORKFLOWS.includes(workflow)) {
+        window.location.href = "task.html";
+
         return;
       }
       ui.showDialog({
@@ -178,6 +192,16 @@
         ]
       });
     }
+
+    // The level belongs to the chat, so it shows only with Auto.
+    document.addEventListener("click", function (event) {
+      const item = event.target.closest(".start-box-choices > .dropdown:first-child .menu-item");
+      if (!item || item.getAttribute("aria-disabled") === "true" || item.dataset.href) {
+        return;
+      }
+      const levelChoice = document.querySelector(".start-box-choices > .dropdown:nth-child(2)");
+      levelChoice.style.display = item.dataset.value === AUTO ? "" : "none";
+    });
 
     document.addEventListener("click", function (event) {
       if (event.target.closest("[data-start]")) {

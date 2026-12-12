@@ -58,6 +58,18 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - **Continue** after a stop starts a new process that resumes the AI's own conversation (Claude `--resume`, Codex `thread/resume`). Our code then tells the agent what happened ("you were stopped while `npm test` was running; it was killed"). If resuming fails, the step runs again from the saved files.
 - Resuming after a hard kill of the process tree works for both AIs: the saved conversation stays intact. Codex marks the killed turn as interrupted; Claude's conversation simply ends with the command call, which is why our code tells the agent what happened.
 
+## When something breaks during a task
+
+**Paused is not failed.** A step that can't go on for a reason outside the work pauses, keeps its conversation and goes on where it stopped. Only a real error fails it.
+
+- **The AI's plan limit is used up** (Claude's `rate_limit_event`, Codex's `account/rateLimits/updated`, `test-findings.md` section 1). The step pauses and the task goes to Needs you: "Claude's limit resets at 15:40". At that time it **goes on by itself** in the same conversation. **Continue with Codex** (or Claude, the other way round) starts the other AI fresh with a short summary of the work so far, when it is set up.
+- **A login expires** (the AI's or the host's CLI). The step pauses with the exact command to log in again (`claude auth login`, `codex login`, …) and **Check again**, then goes on where it stopped.
+- **No network, or the host does not answer.** Background reads (the MR list, the new-code check) quietly try again later; after a few minutes one calm line says the host can't be reached. Something the user started (Publish, opening an MR) says what failed and offers **Retry**; Retry never posts anything twice (`03-git-and-hosts.md`, Publish).
+- **The AI's process crashes.** The step fails with **Try again**, Skip and Stop. Try again resumes the same conversation and tells the agent what happened, like Continue above.
+- **How an error reads.** One plain sentence: what went wrong and what to do. The raw error is folded under **Details**: the exit code, the last lines, the app's version and the path to the log. Never a stack trace in the open.
+- **Copy details** sits inside the open Details, so the user sees exactly what is copied before copying it (for a bug report). The app holds no logins, so there is none to leak; paths in it are the user's to share or not.
+- **The health check runs** on start, when the user comes back to the tab after a long break, and right before a workflow starts. A problem found before a step starts keeps the step from starting, so it never fails halfway for a reason known in advance.
+
 ## The `wfm` command for agents
 
 - Agents use the app through the `wfm` command: run actions, read and write memory, report progress. Any AI that can run a shell can use it.
@@ -78,14 +90,14 @@ actions:
   run-game:  Scripts/RunGame.bat   (long-running)
 ```
 
-- **Three ways to run one:** as a workflow step, by the agent (`wfm action run tests`), by the user (Run in the Actions panel, in the project folder or in one task's worktree).
+- **Two ways to run one:** by the agent (`wfm action run tests`), or by the user (Run in the Actions panel, in the project folder or in one task's worktree). Actions are not workflow steps for now; a custom step runs them (`05-config-and-extensions.md`, "Workflows").
 - **The script is a black box.** The app runs the command, saves the full log and reads the exit code. What the script does is the project's business.
 - **Paths are relative to the project root**, the top folder of the repository. The app starts every action **inside the task's folder** (the project folder or the task's worktree, which has the same layout). It passes `WFM_TASK_FOLDER` and `WFM_PROJECT_FOLDER` as environment variables. A script with a hard-coded full path, or one that needs files that are not committed, does not work in a worktree; its log shows why.
 - **Actions run separately from the agent.** The agent only asks the app; the app starts the action. Interrupting the agent never touches an action.
 - **Long-running** (a mark in config): the app starts it and returns right away instead of waiting for an end. It runs until a step stops it, its task is done, stopped or deleted, the user stops it, or the app stops.
-- **Every running action has Stop** in the Actions panel, long-running ones too: the user decides. A step that still needed it fails like any failed action, with Retry, Skip and Stop.
+- **Every running action has Stop** in the Actions panel, long-running ones too: the user decides. An agent that still needed it gets the stopped run as its result.
 - **When a task is done, everything it started has ended:** its long-running actions are stopped, and each agent's process tree ends with its step. A process the agent starts itself, in its own shell, therefore ends with that step (like closing a chat ends its background commands). **A server that must live across steps is a long-running action.**
-- A task ends only when the user ends it (see `01-core-model.md`), so a "try it yourself" step keeps its server alive while the user tests.
+- A task ends only when the user ends it (see `01-core-model.md`), so an action started for the user to try something keeps running while the user tests.
 - **An action the user starts from the Actions panel belongs to the project**, not to a task, and runs until it ends, the user stops it, or the app stops (for example "keep my backend running all day").
 - **Output to the agent is short:** exit code, the last lines and the path to the full log. An action may set an **important lines** pattern (for example `Error|FAILED`); our code pulls those lines out of the log and adds them. The agent opens the full log with its normal tools when it needs more.
 - **The full log is always saved, never cut,** and shown on the page.

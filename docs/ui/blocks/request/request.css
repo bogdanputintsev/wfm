@@ -31,3 +31,20 @@
 .request-follow[hidden] {
   display: none;
 }
+
+.request-details summary {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.request-details-text {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-small);
+  background: var(--text-soft);
+  font-size: 12px;
+  white-space: pre;
+}

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try it yourself · wfm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../theme/colors.css">
+  <link rel="stylesheet" href="../theme/theme.css">
+  <link rel="stylesheet" href="../core/base.css">
+  <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
+  <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/topbar/topbar.css">
+  <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
+  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/facts/facts.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/command/command.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/card/card.css">
+  <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/skeleton/skeleton.css">
+  <link rel="stylesheet" href="../blocks/try-list/try-list.css">
+  <link rel="stylesheet" href="../blocks/dialog/dialog.css">
+  <link rel="stylesheet" href="../blocks/panel/panel.css">
+  <link rel="stylesheet" href="../blocks/log/log.css">
+  <link rel="stylesheet" href="../blocks/action-list/action-list.css">
+  <link rel="stylesheet" href="../blocks/note-list/note-list.css">
+  <link rel="stylesheet" href="../blocks/search/search.css">
+  <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../core/design.css">
+  <style>
+    /* One calm column next to the side list, like the task's overview. */
+    .try {
+      display: flex;
+      width: min(760px, 100% - 48px);
+      flex-direction: column;
+      gap: var(--space-5);
+      margin: var(--space-7) auto;
+    }
+
+    .try-quote {
+      padding-left: var(--space-3);
+      border-left: 2px solid var(--panel-border);
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="../theme/icons.js"></script>
+  <script src="../core/core.js"></script>
+  <script src="../core/tooltip.js"></script>
+  <script src="../core/pages.js"></script>
+  <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/dropdown/dropdown.js"></script>
+  <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/topbar/topbar.js"></script>
+  <script src="../blocks/tool-strip/tool-strip.js"></script>
+  <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/facts/facts.js"></script>
+  <script src="../blocks/command/command.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/card/card.js"></script>
+  <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/skeleton/skeleton.js"></script>
+  <script src="../blocks/try-list/try-list.js"></script>
+  <script src="../blocks/dialog/dialog.js"></script>
+  <script src="../blocks/panel/panel.js"></script>
+  <script src="../blocks/log/log.js"></script>
+  <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/note-list/note-list.js"></script>
+  <script src="../blocks/search/search.js"></script>
+  <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../core/page.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="mock-panels.js"></script>
+  <script>
+    "use strict";
+
+    const html = ui.html;
+    const TASK_TITLE = "Fix importer crash";
+    const BRANCH = "wfm/fix-importer-crash";
+    const TASK_PAGE = "task.html";
+    const STEP_NAME = "Try it yourself";
+    /** The step this one sends the work back to: the workflow's "If it finds a problem, go back to". */
+    const BACK_TO = "Implement";
+    const SEND_DELAY_MS = 600;
+
+    const OPEN_TASK = { title: TASK_TITLE, detail: "Waits for you to try it", state: "needs-you", stateLabel: "Needs you" };
+
+    /** The step crumb's menu: this task's steps, the open one marked. */
+    const STEPS_MENU = [
+      { label: "Overview", icon: "list-check", href: TASK_PAGE },
+      { separator: true },
+      { label: "Implement", detail: "Done", href: "implement.html" },
+      { label: "Diff", detail: "Done", href: "diff.html" },
+      { label: STEP_NAME, detail: "Needs you", current: true }
+    ];
+
+    /** Round 2 adds an item for the user's note from round 1. */
+    const ROUND_TWO_ITEMS = [
+      { text: "Type only spaces in the asset path and press Import. The same error should show.", tag: { label: "New" } }
+    ].concat(mock.tryItems);
+
+    const USER_NOTE = "Import still crashes when the path is only spaces.";
+
+    /** Whether the game was started from this page (the mock's Run). */
+    let isGameRunning = false;
+
+    function header(stateId) {
+      return ui.use("page-header", {
+        eyebrow: stateId === "again" ? "Fix a bug · Step 3 · Round 2" : "Fix a bug · Step 3",
+        title: STEP_NAME,
+        text: "Try these by hand, then say how it went.",
+        meta: [
+          { icon: "robot", text: "Claude · fast", tip: "Who wrote the list, and its level" },
+          { icon: "code-branch", text: BRANCH, tip: "Runs in the task's own worktree" }
+        ],
+        divider: true
+      });
+    }
+
+    function noteCard() {
+      return ui.use("card", {
+        title: "Your note from round 1",
+        body: html`<p class="try-quote">${USER_NOTE}</p>`
+      });
+    }
+
+    function tryCard(stateId) {
+      if (stateId === "writing") {
+        return ui.use("card", { title: "What to try", body: ui.use("skeleton", { shape: "lines", lines: 3 }) });
+      }
+
+      return ui.use("card", {
+        title: "What to try",
+        body: ui.use("try-list", { items: stateId === "again" ? ROUND_TWO_ITEMS : mock.tryItems })
+      });
+    }
+
+    /** The project's action Claude picked to start what to try; checked by our code, run only on the user's click. */
+    function startCard() {
+      const game = isGameRunning
+        ? { title: "Run the game", running: "Running in this task's worktree", stopAttrs: html`data-try-stop` }
+        : { title: "Run the game", command: "Scripts/RunGame.bat", runAttrs: html`data-try-run` };
+
+      return ui.use("card", { title: "Start it", body: ui.use("action-list", { items: [game] }) });
+    }
+
+    function answerCard(stateId) {
+      if (stateId === "writing") {
+        return "";
+      }
+      const sendBack = { label: "Send back to " + BACK_TO, icon: "paper-plane", look: "primary", attrs: html`data-try-send` };
+      const noteField = { label: "What went wrong?", kind: "textarea", rows: 3, placeholder: "What you did and what happened" };
+      const request = stateId === "broken"
+        ? ui.use("request", { field: Object.assign({ value: USER_NOTE }, noteField), buttons: [sendBack] })
+        : ui.use("request", {
+          buttons: [
+            { label: "Done, it works", icon: "check", look: "primary", href: TASK_PAGE + "?state=done" },
+            { label: "Still broken", follow: true }
+          ],
+          follow: { field: noteField, buttons: [sendBack] }
+        });
+
+      return ui.use("card", { title: "How did it go?", body: request });
+    }
+
+    function tryPage(stateId) {
+      return ui.use("app-frame", {
+        topbar: {
+          projects: mock.projects,
+          crumbs: [
+            { label: TASK_TITLE, menu: mock.openTaskMenu(OPEN_TASK), tip: "Switch task", dot: mock.othersNeedYou(OPEN_TASK) },
+            { label: STEP_NAME, menu: STEPS_MENU, tip: "Go to another step" }
+          ],
+          actions: [mock.taskMenu(false)]
+        },
+        sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(OPEN_TASK) }),
+        main: html`
+          <div class="try">
+            ${header(stateId)}
+            ${stateId === "again" ? noteCard() : ""}
+            ${tryCard(stateId)}
+            ${startCard()}
+            ${answerCard(stateId)}
+          </div>`,
+        strip: { tools: mock.tools }
+      });
+    }
+
+    ui.page(tryPage);
+
+    // --- the mock's clicks ---
+
+    function currentState() {
+      return new URLSearchParams(window.location.search).get("state") || "";
+    }
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-try-run]") || event.target.closest("[data-try-stop]")) {
+        isGameRunning = !isGameRunning;
+        ui.redraw(currentState());
+      }
+      const send = event.target.closest("[data-try-send]");
+      if (send) {
+        send.disabled = true;
+        send.querySelector(".button-label").textContent = "Sending…";
+        window.setTimeout(function () {
+          window.location.href = "implement.html?state=fixing";
+        }, SEND_DELAY_MS);
+      }
+    });
+  </script>
+</body>
+</html>

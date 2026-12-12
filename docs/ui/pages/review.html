@@ -158,6 +158,10 @@
     const GARAGE_FILE = "Source/Garage/Garage.cpp";
     const EDITOR_FILE = "Tools/GarageEditor.cpp";
     const PUBLISH_DELAY_MS = 1200;
+    const AUTHOR = "author.one";
+    /** The author pushed new code while the review is open: on Files, and on Finish. */
+    const NEW_CODE_STATE = "new-code";
+    const NEW_CODE_FINISH_STATE = "finish-new-code";
 
     /** How many changed files the merge request has, shown in the offer to explain it. */
     const CHANGED_FILES_COUNT = 10;
@@ -166,6 +170,8 @@
     const OPEN_TASK = {
       writing: { detail: "Claude writes the review", state: "running", stateLabel: "Running" },
       published: { detail: "Published", state: "needs-you", stateLabel: "Needs you" },
+      "new-code": { detail: "New code arrived", state: "needs-you", stateLabel: "Needs you" },
+      "finish-new-code": { detail: "New code arrived", state: "needs-you", stateLabel: "Needs you" },
       other: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" }
     };
 
@@ -190,7 +196,7 @@
     const EXPLAINED_STATES = ["writing", "brief", "watch-out", "step", "finish"];
 
     /** The states that show Files, or the offer to explain: their Finish keeps the file tree. */
-    const FILES_STATES = ["", "explain", "finish-files", "published"];
+    const FILES_STATES = ["", "explain", "finish-files", "published", NEW_CODE_STATE, NEW_CODE_FINISH_STATE];
 
     function hrefOf(stateId) {
       return stateId ? PAGE + "?state=" + stateId : PAGE;
@@ -198,6 +204,10 @@
 
     /** Where Finish goes from a state: it keeps the list the user came from. */
     function finishHref(stateId) {
+      if (stateId === NEW_CODE_STATE) {
+        return hrefOf(NEW_CODE_FINISH_STATE);
+      }
+
       return hrefOf(FILES_STATES.indexOf(stateId) === -1 ? "finish" : "finish-files");
     }
 
@@ -323,7 +333,7 @@
     /** On Finish and after Publish no file is open; after Publish no drafts are left. */
     function filesList(stateId) {
       const isPublished = stateId === "published";
-      const isFileOpen = stateId !== "finish-files" && !isPublished;
+      const isFileOpen = stateId !== "finish-files" && stateId !== NEW_CODE_FINISH_STATE && !isPublished;
       const files = isPublished
         ? CHANGED_FILES.map(function (file) {
           return { path: file.path };
@@ -359,10 +369,10 @@
     }
 
     function pager(stateId) {
-      if (stateId === "") {
+      if (stateId === "" || stateId === NEW_CODE_STATE) {
         return ui.use("pager", { previous: { label: "Docs/Garage.md", href: "#" }, next: { label: "Source/Garage/Garage.h", href: "#" } });
       }
-      if (stateId === "finish-files") {
+      if (stateId === "finish-files" || stateId === NEW_CODE_FINISH_STATE) {
         return ui.use("pager", { previous: { label: "Docs/Garage.md", href: "#" } });
       }
       const shown = READING_ORDER.filter(function (entry) {
@@ -501,6 +511,31 @@
         })}`;
     }
 
+    /**
+     * The author pushed new code while the review is open (checked about once a minute; a rebase alone doesn't count).
+     * The review goes on as it is; the new code comes as the next round once this one is published.
+     */
+    function newCodeCard() {
+      return html`<div data-new-code>${ui.use("card", {
+        title: "New code arrived",
+        text: AUTHOR + " pushed new code to 3 files since you started. Finish this review, and the new code comes as Round 3, "
+          + "only what changed. Or start over on the new code.",
+        body: html`<div class="review-buttons">
+          ${ui.use("button", { label: "Start over on the new code", icon: "rotate-right", small: true, attrs: html`data-start-over` })}
+          ${ui.use("button", { label: "Keep reviewing", look: "ghost", small: true, attrs: html`data-keep-reviewing` })}
+        </div>`
+      })}</div>`;
+    }
+
+    /** On Finish: what publishing now means, when the code changed since the review started. */
+    function newCodeWarning() {
+      return ui.use("card", {
+        title: "New code since you started",
+        text: AUTHOR + " pushed new code to 3 files. 1 of your comments is on a file that changed and may show as outdated. "
+          + "Approving now approves code you haven't seen."
+      });
+    }
+
     /** After Files there are no sections, so no section number on top. */
     function finishSection(stateId) {
       const drafts = ui.use("card", {
@@ -531,8 +566,8 @@
       });
 
       return html`
-        ${ui.use("page-header", { eyebrow: stateId === "finish-files" ? "" : "Section 3", title: "Finish", text: "Publish your comments and your verdict to the merge request.", divider: true })}
-        ${drafts}${summary}${verdict}`;
+        ${ui.use("page-header", { eyebrow: FILES_STATES.indexOf(stateId) !== -1 ? "" : "Section 3", title: "Finish", text: "Publish your comments and your verdict to the merge request.", divider: true })}
+        ${stateId === NEW_CODE_FINISH_STATE ? newCodeWarning() : ""}${drafts}${summary}${verdict}`;
     }
 
     function publishedSection() {
@@ -559,6 +594,10 @@
       step: stepSection,
       finish: finishSection,
       "finish-files": finishSection,
+      "new-code": function () {
+        return html`${newCodeCard()}${filesSection()}`;
+      },
+      "finish-new-code": finishSection,
       published: publishedSection
     };
 
@@ -567,10 +606,10 @@
     function reviewPage(stateId) {
       const draw = SECTIONS[stateId] || filesSection;
       const openTask = Object.assign({ title: TASK_TITLE }, OPEN_TASK[stateId] || OPEN_TASK.other);
-      const hasPager = CURRENT_OF[stateId] !== undefined || stateId === "" || stateId === "finish-files";
+      const hasPager = CURRENT_OF[stateId] !== undefined || ["", "finish-files", NEW_CODE_STATE, NEW_CODE_FINISH_STATE].indexOf(stateId) !== -1;
       // Explain it is the one main button on the offer, so Finish steps back there.
       const finishLook = stateId === "explain" ? "secondary" : "primary";
-      const isFinish = stateId === "finish" || stateId === "finish-files" || stateId === "published";
+      const isFinish = ["finish", "finish-files", "published", NEW_CODE_FINISH_STATE].indexOf(stateId) !== -1;
       const finishButton = isFinish
         ? ""
         : ui.use("button", { label: "Finish", icon: "flag-checkered", look: finishLook, href: finishHref(stateId) });
@@ -722,6 +761,22 @@
     startLiveWriting();
 
     // --- the mock's clicks ---
+
+    // New code arrived: start over (the whole review and its drafts are deleted, so it asks first), or keep going.
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-keep-reviewing]")) {
+        document.querySelector("[data-new-code]").remove();
+      }
+      if (event.target.closest("[data-start-over]")) {
+        ui.confirm({
+          title: "Start over on the new code?",
+          text: "This review and your 2 draft comments are deleted, and the review starts again on the new code.",
+          yes: "Start over"
+        }, function () {
+          window.location.href = hrefOf("");
+        });
+      }
+    });
 
     document.addEventListener("click", function (event) {
       const publish = event.target.closest("[data-publish]");

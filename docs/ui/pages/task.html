@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="../blocks/result/result.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/try-list/try-list.css">
   <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
   <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
   <link rel="stylesheet" href="../blocks/panel/panel.css">
@@ -35,6 +36,7 @@
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/composer/composer.css">
   <link rel="stylesheet" href="../core/design.css">
   <style>
     /* The task's own layout: one calm column next to the side list. */
@@ -54,6 +56,14 @@
     .task-buttons {
       display: flex;
       gap: var(--space-2);
+    }
+
+    /* A task the Auto lead leads: the box to talk to the lead stays at the bottom. */
+    .task-lead-bottom {
+      position: sticky;
+      bottom: 0;
+      padding-bottom: var(--space-5);
+      background: var(--bg);
     }
   </style>
 </head>
@@ -88,9 +98,11 @@
   <script src="../blocks/panel/panel.js"></script>
   <script src="../blocks/log/log.js"></script>
   <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/try-list/try-list.js"></script>
   <script src="../blocks/note-list/note-list.js"></script>
   <script src="../blocks/search/search.js"></script>
   <script src="../blocks/run-list/run-list.js"></script>
+  <script src="../blocks/composer/composer.js"></script>
   <script src="../core/page.js"></script>
   <script src="mock-data.js"></script>
   <script src="mock-panels.js"></script>
@@ -103,6 +115,7 @@
     const COMMIT_MESSAGE = "Show an error when the asset path is empty";
     const IMPLEMENT_PAGE = "implement.html";
     const DIFF_PAGE = "diff.html";
+    const TASK_PAGE = "task.html";
 
     const HEADER = {
       eyebrow: "Fix a bug",
@@ -115,12 +128,166 @@
       ]
     };
 
+    /** The Auto chat started Fix a bug by itself; the project folder is busy, so the first step that writes asks first. */
+    const CHAT_HEADER = {
+      eyebrow: "Auto · Fix a bug",
+      title: TASK_TITLE,
+      text: "Why does the importer crash when I leave the asset path empty?",
+      meta: [
+        { icon: "robot", text: "Claude · balanced", tip: "The chat's AI and level" },
+        { icon: "clock", text: "Started 4 min ago" }
+      ]
+    };
+
+    function chatSteps() {
+      const busyFolder = ui.use("request", {
+        title: "Another task is changing files in MyGame",
+        text: "Add controller rumble works in the project folder. Start Implement in its own worktree, or wait until the other one is done.",
+        buttons: [
+          { label: "Start in a worktree", icon: "code-branch", look: "primary" },
+          { label: "Wait" }
+        ]
+      });
+
+      return [
+        { name: "Chat", state: "done", stateLabel: "Done", summary: "4 messages", page: "chat.html?state=offer" },
+        { name: "Implement", state: "needs-you", stateLabel: "Needs you", body: busyFolder },
+        { name: "Diff", state: "todo", stateLabel: "Not started" }
+      ];
+    }
+
+    // --- a task the Auto lead leads (a dynamic workflow: the lead picks each next step) ---
+
+    const LEAD_TITLE = "Speed up the importer";
+    const LEAD_STATES = ["lead", "lead-asks"];
+
+    const LEAD_HEADER = {
+      eyebrow: "Auto · led by Claude",
+      title: LEAD_TITLE,
+      text: "The importer is slow on big levels. Find out why and make it faster.",
+      meta: [
+        { icon: "robot", text: "Claude · balanced", tip: "The lead's AI and level; each step has its own" },
+        { icon: "code-branch", text: "wfm/speed-up-importer", tip: "Works in its own worktree" },
+        { icon: "clock", text: "Started 14 min ago" }
+      ]
+    };
+
+    /** The steps the lead ran and runs. Each shows the lead's reason; the level of each step is its own. */
+    const LEAD_CHAT = { name: "Chat", state: "done", stateLabel: "Done", summary: "2 messages", page: "chat.html?state=lead" };
+    const LEAD_MEASURE = {
+      name: "Measure", state: "done", stateLabel: "Done", time: "fast · 3 min",
+      summary: "Level_Big imports in 48 s: 31 s resolving dependencies, 12 s decoding textures, 3 s building meshes, 2 s in the log.",
+      reason: "First see where the time goes, before changing anything."
+    };
+    /**
+     * The fixes touch different files, so the lead runs them at the same time, each in its own worktree;
+     * they are just several running steps in a row. Each knows its state in both lead states.
+     */
+    const PARALLEL = [
+      {
+        name: "Speed up dependencies", time: { running: "strong · 6 min", done: "strong · 9 min" },
+        doing: "Editing Dependencies.cpp", summary: "Keeps each asset it looked up. Changed 2 files.",
+        reason: "It looks up the same assets again for every reference; keeping them should save most of the 31 s."
+      },
+      {
+        name: "Speed up textures", time: { running: "strong · 4 min", done: "strong · 7 min" },
+        doing: "Running the texture tests", summary: "Decodes textures on all cores. Changed 3 files.",
+        reason: "Textures are decoded one by one; decoding them on all cores should save most of the 12 s."
+      },
+      {
+        name: "Speed up meshes", time: { running: "balanced · 3 min", done: "balanced · 5 min" }, asks: true,
+        summary: "Builds the vertex buffer once. Changed 1 file.",
+        reason: "The vertex buffer is built twice for every mesh."
+      },
+      {
+        name: "Quieter log", time: { running: "fast · 1 min", done: "fast · 1 min" }, isDoneFirst: true,
+        summary: "The importer logs one line per asset, not per reference. Changed 1 file.",
+        reason: "It writes a line for every reference; most of the 2 s is the log."
+      }
+    ];
+
+    function parallelSteps(isDone) {
+      return PARALLEL.map(function (step) {
+        const base = { name: step.name, page: IMPLEMENT_PAGE, reason: step.reason, time: step.time[isDone ? "done" : "running"] };
+        if (isDone || step.isDoneFirst) {
+          return Object.assign(base, { state: "done", stateLabel: "Done", summary: step.summary });
+        }
+        if (step.asks) {
+          return Object.assign(base, {
+            state: "needs-you", stateLabel: "Needs you", summary: "Wants to run a command",
+            body: ui.use("request", {
+              command: "Scripts/RunTests.bat Meshes",
+              buttons: [{ label: "Allow", look: "primary" }, { label: "Allow for this task" }, { label: "Deny", look: "ghost" }]
+            })
+          });
+        }
+
+        return Object.assign(base, {
+          state: "running", stateLabel: "Running",
+          preview: ui.use("agents", { items: [{ name: "Claude", doing: step.doing, state: "running", stateLabel: "Working" }] })
+        });
+      });
+    }
+
+    const LEAD_TRY = {
+      name: "Try it yourself", state: "todo", stateLabel: "Planned", planned: true,
+      reason: "Open Level_Big in the editor: the import must still look the same. Tests can't see that."
+    };
+    const LEAD_DIFF = {
+      name: "Diff", state: "todo", stateLabel: "Planned", planned: true, tag: { label: "Always" },
+      reason: "You see every change before the task ends."
+    };
+
+    function leadSteps(stateId) {
+      if (stateId === "lead-asks") {
+        // The lead asks between steps: what it found decides the plan.
+        const ask = ui.use("request", {
+          title: "Level_Big now imports in 9 s instead of 48 s. Go further?",
+          text: "Most of the rest is reading files from disk. Making that faster means a new file format, a much bigger change.",
+          buttons: [
+            { label: "No, finish up", look: "primary" },
+            { label: "Yes, try the new format" }
+          ]
+        });
+
+        return [LEAD_CHAT, LEAD_MEASURE].concat(parallelSteps(true), [
+          {
+            name: "Measure again", state: "done", stateLabel: "Done", time: "fast · 2 min",
+            summary: "9 s now. Reading files from disk takes 7 s of it.",
+            reason: "Check the gain on the same level."
+          },
+          { name: "Claude asks", state: "needs-you", stateLabel: "Needs you", body: ask },
+          LEAD_TRY,
+          LEAD_DIFF
+        ]);
+      }
+
+      return [LEAD_CHAT, LEAD_MEASURE].concat(parallelSteps(false), [
+        { name: "Measure again", state: "todo", stateLabel: "Planned", planned: true, time: "fast", reason: "Check the gain on the same level, after all four are merged." },
+        LEAD_TRY,
+        LEAD_DIFF
+      ]);
+    }
+
+    /** The box to talk to the lead: it changes the plan, the step that runs goes on. */
+    function leadComposer() {
+      return ui.use("composer", {
+        note: "Talk to the lead. It changes the plan; the step that runs goes on.",
+        placeholder: "For example: skip the try, just show me the diff",
+        buttons: [{ label: "Send", icon: "paper-plane", look: "secondary" }]
+      });
+    }
+
     /** How the open task shows in the side list and the task menu, by page state. */
     const OPEN_TASK = {
+      lead: { detail: "Speed up meshes asks to run a command", state: "needs-you", stateLabel: "Needs you" },
+      "lead-asks": { detail: "The lead asks you", state: "needs-you", stateLabel: "Needs you" },
+      chat: { detail: "The project folder is busy", state: "needs-you", stateLabel: "Needs you" },
       "": { detail: "Implementing", state: "running", stateLabel: "Running" },
       question: { detail: "Asks to run a command", state: "needs-you", stateLabel: "Needs you" },
       listening: { detail: "Listens to you", state: "needs-you", stateLabel: "Needs you" },
       error: { detail: "A step failed", state: "failed", stateLabel: "Failed" },
+      "asks-you": { detail: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" },
       diff: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" },
       fixing: { detail: "Fixing your comments", state: "running", stateLabel: "Running" },
       done: { detail: "Done, the branch waits for you", state: "needs-you", stateLabel: "Needs you" }
@@ -148,6 +315,7 @@
           { label: "Open the log", icon: "file-lines", look: "ghost" }
         ]
       },
+      "asks-you": mock.asksYouRequest("task.html?state=diff"),
       listening: {
         field: { kind: "textarea", rows: 2, placeholder: "Tell Claude what to change" },
         buttons: [
@@ -163,7 +331,8 @@
       "": { doing: "Editing Source/Import/Importer.cpp", state: "running", stateLabel: "Working" },
       question: { doing: "Wants to run a command", state: "needs-you", stateLabel: "Needs you" },
       error: { doing: "Stopped with an error", state: "failed", stateLabel: "Failed" },
-      listening: { doing: "Stopped and listens to you", state: "needs-you", stateLabel: "Needs you" }
+      listening: { doing: "Stopped and listens to you", state: "needs-you", stateLabel: "Needs you" },
+      "asks-you": { doing: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" }
     };
 
     const CHANGED_FILES = {
@@ -183,16 +352,25 @@
       ]
     };
 
+    /** The helper that looks for other callers: stopped with Claude, done once Claude is done. */
+    function searchingHelper(stateId) {
+      if (stateId === "error" || stateId === "listening") {
+        return { doing: "Stopped", state: "stopped", stateLabel: "Stopped" };
+      }
+      if (stateId === "asks-you") {
+        return { doing: "Found no other callers", state: "done", stateLabel: "Done" };
+      }
+
+      return { doing: "Looking for other callers of LoadAsset", state: "running", stateLabel: "Working" };
+    }
+
     /** The agents of the Implement step. Helpers keep working while the main agent asks; they stop with it. */
     function agentsOf(stateId) {
       if (stateId === "fixing") {
         return FIXING_AGENTS;
       }
       const main = Object.assign({ name: "Claude", body: REQUESTS[stateId] ? ui.use("request", REQUESTS[stateId]) : "" }, MAIN_AGENT[stateId]);
-      const isStopped = stateId === "error" || stateId === "listening";
-      const searching = isStopped
-        ? { doing: "Stopped", state: "stopped", stateLabel: "Stopped" }
-        : { doing: "Looking for other callers of LoadAsset", state: "running", stateLabel: "Working" };
+      const searching = searchingHelper(stateId);
 
       return {
         items: [
@@ -281,16 +459,25 @@
     // --- the page ---
 
     function taskPage(stateId) {
-      const openTask = Object.assign({ title: TASK_TITLE }, OPEN_TASK[stateId] || OPEN_TASK[""]);
+      const isLead = LEAD_STATES.indexOf(stateId) !== -1;
+      const title = isLead ? LEAD_TITLE : TASK_TITLE;
+      const openTask = Object.assign({ title: title }, OPEN_TASK[stateId] || OPEN_TASK[""]);
       const isDone = stateId === "done";
-      const main = isDone
+      const isChat = stateId === "chat";
+      let main = isDone
         ? donePage()
-        : html`${ui.use("page-header", HEADER)}${ui.use("steps", { steps: stepsOf(stateId) })}`;
+        : html`${ui.use("page-header", isChat ? CHAT_HEADER : HEADER)}${ui.use("steps", { steps: isChat ? chatSteps() : stepsOf(stateId) })}`;
+      if (isLead) {
+        main = html`
+          ${ui.use("page-header", LEAD_HEADER)}
+          ${ui.use("steps", { steps: leadSteps(stateId) })}
+          <div class="task-lead-bottom">${leadComposer()}</div>`;
+      }
 
       return ui.use("app-frame", {
         topbar: {
           projects: mock.projects,
-          crumbs: [{ label: TASK_TITLE, menu: mock.openTaskMenu(openTask), tip: "Switch task" }],
+          crumbs: [{ label: title, menu: mock.openTaskMenu(openTask), tip: "Switch task" }],
           actions: [mock.taskMenu(isDone)]
         },
         sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),

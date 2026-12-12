@@ -48,6 +48,14 @@
       justify-content: flex-end;
       margin-bottom: calc(var(--space-2) * -1);
     }
+
+    .setup-allowed {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--text-muted);
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
@@ -201,12 +209,17 @@
 
     function lookPage() {
       return {
-        step: 5, title: "Look and language",
+        step: 5, title: "Look, language and notifications",
         text: "The page changes as you pick. You can change these any time in Settings.",
         body: ui.use("setting-list", { items: [
           { title: "Theme", control: html`<span data-theme-choice>${choice("Dark", ["Dark", "Light", "Like the system"])}</span>` },
           { title: "Page language", control: choice("English", ["English"]) },
-          { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) }
+          { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) },
+          {
+            title: "Notifications",
+            text: "When a task needs you while wfm is in the background. The browser asks you to allow them.",
+            control: html`<span data-allow-notifications>${ui.use("button", { label: "Allow", icon: "bell", small: true })}</span>`
+          }
         ] }),
         back: "health", next: { label: "Open " + PROJECT, icon: "arrow-right", href: "home.html?state=empty" }
       };
@@ -270,6 +283,16 @@
 
     // The theme changes the page right away, so the user sees it before going on.
     const THEME_OF_CHOICE = { Dark: "dark", Light: "light" };
+
+    // Allow asks the browser; the mock shows the answer as if the user said yes.
+    document.addEventListener("click", function (event) {
+      const allow = event.target.closest("[data-allow-notifications] .button");
+      if (allow) {
+        const holder = allow.closest("[data-allow-notifications]");
+        holder.classList.add("setup-allowed");
+        holder.innerHTML = ui.use("status", { state: "done", label: "Allowed" }).toString() + "Allowed";
+      }
+    });
 
     document.addEventListener("click", function (event) {
       const themeItem = event.target.closest("[data-theme-choice] .menu-item");

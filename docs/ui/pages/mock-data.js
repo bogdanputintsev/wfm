@@ -110,6 +110,33 @@
     return [{ label: "Overview", icon: "list-check", href: "task.html" }, { separator: true }].concat(steps);
   }
 
+  /** What to try by hand in the game after the importer fix: in Claude's request and on the Try it yourself step. */
+  const TRY_ITEMS = [
+    { text: "Leave the asset path empty and press Import. An error should show under the path field, and nothing should crash." },
+    { text: "Type a path that is right and press Import. The asset should import as before." },
+    { text: "Clear the path again. The Import button should turn grey until you type something." }
+  ];
+
+  /**
+   * Claude needs the user to do something by hand: here, try the fix in the game it started. Any agent can ask this
+   * at any time (look at the screen, close a program, push). The answer goes back to the same agent, in the same step.
+   *   doneHref  where Done goes on this page
+   */
+  function asksYouRequest(doneHref) {
+    return {
+      title: "The fix is in and the game is running. Please try it:",
+      body: ui.use("try-list", { items: TRY_ITEMS }),
+      buttons: [
+        { label: "Done", icon: "check", look: "primary", href: doneHref },
+        { label: "Didn't work", follow: true }
+      ],
+      follow: {
+        field: { label: "What happened?", kind: "textarea", rows: 2, placeholder: "What you did and what you saw" },
+        buttons: [{ label: "Send to Claude", icon: "paper-plane", look: "primary" }]
+      }
+    };
+  }
+
   /** The task menu "..." in the top bar of a task's pages. A done task can only be deleted. */
   function taskMenu(isDone) {
     const endItems = isDone ? [] : [{ label: "End the task now", icon: "flag-checkered" }, { separator: true }];
@@ -139,6 +166,8 @@
 
   window.mock = {
     taskMenu: taskMenu,
+    asksYouRequest: asksYouRequest,
+    tryItems: TRY_ITEMS,
     taskStepsMenu: taskStepsMenu,
     projects: projects,
     taskGroups: taskGroups,

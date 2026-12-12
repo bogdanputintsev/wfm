@@ -26,6 +26,8 @@
   <link rel="stylesheet" href="../blocks/composer/composer.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/try-list/try-list.css">
+  <link rel="stylesheet" href="../blocks/question-list/question-list.css">
   <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
   <link rel="stylesheet" href="../blocks/facts/facts.css">
   <link rel="stylesheet" href="../blocks/task-list/task-list.css">
@@ -140,6 +142,8 @@
   <script src="../blocks/panel/panel.js"></script>
   <script src="../blocks/log/log.js"></script>
   <script src="../blocks/action-list/action-list.js"></script>
+  <script src="../blocks/try-list/try-list.js"></script>
+  <script src="../blocks/question-list/question-list.js"></script>
   <script src="../blocks/note-list/note-list.js"></script>
   <script src="../blocks/search/search.js"></script>
   <script src="../blocks/run-list/run-list.js"></script>
@@ -163,7 +167,11 @@
     /** The states where Claude works; the others wait for the user or are over. */
     const RUNNING_STATES = ["", "asked", "helper", "scrolled", "fixing"];
     /** The states where Claude has stopped. */
-    const STOPPED_STATES = ["question", "listening", "error"];
+    const STOPPED_STATES = ["question", "listening", "error", "limit", "login"];
+    /** The state where Claude needs the user to do something by hand (here: try the fix). */
+    const ASKS_YOU_STATE = "asks-you";
+    /** The state where Claude asks the user questions in the middle of its work, and waits for the answers. */
+    const QUESTIONS_STATE = "questions";
 
     /** The state drawn now; the mock's clicks and the live work depend on it. */
     let shownState = "";
@@ -190,7 +198,11 @@
       question: { detail: "Asks to run a command", state: "needs-you", stateLabel: "Needs you" },
       listening: { detail: "Listens to you", state: "needs-you", stateLabel: "Needs you" },
       error: { detail: "A step failed", state: "failed", stateLabel: "Failed" },
+      limit: { detail: "Waits for Claude's limit, goes on at 15:40", state: "needs-you", stateLabel: "Needs you" },
+      login: { detail: "Claude's login expired", state: "needs-you", stateLabel: "Needs you" },
       done: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" },
+      "asks-you": { detail: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" },
+      questions: { detail: "Asks you 2 questions", state: "needs-you", stateLabel: "Needs you" },
       fixing: { detail: "Fixing your comments", state: "running", stateLabel: "Running" },
       running: { detail: "Implementing", state: "running", stateLabel: "Running" }
     };
@@ -200,7 +212,11 @@
       question: { Implement: "Needs you", Diff: "Not started" },
       listening: { Implement: "Needs you", Diff: "Not started" },
       error: { Implement: "Failed", Diff: "Not started" },
+      limit: { Implement: "Paused", Diff: "Not started" },
+      login: { Implement: "Paused", Diff: "Not started" },
       done: { Implement: "Done", Diff: "Needs you" },
+      "asks-you": { Implement: "Needs you", Diff: "Not started" },
+      questions: { Implement: "Needs you", Diff: "Not started" },
       fixing: { Implement: "Running", Diff: "Opens again after the fix" },
       running: { Implement: "Running", Diff: "Not started" }
     };
@@ -211,14 +227,18 @@
       question: { doing: "Wants to run a command", state: "needs-you", stateLabel: "Needs you" },
       listening: { doing: "Stopped, listens to you", state: "needs-you", stateLabel: "Needs you" },
       error: { doing: "Stopped with an error", state: "failed", stateLabel: "Failed" },
+      limit: { doing: "Paused until 15:40", state: "needs-you", stateLabel: "Needs you" },
+      login: { doing: "Paused, login expired", state: "needs-you", stateLabel: "Needs you" },
       done: { doing: "Done in 11 min", state: "done", stateLabel: "Done" },
+      "asks-you": { doing: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" },
+      questions: { doing: "Asks you 2 questions", state: "needs-you", stateLabel: "Needs you" },
       fixing: { doing: "Disabling Import while the path is empty", state: "running", stateLabel: "Working" },
       running: { doing: "Showing the error in the import dialog", state: "running", stateLabel: "Working" }
     };
 
     /** The helper that looks for other callers: done once Claude got past the dialog, stopped when Claude stopped. */
     function callersState(stateId) {
-      if (stateId === "question" || stateId === "done" || stateId === "fixing") {
+      if (["question", "done", ASKS_YOU_STATE, QUESTIONS_STATE, "fixing"].indexOf(stateId) !== -1) {
         return { doing: "Found no other callers", state: "done", stateLabel: "Done" };
       }
       if (isStopped(stateId)) {
@@ -281,6 +301,14 @@
     }
 
     /** The dialog's work. While Claude works, the live mock adds the actions after the first two one by one. */
+    /** The raw error under Details: what the AI's process printed last. */
+    const CRASH_DETAILS = "claude exited with code 1 after 4m 12s\n"
+      + "Last lines:\n"
+      + "  Error: socket hang up\n"
+      + "  at TLSSocket.socketOnEnd (node:_http_client:524:23)\n"
+      + "wfm 0.1.0 · Windows 11 · Claude Code 2.1\n"
+      + "Full log: %LOCALAPPDATA%\\wfm\\logs\\wfm.log";
+
     const DIALOG_ACTIONS = [read(DIALOG_FILE), edit(DIALOG_FILE, 4, 1), read(STRINGS_FILE), edit(DIALOG_FILE, 5, 1)];
     const ACTIONS_SHOWN_FIRST = 2;
 
@@ -290,11 +318,36 @@
         error: {
           state: "failed", stateLabel: "Failed", work: "Stopped with an error",
           body: ui.use("request", {
-            text: "Claude Code quit after 4 minutes. The log has the details.",
+            text: "Claude Code quit after 4 minutes. Try again picks up the same conversation and tells Claude what happened.",
+            details: CRASH_DETAILS,
             buttons: [
               { label: "Try again", icon: "rotate-right", look: "primary" },
               { label: "Skip this step" },
               { label: "Open the log", icon: "file-lines", look: "ghost" }
+            ]
+          })
+        },
+        // Paused, not failed: it goes on by itself when the limit resets.
+        limit: {
+          state: "needs-you", stateLabel: "Needs you", work: "Paused: Claude's plan limit is used up",
+          body: ui.use("request", {
+            text: "The limit resets at 15:40, and Claude goes on by itself then, in the same conversation. "
+              + "Or go on now with Codex: it starts fresh with a short summary of the work so far.",
+            buttons: [
+              { label: "Continue with Codex" },
+              { label: "Stop the task", look: "ghost" }
+            ]
+          })
+        },
+        // Paused, not failed: it goes on where it stopped once the login works again.
+        login: {
+          state: "needs-you", stateLabel: "Needs you", work: "Paused: Claude's login expired",
+          body: ui.use("request", {
+            text: "Log in again in a terminal, then check again. Claude goes on where it stopped.",
+            command: "claude auth login",
+            buttons: [
+              { label: "Check again", icon: "rotate-right", look: "primary" },
+              { label: "Stop the task", look: "ghost" }
             ]
           })
         },
@@ -334,6 +387,15 @@
       }
     };
 
+    /** Questions Claude asks in the middle of its work: the same list as the Questions step. */
+    const QUESTIONS = ui.use("question-list", {
+      items: [
+        { text: "Where should the error show?", choices: ["Under the path field", "In a popup"] },
+        { text: "Should Import be disabled while the path is empty?", choices: ["Yes", "No, only show the error"] }
+      ],
+      send: { label: "Send answers", icon: "paper-plane", look: "primary" }
+    });
+
     function claudeLog(stateId) {
       if (stateId === "question") {
         return WORK_BEFORE_TESTS.concat([
@@ -342,6 +404,19 @@
       }
       if (stateId === "done") {
         return ROUND_ONE;
+      }
+      if (stateId === QUESTIONS_STATE) {
+        return FIRST_WORK.concat([
+          { agent: "Explore", helper: true, work: "Found no other callers of LoadAsset", state: "done", stateLabel: "Done", href: hrefOf("helper") },
+          { message: "Before I change the dialog, two things only you can decide." },
+          { work: "Asks you 2 questions", state: "needs-you", stateLabel: "Needs you", body: QUESTIONS }
+        ]);
+      }
+      if (stateId === ASKS_YOU_STATE) {
+        return ROUND_ONE.concat([
+          { work: "Started the game", state: "done", stateLabel: "Done", actions: [{ kind: "run", target: "Scripts/RunGame.bat" }] },
+          { work: "Asks you to do something", state: "needs-you", stateLabel: "Needs you", body: ui.use("request", mock.asksYouRequest(hrefOf("done"))) }
+        ]);
       }
       if (stateId === "fixing") {
         return [
@@ -374,21 +449,14 @@
       }
     ];
 
-    /** A question the user asked while Claude works: answered from the log, and the work goes on. */
-    function askedThread() {
-      return ui.use("thread", {
-        kind: "ai",
-        title: "Asked while it works",
-        messages: [
-          { author: "You", text: "How far are you? Anything risky so far?" },
-          {
-            author: "Claude",
-            text: "The importer part is done: LoadAsset refuses an empty path. Now I'm showing the error in the import dialog; "
-              + "a test and the test run come next. Nothing risky: only the importer and the dialog changed."
-          }
-        ]
-      });
-    }
+    /** A question the user asked while Claude works: answered like in any chat, and the work goes on. */
+    const ASKED = [
+      { you: "You", body: html`<p>How far are you? Anything risky so far?</p>` },
+      {
+        message: "The importer part is done: LoadAsset refuses an empty path. Now I'm showing the error in the import dialog; "
+          + "a test and the test run come next. Nothing risky: only the importer and the dialog changed."
+      }
+    ];
 
     function doneBar() {
       return html`
@@ -411,7 +479,7 @@
           divider: true
         });
       }
-      const time = { done: "Took 11 min", fixing: "Round 2 · 1 min", running: "6 min" };
+      const time = { limit: "6 min · paused", login: "6 min · paused", done: "Took 11 min", "asks-you": "11 min", questions: "4 min", fixing: "Round 2 · 1 min", running: "6 min" };
 
       return ui.use("page-header", {
         eyebrow: "Fix a bug · Step 1",
@@ -427,12 +495,12 @@
     }
 
     function logOf(stateId) {
-      const items = stateId === "helper" ? HELPER_LOG : claudeLog(stateId);
+      const log = stateId === "helper" ? HELPER_LOG : claudeLog(stateId);
+      const items = stateId === "asked" ? log.concat(ASKED) : log;
 
       return html`
         ${header(stateId)}
         ${ui.use("activity", { items: items })}
-        ${stateId === "asked" ? askedThread() : ""}
         ${stateId === "done" ? doneBar() : ""}`;
     }
 
@@ -459,6 +527,10 @@
       const notes = {
         question: "Claude waits for your answer above. You can still ask about the work.",
         error: "Ask what went wrong, or try again above.",
+        limit: "Claude is paused. Your question is answered when it goes on.",
+        login: "Claude is paused until the login works again.",
+        "asks-you": "Claude waits for you above. You can still ask about the work.",
+        questions: "Ask about a question before you answer.",
         done: "Ask about the work, for example why a file changed."
       };
       // Something above is the main button now (Allow, Try again, Open the diff).

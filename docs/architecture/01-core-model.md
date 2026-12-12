@@ -6,7 +6,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 - **Everything the user does is a task.** A quick review of MR !123 is a task, and so is "fix the importer bug". There is no session outside a task.
 - **A task has 1 to N sessions.**
-- **Even a plain chat is a task.** The hub's "no workflow, just talk to the agent" mode is a task that follows a built-in one-step workflow. Its one step runs the agent module with `"endsWhen": "user"` (`06-modules-and-folders.md`).
+- **Even a plain chat is a task.** **Auto** on Home starts a chat: a task whose first step is a read-only custom step that ends when the user closes it (`"endsWhen": "user"`). When the user asks for a change, the chat starts the workflow that fits by itself: its steps are added after the chat, in the same task, and the first one gets a summary of the chat (`06-modules-and-folders.md`, "The Auto chat").
 - The screen does not have to show the word "task". A task with one session shows as one item, for example "Review MR !123".
 
 | Approach | Trade-off | Decision |
@@ -26,18 +26,17 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 user input
   → Task  (follows its own copy of a Workflow)
       → Step 1: Module → Session → 0..N agents
-      → Step 2: Action → result saved in the task
+      → Step 2: Module → Session → 0..N agents
       → ...
 ```
 
 - A **workflow** is a template: a chain of steps. Every task has one, even a one-step task.
 - **A task takes a copy of its workflow when it starts.** Editing the workflow later never breaks a running task.
-- A **step** runs either a module or an action.
+- **The task owns its list of steps, and the list can grow while it runs.** The workflow is only where the list starts. The Auto chat adds a workflow's steps after the chat, and when it leads the task itself (a dynamic workflow), it adds one step at a time (`06-modules-and-folders.md`, "The Auto lead"). Nothing in the base may assume the steps are known at the start.
+- A **step** runs a module. **Actions are not steps for now**: a custom step runs them and sends the work back when they fail (`05-config-and-extensions.md`, "Workflows"). Actions as steps may come later.
 - **A module run is always a session.** A session is the module's page plus its saved state. It has 0 to N agents: some modules work without AI (a diff the user only reads until Finish).
 - **Retrying a step uses the same session**, so its history stays together. Going back to an agent step from a diff continues that step's session.
-- **An action runs in two ways:**
-  - as a step: the workflow runs it and its result goes to the task (for example tests fail, so the workflow goes back to the fix step),
-  - inside a session: an agent calls it itself (`wfm action run tests`). This is not a step.
+- **An action runs inside a session**: an agent calls it itself (`wfm action run tests`), or the user runs it from the Actions panel.
 
 ## Task states
 
@@ -50,10 +49,10 @@ user input
 
 - **The AI saying it is finished never ends anything.** Together with our checks (turn ended, no subagent running, result file valid) it only moves the workflow to the next step.
 - **Only the user ends a task.** When the last step is finished, the task shows "waiting for you" with a **Done** button. The user can also end a task early at any time.
-- **One exception:** when the last step is an action and it succeeds (for example the tests pass), the task ends by itself. If the action fails, the task waits for the user with retry, skip or stop.
 - Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a worktree task (open an MR, keep the branch, throw it away; `03-git-and-hosts.md`).
 - A task the user never finishes stays in the list as "waiting for you". Nothing ends behind the user's back.
-- **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example an action) moves on by itself. Workflows need no separate "wait for OK" setting.
+- **A task that changed files shows its diff before it ends.** Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
+- **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example a custom step) moves on by itself. Workflows need no separate "wait for OK" setting.
 
 **Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files, its worktree and its branch. If the branch has commits that were never pushed or merged, it asks first and says how many.
 

@@ -124,7 +124,16 @@
       font-size: 13px;
     }
 
-    .settings-empty {
+    .settings-allowed {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .settings-empty,
+    .settings-steps-rule {
       margin: 0;
       color: var(--text-muted);
       font-size: 14px;
@@ -272,14 +281,32 @@
       return { title: title, text: text, control: ui.use("switch", { label: title, on: isOn }) };
     }
 
-    function notificationsGroup() {
-      return ui.use("setting-list", { items: [
-        notificationRow("A task needs you", "It asks a question or waits for your answer", true),
-        notificationRow("A task is done", "", true),
-        notificationRow("A step failed", "", true),
-        notificationRow("An action you started finished", "", false),
-        notificationRow("New comments on your merge requests", "", false)
-      ] });
+    /** Whether this browser lets wfm show notifications: asked during setup; blocked, it says how to allow it. */
+    function browserRow(isBlocked) {
+      if (isBlocked) {
+        return {
+          title: "This browser",
+          warning: "Blocks notifications from wfm. Allow them in the browser's settings for this page, then check again.",
+          control: ui.use("button", { label: "Check again", small: true })
+        };
+      }
+
+      return { title: "This browser", text: "Allows notifications from wfm", control: html`<span class="settings-allowed">${ui.use("status", { state: "done", label: "Allowed" })}Allowed</span>` };
+    }
+
+    /** Every kind is on at first; the user turns off what they don't want. */
+    function notificationsGroup(isBlocked) {
+      return html`
+        ${ui.use("setting-list", { items: [browserRow(isBlocked)] })}
+        ${ui.use("setting-list", { title: "Notify me when", items: [
+          notificationRow("A task needs you", "It asks a question or waits for your answer", true),
+          notificationRow("A task is done", "", true),
+          notificationRow("A step failed", "", true),
+          notificationRow("An action you started finished", "", true),
+          notificationRow("A merge request waits for your review", "", true),
+          notificationRow("New comments on your merge requests", "", true),
+          notificationRow("New code on a merge request you reviewed", "", true)
+        ] })}`;
     }
 
     /** Where the chosen AI stands on this computer, and how to fix it. */
@@ -320,6 +347,8 @@
           body: status.command ? ui.use("command", { text: status.command }) : "", open: Boolean(status.command) },
         { title: "What agents may do without asking", text: "wfm never changes " + ai + "'s own settings",
           control: choice("Follow " + ai + "'s setting", ["Follow " + ai + "'s setting", "Always ask", "Auto"], 280) },
+        { title: "Steps at the same time", text: "When the Auto chat leads a task, it may run steps side by side, like an AI starting helpers",
+          control: choice("The lead decides", ["The lead decides", "One after another"], 220) },
         levels
       ] });
     }
@@ -504,27 +533,28 @@
 
     const LEVELS = ["fast", "balanced", "strong"];
 
+    const CUSTOM_STEP = "Custom";
+
     /**
-     * What a step can run. text: one line in the menus; level: it uses the AI, at this level unless set;
-     * agent: it makes the changes, so it has a prompt and what it can use;
-     * sendsBack: it can end with "needs another round" (Diff with comments, Try with Still broken; every action, when it fails);
-     * alwaysRuns: it is the reason for its workflow, so it can't be skipped.
+     * What a step can be. text: one line in the Add a step menu; level: the AI level it starts at;
+     * prompt: what its Instructions for the AI box is: "job" (a custom step: the box is its whole job, so it must be filled)
+     * or "extra" (optional, added to the step's own job);
+     * agent: it works in the project, so it has what it can use;
+     * checks: it can find a problem and send the work back (Diff with comments, Try with Still broken, a custom step that found one);
+     * alone: it is the whole reason for its workflow (Review), so it can't be skipped.
      */
     const MODULES = [
-      { title: "Questions", text: "The AI asks what it needs to know", level: "balanced" },
-      { title: "Spec", text: "You write a spec together with the AI", level: "strong" },
-      { title: "Plan", text: "The AI plans the work for itself", level: "strong" },
-      { title: "Implement", text: "The agent makes the change", level: "strong", agent: true },
-      { title: "Talk", text: "A conversation; it ends when you close it", level: "balanced", agent: true, alwaysRuns: true },
-      { title: "Diff", text: "You read the changes and comment", level: "balanced", sendsBack: true },
-      { title: "Try it yourself", text: "You check by hand: Done or Still broken", level: "fast", sendsBack: true },
-      { title: "Explain", text: "The AI explains a hard part of the project", level: "balanced" },
-      { title: "Review", text: "You review a merge request", level: "balanced", alwaysRuns: true }
+      { title: CUSTOM_STEP, text: "An agent does what you write: fix, build, plan, run the tests, check…", level: "strong", prompt: "job", agent: true, checks: true },
+      { title: "Questions", text: "The AI asks what it needs to know before the work; you answer or skip", level: "fast", prompt: "extra" },
+      { title: "Spec", text: "You write a spec together with the AI", level: "strong", prompt: "extra" },
+      { title: "Explain", text: "The AI explains a hard part of the project", level: "balanced", prompt: "extra" },
+      { title: "Diff", text: "You read the changes and comment", checks: true },
+      { title: "Try it yourself", text: "The AI says what to try, you check by hand: Done or Still broken", level: "fast", prompt: "extra", checks: true },
+      { title: "Review", text: "You review a merge request", level: "balanced", prompt: "extra", alone: true }
     ];
 
-    /** The prompts an agent step can start with: the usual one, the one Debug uses, and the user's own. */
-    const USUAL_PROMPT = "The usual one";
-    const PROMPTS = [USUAL_PROMPT, "Find the root cause first"];
+    /** How long a step's instructions may be in its quiet line before they are cut. */
+    const SUMMARY_INSTRUCTIONS_LENGTH = 70;
 
     /**
      * What an agent step can use besides reading: change files, run any command, and each action of its section.
@@ -539,46 +569,44 @@
       }));
     }
 
-    const BACK_TO_DEFAULT = "The step that made the changes";
-
     /**
      * Every workflow of the mock, in list order. section: "all" or "project".
-     * A step: id (only a label inside the workflow, for jumping back), runs (what it runs), name (optional, shown instead),
-     * level, prompt, uses (what an agent step can use besides reading; none: everything), with (an action's values),
-     * backTo (a step's id), skip.
+     * A step: id (only a label inside the workflow, for going back), runs (what kind of step), name (a custom step's must),
+     * level, instructions (a custom step's job, or extra words for the others), uses (what a custom step can use besides reading;
+     * none: everything), backTo (the id of the step it goes back to; none: the nearest earlier custom step that changes files), skip.
      */
     const workflows = [
       { id: "quick-fix", section: "all", from: YOURS, title: "Quick fix", about: "A small fix the agent can make alone.",
         steps: [
-          { id: "implement", runs: "Implement", level: "balanced" },
-          { id: "diff", runs: "Diff", level: "balanced" }
+          { id: "fix", runs: CUSTOM_STEP, name: "Fix", level: "balanced", instructions: "Make the change the task asks for." },
+          { id: "diff", runs: "Diff" }
         ] },
       { id: "new-feature", section: "all", from: BUILT_IN, title: "New feature", about: "Something new that needs a spec first.",
         steps: [
-          { id: "questions", runs: "Questions", level: "balanced" },
+          { id: "questions", runs: "Questions", level: "fast", instructions: "Ask what the player sees and what can be turned off." },
           { id: "spec", runs: "Spec", level: "strong" },
-          { id: "plan", runs: "Plan", level: "strong" },
-          { id: "implement", runs: "Implement", level: "strong" },
-          { id: "diff", runs: "Diff", level: "balanced" }
+          { id: "implement", runs: CUSTOM_STEP, name: "Implement", level: "strong",
+            instructions: "Plan the work first, then build what the spec describes." },
+          { id: "diff", runs: "Diff" }
         ] },
-      { id: "small-tweak", section: "all", from: BUILT_IN, title: "Small tweak", about: "A small change you can say in one line.",
+      { id: "small-tweak", section: "all", from: BUILT_IN, title: "Small tweak", about: "A small change you can say in one line.", off: true,
         steps: [
-          { id: "implement", runs: "Implement", level: "balanced" },
-          { id: "diff", runs: "Diff", level: "balanced" }
+          { id: "implement", runs: CUSTOM_STEP, name: "Implement", level: "balanced", instructions: "Make the small change the task asks for." },
+          { id: "diff", runs: "Diff" }
         ] },
       { id: "review", section: "all", from: BUILT_IN, title: "Review a merge request", about: "Someone else's merge request.",
         steps: [{ id: "review", runs: "Review", level: "balanced" }] },
-      { id: "just-talk", section: "all", from: BUILT_IN, title: "Just talk", about: "A question or an idea, no change.", off: true,
-        steps: [{ id: "talk", runs: "Talk", level: "balanced", uses: [] }] },
       { id: "fix-bug", section: "project", from: YOURS, title: "Fix a bug, with tests", about: "A bug with known steps to reproduce it.",
         steps: [
-          { id: "questions", runs: "Questions", level: "balanced", skip: "the bug report already says how to reproduce it" },
-          { id: "fix", runs: "Implement", name: "Fix", level: "strong", prompt: "Find the root cause first", uses: [CHANGE_FILES, "Run tests"] },
-          { id: "diff", runs: "Diff", level: "balanced", backTo: "fix" },
-          { id: "tests", runs: "Run tests", with: { filter: "Importer" }, backTo: "fix" }
+          { id: "fix", runs: CUSTOM_STEP, name: "Fix", level: "strong", instructions: "Find the root cause before you change anything, then fix it.",
+            uses: [CHANGE_FILES, "Run tests"] },
+          { id: "tests", runs: CUSTOM_STEP, name: "Run tests", level: "fast",
+            instructions: "Run the tests with the Importer filter. If any fail, say which ones and why.", uses: ["Run tests"] },
+          { id: "diff", runs: "Diff" }
         ] },
       { id: "release-check", section: "project", from: YOURS, extension: "release-kit", title: "Release check", about: "Before a release.",
-        steps: [{ id: "build", runs: "Build" }, { id: "tests", runs: "Run tests" }, { id: "analysis", runs: "Static analysis" }] }
+        steps: [{ id: "check", runs: CUSTOM_STEP, name: "Release check", level: "fast",
+          instructions: "Run Build, Run tests and Static analysis. Say what fails.", uses: ["Build", "Run tests", "Static analysis"] }] }
     ];
 
     function findWorkflow(id) {
@@ -591,12 +619,6 @@
       return MODULES.find(function (module) {
         return module.title === step.runs;
       }) || {};
-    }
-
-    function actionOf(step) {
-      return ACTIONS.find(function (action) {
-        return action.title === step.runs;
-      });
     }
 
     /** What a step is called on the page: its own name, or what it runs. */
@@ -705,21 +727,31 @@
       return step;
     }
 
-    function sendsBack(step) {
-      return Boolean(moduleOf(step).sendsBack || actionOf(step));
-    }
-
-    /** Where a step's next round can go: back to an earlier step that made the changes (an agent step). */
+    /** Where a step can go back to: an earlier custom step that changes files. */
     function backTargets(steps, index) {
       return steps.slice(0, index).filter(function (earlier) {
-        return moduleOf(earlier).agent;
+        return moduleOf(earlier).agent && canUse(earlier, CHANGE_FILES);
       });
     }
 
-    /** After a move, a removal or a step that runs something else, a jump back that no longer fits is dropped. */
+    /** The step it goes back to when it finds a problem: the one picked, or else the nearest earlier custom step that changes files. */
+    function backTargetOf(steps, index) {
+      const step = steps[index];
+      if (!moduleOf(step).checks) {
+        return null;
+      }
+      const targets = backTargets(steps, index);
+      const picked = targets.find(function (target) {
+        return target.id === step.backTo;
+      });
+
+      return picked || targets[targets.length - 1] || null;
+    }
+
+    /** After a move, a removal or a change, a pick that no longer fits is dropped; the nearest one takes its place. */
     function dropBrokenJumps(steps) {
       steps.forEach(function (step, index) {
-        const fits = sendsBack(step) && backTargets(steps, index).some(function (target) {
+        const fits = backTargets(steps, index).some(function (target) {
           return target.id === step.backTo;
         });
         if (step.backTo && !fits) {
@@ -728,34 +760,30 @@
       });
     }
 
-    /** The quiet line under a step: what is set on it. */
+    function shortInstructions(text) {
+      const cut = text.length > SUMMARY_INSTRUCTIONS_LENGTH ? text.slice(0, SUMMARY_INSTRUCTIONS_LENGTH).trim() + "…" : text;
+
+      return "“" + cut + "”";
+    }
+
+    /** The quiet line under a step: what kind it is, its level, the start of its instructions, and where it goes back to. */
     function stepSummary(step, steps) {
       const parts = [];
       if (step.name) {
         parts.push(step.runs);
       }
-      if (actionOf(step)) {
-        parts.push("action");
-      }
       if (step.level) {
         parts.push(step.level);
       }
-      if (step.prompt) {
-        parts.push("prompt: " + step.prompt.toLowerCase());
+      if (step.instructions) {
+        parts.push(shortInstructions(step.instructions));
       }
-      Object.keys(step.with || {}).forEach(function (name) {
-        if (step.with[name]) {
-          parts.push(name + ": " + step.with[name]);
-        }
-      });
       if (moduleOf(step).agent) {
         parts.push(usesSummary(step));
       }
-      const target = steps.find(function (other) {
-        return other.id === step.backTo;
-      });
+      const target = backTargetOf(steps, steps.indexOf(step));
       if (target) {
-        parts.push("another round goes back to " + stepName(target));
+        parts.push("if it finds a problem, back to " + stepName(target));
       }
       if (step.skip) {
         parts.push("skipped when " + step.skip);
@@ -771,16 +799,27 @@
       </div>`;
     }
 
-    /** What a step can run, under two headings: the steps wfm has, then the actions. current: the one picked now. */
+    /** The box with the words for the AI: a custom step's whole job, or extra words for the other steps. */
+    function instructionsField(step, index) {
+      const isJob = moduleOf(step).prompt === "job";
+      const hint = isJob
+        ? "What this step does. wfm adds the task, the earlier steps' work and the safety rules itself."
+        : "Optional. Added to what this step already does.";
+      const placeholder = isJob
+        ? "For example: look at the changes for security problems and list each one with its file and line"
+        : "For example: focus on security";
+
+      return html`<div data-step-field="instructions" data-step="${index}">
+        ${ui.use("field", { label: "Instructions for the AI", kind: "textarea", rows: isJob ? 3 : 2, value: step.instructions,
+          placeholder: placeholder, hint: hint })}
+      </div>`;
+    }
+
+    /** The kinds of step, for Add a step and for the Runs field. current: the one picked now. */
     function runItems(current) {
-      const modules = MODULES.map(function (module) {
+      return MODULES.map(function (module) {
         return { label: module.title, detail: module.text, current: module.title === current };
       });
-      const actions = actionsFor(editor.section).map(function (action) {
-        return { label: action.title, current: action.title === current };
-      });
-
-      return [{ heading: "Steps" }].concat(modules, [{ separator: true }, { heading: "Actions" }], actions);
     }
 
     function canUse(step, thing) {
@@ -818,31 +857,16 @@
         </div>`;
     }
 
-    function parameterFields(step, index) {
-      const action = actionOf(step);
-
-      return ((action && action.parameters) || []).map(function (parameter) {
-        const value = step.with ? step.with[parameter.name] : "";
-
-        return html`<div data-step-field="parameter" data-step="${index}" data-name="${parameter.name}">
-          ${ui.use("field", { label: parameter.name, value: value, code: true, placeholder: "Empty", hint: parameter.about })}
-        </div>`;
-      });
-    }
-
-    /** A step's form, under its row: only what fits what the step runs. */
+    /** A step's form, under its row: only what fits its kind. */
     function stepForm(step, index, steps) {
       const module = moduleOf(step);
-      const targets = backTargets(steps, index);
-      const target = targets.find(function (other) {
-        return other.id === step.backTo;
-      });
-      // Only a step that can send the work back has a choice, and only when an earlier step made the changes.
-      const backTo = sendsBack(step) && targets.length
-        ? stepSelect("back", index, "When it needs another round, go back to", target ? stepName(target) : BACK_TO_DEFAULT,
-            [BACK_TO_DEFAULT].concat(targets.map(stepName)))
+      const isJob = module.prompt === "job";
+      const target = backTargetOf(steps, index);
+      // Every step that checks has the same choice, when an earlier custom step changes files.
+      const backTo = target
+        ? stepSelect("back", index, "If it finds a problem, go back to", stepName(target), backTargets(steps, index).map(stepName))
         : "";
-      const skip = module.alwaysRuns
+      const skip = module.alone
         ? ""
         : html`<div data-step-field="skip" data-step="${index}">
           ${ui.use("field", { label: "Skip it when", value: step.skip, placeholder: "Never skipped",
@@ -852,16 +876,16 @@
       return html`
         <div class="settings-step-fields">
           <div data-step-field="name" data-step="${index}">
-            ${ui.use("field", { label: "Name", value: step.name, placeholder: step.runs, hint: "Optional, for example Fix when Implement runs twice." })}
+            ${ui.use("field", { label: "Name", value: step.name, placeholder: isJob ? "For example: Fix" : step.runs,
+              hint: isJob ? "Shown in the task's steps." : "Optional." })}
           </div>
           <div class="field" data-step-field="runs" data-step="${index}">
-            <span class="field-label">Runs</span>
+            <span class="field-label">Kind</span>
             ${ui.use("dropdown", { button: { label: step.runs }, items: runItems(step.runs), choose: true, stretch: true })}
           </div>
           ${module.level ? stepSelect("level", index, "Level", step.level, LEVELS) : ""}
-          ${module.agent ? stepSelect("prompt", index, "Prompt", step.prompt || USUAL_PROMPT, PROMPTS) : ""}
         </div>
-        ${parameterFields(step, index)}
+        ${module.prompt ? instructionsField(step, index) : ""}
         ${module.agent ? usesList(step, index) : ""}
         ${backTo}
         ${skip}`;
@@ -898,7 +922,14 @@
         return "Give it a name.";
       }
 
-      return workflow.steps.length ? "" : "Add at least one step.";
+      if (!workflow.steps.length) {
+        return "Add at least one step.";
+      }
+      const unfinished = workflow.steps.some(function (step) {
+        return moduleOf(step).prompt === "job" && (!step.name || !step.instructions);
+      });
+
+      return unfinished ? "Give every custom step a name and instructions." : "";
     }
 
     function workflowEditor() {
@@ -907,6 +938,9 @@
       const steps = workflow.steps.length
         ? html`<div data-steps>${ui.use("setting-list", { title: "Steps", items: workflow.steps.map(stepRow) })}</div>`
         : html`<p class="settings-empty">No steps yet. Add the first one; steps run one after another.</p>`;
+      const rule = workflow.steps.length
+        ? html`<p class="settings-steps-rule">Steps run one after another. A step that finds a problem sends the work back to the step you pick, and it runs forward again from there.</p>`
+        : "";
 
       return html`
         <div data-workflow-field="title">
@@ -917,6 +951,7 @@
             hint: "One line. Auto on Home reads it to pick a workflow for what you write." })}
         </div>
         ${steps}
+        ${rule}
         ${addStepMenu()}
         <div class="settings-form-buttons">
           ${ui.use("button", { label: "Save", look: "primary", attrs: html`data-save-workflow` })}
@@ -942,8 +977,15 @@
     const GROUP_PAGES = {
       "": { title: "General", eyebrow: ALL_PROJECTS, draw: generalGroup },
       notifications: { title: "Notifications", eyebrow: ALL_PROJECTS,
-        text: "A dot on the task's name always shows. Turned on here, a browser notification shows too, even when wfm is in the background.",
-        draw: notificationsGroup },
+        text: "Shown only when no wfm tab is in front. In the app, the side list and the dot on the task's name always show.",
+        draw: function () {
+          return notificationsGroup(false);
+        } },
+      "notifications-blocked": { title: "Notifications", eyebrow: ALL_PROJECTS, list: "notifications",
+        text: "Shown only when no wfm tab is in front. In the app, the side list and the dot on the task's name always show.",
+        draw: function () {
+          return notificationsGroup(true);
+        } },
       ai: { title: "AI", eyebrow: ALL_PROJECTS, draw: aiGroup },
       tools: { title: "Tools", eyebrow: ALL_PROJECTS, text: "Programs outside the project that actions use. Each person sets where they are.", draw: toolsGroup },
       workflows: { title: "Workflows", eyebrow: ALL_PROJECTS, text: "What a task in any project can follow.", draw: workflowsGroup },
@@ -1103,12 +1145,12 @@
       if (field === "runs") {
         const changed = newStep(value, steps);
         changed.id = step.id;
-        ["name", "skip", "backTo"].forEach(function (kept) {
+        ["name", "instructions", "skip", "backTo"].forEach(function (kept) {
           if (step[kept]) {
             changed[kept] = step[kept];
           }
         });
-        if (moduleOf(changed).alwaysRuns) {
+        if (moduleOf(changed).alone) {
           delete changed.skip;
         }
         steps[index] = changed;
@@ -1116,13 +1158,6 @@
       }
       if (field === "level") {
         step.level = value;
-      }
-      if (field === "prompt") {
-        if (value === USUAL_PROMPT) {
-          delete step.prompt;
-        } else {
-          step.prompt = value;
-        }
       }
       if (field === "back") {
         const target = backTargets(steps, index).find(function (other) {
@@ -1255,9 +1290,8 @@
       if (holder.dataset.stepField === "skip") {
         step.skip = value;
       }
-      if (holder.dataset.stepField === "parameter") {
-        step.with = step.with || {};
-        step.with[holder.dataset.name] = value;
+      if (holder.dataset.stepField === "instructions") {
+        step.instructions = value;
       }
       const item = holder.closest(".setting-list-item");
       item.querySelector(".settings-step-name").textContent = stepName(step);

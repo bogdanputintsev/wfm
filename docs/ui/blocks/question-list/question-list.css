@@ -1,0 +1,82 @@
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* A small round tab per question; the open one is outlined, an answered one shows a check. */
+.question-list-tabs {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.question-list-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.question-list-tab:hover {
+  color: var(--text);
+}
+
+.question-list-tab.is-answered {
+  color: var(--ok);
+}
+
+.question-list-tab[aria-current="step"] {
+  border-color: var(--highlight);
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.question-list-tab .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.question-list-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.question-list-question[hidden],
+.question-list-own[hidden],
+.question-list-send[hidden] {
+  display: none;
+}
+
+.question-list-text {
+  font-size: 15px;
+}
+
+/* The user's own words: the field, and Next to go on. */
+.question-list-own {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.question-list-own .field {
+  flex: 1;
+}
+
+.question-list-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.question-list-buttons:empty {
+  display: none;
+}

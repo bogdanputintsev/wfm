@@ -32,10 +32,10 @@ Read from the top layer down; the first layer that says something wins.
 - **Settings: key by key**, as in VS Code. A layer changes only what it mentions:
 
 ```
-built-in:  port 7300,  theme dark,   notifications dot
+built-in:  port 7300,  theme dark,   notifications all
 user:                  theme light
-local:                               notifications dot + browser
-result:    port 7300,  theme light,  notifications dot + browser
+local:                               notifications none
+result:    port 7300,  theme light,  notifications none
 ```
 
 - **Named items** (workflows, actions, blocks, prompts, packages) are **replaced whole, by name**; two halves are never mixed, because the result could not be predicted. This is for extension authors (a package may replace a `wfm.` block). **The Settings page never makes a replacing copy:** Make a copy gives a new workflow with its own name, and the original stays as it is.
@@ -126,29 +126,49 @@ One file per workflow, for example `workflows/fix-bug.json`:
   "title": "Fix a bug",
   "about": "A bug with known steps to reproduce it.",
   "steps": [
-    { "id": "questions", "run": "wfm.modules.questions", "level": "balanced",
-      "skip": "the bug report already says how to reproduce it" },
-    { "id": "implement", "run": "wfm.modules.agent", "level": "strong",
+    { "id": "fix", "run": "wfm.modules.agent", "name": "Fix", "level": "strong",
+      "instructions": "Find the root cause before you change anything, then fix it.",
       "uses": ["edit", "actions.tests"] },
-    { "id": "diff", "run": "wfm.modules.diff", "backTo": "implement" },
-    { "id": "tests", "run": "actions.tests", "backTo": "implement" }
+    { "id": "tests", "run": "wfm.modules.agent", "name": "Run tests", "level": "fast",
+      "instructions": "Run the tests with the Importer filter. If any fail, say which ones and why.",
+      "uses": ["actions.tests"], "backTo": "fix" },
+    { "id": "diff", "run": "wfm.modules.diff", "backTo": "fix" }
   ]
 }
 ```
 
-- **`about`**: one line; auto mode reads it to pick the workflow for what the user typed.
-- **`run`**: the module or action the step runs (`01-core-model.md`), always by its full name. The kind is part of the name (`wfm.modules.diff`, `actions.tests`), so one field is enough and two things never mix (`06-modules-and-folders.md`, "Names").
-- **`with`**: values for the action's parameters or the module's options (`06-modules-and-folders.md`), for example `{ "run": "wfm.modules.spec", "with": { "kind": "plan" } }`.
+**Seven kinds of step, for now.** On the page each is one choice in "Kind":
+
+| Kind | Module | What it does |
+|---|---|---|
+| Custom | `wfm.modules.agent` | an agent does what the step's instructions say: fix, build, plan, run the tests, check, or just talk |
+| Questions | `wfm.modules.questions` | a fast AI job asks what it needs to know before the work (the instructions say what to ask about); the user answers or skips; the answers go to the next steps |
+| Spec | `wfm.modules.spec` | the user writes a spec together with the AI |
+| Explain | `wfm.modules.explain` | the AI explains a hard part of the project |
+| Diff | `wfm.modules.diff` | the user reads the changes and comments |
+| Try it yourself | `wfm.modules.try` | a fast AI job writes what to try from the changes and picks the action that starts it; the user checks by hand: Done or Still broken |
+| Review | `wfm.modules.review` | the user reviews a merge request; a workflow of its own |
+
+Any custom step can also ask the user to do something by hand, or ask questions, at any time, with no setting (`06-modules-and-folders.md`). Actions are not steps for now. A custom step runs them (`"uses": ["actions.tests"]`) and, when they fail, sends the work back like any other check. Actions as steps may come later.
+
+- **`about`**: one line; the Auto chat reads it to offer the workflow that fits what the user asks for.
+- **`run`**: the module the step runs, always by its full name (`wfm.modules.diff`; `06-modules-and-folders.md`, "Names").
+- **`with`**: the module's options (`06-modules-and-folders.md`), for example `{ "endsWhen": "user" }` for a chat that ends when the user closes it.
 - **`id`** is only a label inside the file, used to jump back. One workflow may use the same module twice.
-- **`name`**: what the page calls the step, for example "Fix" for an agent step; without it, the name of what it runs.
-- **`prompt`**: an agent step can start from another prompt, by its name, for example the root-cause prompt Debug uses; without it, the usual one.
+- **`name`**: what the page calls the step. A custom step must have one ("Fix", "Run tests"); the other steps are called by their kind unless named.
+- **`instructions`**: on the page "Instructions for the AI", and its start shows in the step's row.
+  - **On a custom step it is the step's job** and must be filled: "Find the root cause before you change anything, then fix it", "Run the tests with the Importer filter", "Only look for security problems and list them" (with Change files off, that is a security check).
+  - **On Questions, Spec, Explain, Try it yourself and Review it is optional**, extra words added to the step's own job, for example "Focus on security" on Review. The step's own prompt stays wfm's and keeps getting its updates.
+  - Diff has none: the user does the work there. On Try it yourself it steers the list ("always test on the Development build"), on Questions what to ask about ("ask what the player sees and what can be turned off").
+  - wfm always adds the task, the spec and plan if earlier steps made them, the changes so far, the safety rules for untrusted text, and how to use `wfm`; instructions can't remove them.
+  - A workflow never replaces a step's whole prompt. That is done, for every workflow at once, with a file of the same name in a layer's `prompts/` folder (`06-modules-and-folders.md`, "Names").
 - **`level`**: `fast`, `balanced` or `strong`, never a model (`02-agents-and-actions.md`).
-- **`uses`**: what an agent step can use besides reading: `edit` (change files), `commands` (run any command) and actions by name (`actions.tests`). Without `uses`, nothing is taken away. It only takes powers away (`02-agents-and-actions.md`, "Permissions"):
+- **`uses`**: what a custom step can use besides reading: `edit` (change files), `commands` (run any command) and actions by name (`actions.tests`). Without `uses`, nothing is taken away. It only takes powers away (`02-agents-and-actions.md`, "Permissions"):
   - **what it leaves out, the agent does not get at all** (Claude's tool list, Codex's sandbox), so nothing in a prompt or a file can talk the agent into it;
   - **what it lists still follows the user's own AI permissions**, so the agent asks on the page unless the user's settings allow it.
   - A workflow for all projects can name only actions for all projects; a project's workflow can name both.
   - agents run actions through the `wfm` command, which is a shell command. **A step without `commands` lets `wfm action run` through and nothing else.** Claude starts with `--restricted --permission-mode dontAsk` and one allow rule, `Bash(wfm action run *)`: chained commands are refused too, and the user's own allow-list is not loaded (with it, an allowed command slipped through). Codex runs with approval policy `untrusted`, so every command asks first, and our code accepts only an exact `wfm action run <name>`. Not tested yet: whether the user's own Codex rules let a command through before it asks. Not settled yet: `--restricted` also drops the user's Claude rules for edits, so how a step with `edit` but without `commands` handles edits needs one more decision.
-- **`backTo`**: where the workflow goes when the step ends with "needs another round" (diff with comments, try with Still broken, failed tests). Only steps that can send the work back have it (diff, try, actions), and it names an earlier step that made the changes (an agent step); the rule without it: `06-modules-and-folders.md`, "Going back".
+- **`backTo`**: where the work goes when the step finds a problem: Diff with comments, Try it yourself with Still broken, a custom step that found one (failed tests, a security problem). It names an earlier custom step that can change files; without it, the nearest one. On the page every such step has the same field, "If it finds a problem, go back to", with the names of those steps (`06-modules-and-folders.md`, "Going back").
 - **Workflow names follow the name rule**: built-in `wfm.workflows.fix-bug`, from a package `acme.workflows.fix-bug`, the user's own files without an owner (`workflows.fix-bug`). A file named `wfm.workflows.fix-bug.json` replaces the built-in one.
 
 **Steps go in a straight line.** The only jump is `backTo`: go back to an earlier step. No general branches or loops. A straight line can be drawn and edited as blocks on the Settings page and read by anyone.
@@ -197,7 +217,6 @@ What an action does is in `02-agents-and-actions.md`. One file per action, for e
   - a program elsewhere on the machine is named as a tool: `{tool:pvs-studio}`. The action only names it in `"tools"` and says what it is (so it also works when it comes in an extension); each person sets its path in Settings › Tools (user layer, `"tools": { "pvs-studio": "C:/..." }`). If it is not set, the action stops with "Static analysis needs pvs-studio. Set where it is in Settings › Tools." and a button to that place.
 - **Folders:** the action runs in the task's folder unless it sets `"folder"`. `{taskFolder}`, `{projectFolder}` and `{logFolder}` (where this run's log is saved) can be passed as arguments.
 - **Parameters** let one action do more than one thing (only the importer tests after a change, all tests at the end). They are filled by:
-  - a workflow step: `{ "run": "actions.tests", "with": { "filter": "Importer" } }`,
   - the agent: `wfm action run tests --filter Importer`,
   - the user: the action's button opens a small form.
 - **Every parameter says what it allows**: a list of values, a simple pattern, or a built-in check such as "a path inside the task folder". Anything else is refused with a clear message before anything runs. The default allows letters, digits and `_ - . / *`. The agent fills parameters, and a list of words is not enough on Windows: `.bat` files read their arguments again through `cmd`.

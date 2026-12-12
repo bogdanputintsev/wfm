@@ -16,7 +16,7 @@ window.ui.pages = [
       { id: "ai-later", label: "3 AI, on a later project" },
       { id: "health", label: "4 Host login missing" },
       { id: "health-blocked", label: "4 Can't go on" },
-      { id: "look", label: "5 Look and language" }
+      { id: "look", label: "5 Look, language and notifications" }
     ]
   },
   {
@@ -30,15 +30,36 @@ window.ui.pages = [
     ]
   },
   {
+    file: "start-chat.html",
+    title: "From Home to the chat",
+    states: [
+      { id: "", label: "Plays by itself (R plays it again)" }
+    ]
+  },
+  {
+    file: "chat.html",
+    title: "Chat",
+    states: [
+      { id: "", label: "Reads, right after Start" },
+      { id: "answered", label: "Answered, waits for your reply" },
+      { id: "offer", label: "Starts a workflow" },
+      { id: "lead", label: "No workflow fits: leads the work itself" }
+    ]
+  },
+  {
     file: "task.html",
     title: "Task",
     states: [
+      { id: "chat", label: "Auto chat started a workflow, the folder is busy" },
       { id: "", label: "Running" },
       { id: "question", label: "Asks to run a command" },
       { id: "error", label: "Step failed" },
+      { id: "asks-you", label: "Asks you to do something" },
       { id: "diff", label: "Diff waits for you" },
       { id: "fixing", label: "Fixing your diff comments" },
-      { id: "done", label: "Done" }
+      { id: "done", label: "Done" },
+      { id: "lead", label: "Led by the Auto chat: 4 steps at the same time" },
+      { id: "lead-asks", label: "Led by the Auto chat: the lead asks you" }
     ]
   },
   {
@@ -52,6 +73,10 @@ window.ui.pages = [
       { id: "question", label: "Asks to run a command" },
       { id: "listening", label: "Stopped, listens to you" },
       { id: "error", label: "Failed" },
+      { id: "limit", label: "Paused: the AI's plan limit" },
+      { id: "login", label: "Paused: the login expired" },
+      { id: "asks-you", label: "Asks you to do something" },
+      { id: "questions", label: "Asks you questions" },
       { id: "done", label: "Done, the diff waits" },
       { id: "fixing", label: "Fixing your diff comments" }
     ]
@@ -69,6 +94,25 @@ window.ui.pages = [
     ]
   },
   {
+    file: "questions.html",
+    title: "Questions",
+    states: [
+      { id: "", label: "Waits for your answers" },
+      { id: "asked", label: "You asked about a question" },
+      { id: "writing", label: "The questions are being written" }
+    ]
+  },
+  {
+    file: "try.html",
+    title: "Try it yourself",
+    states: [
+      { id: "", label: "Waits for you" },
+      { id: "writing", label: "What to try is being written" },
+      { id: "broken", label: "Still broken, with your note" },
+      { id: "again", label: "Round 2, after the fix" }
+    ]
+  },
+  {
     file: "review.html",
     title: "Review",
     states: [
@@ -80,6 +124,8 @@ window.ui.pages = [
       { id: "step", label: "A step with code" },
       { id: "finish-files", label: "Finish (after Files)" },
       { id: "finish", label: "Finish (after the explanation)" },
+      { id: "new-code", label: "New code arrived (Files)" },
+      { id: "finish-new-code", label: "Finish after new code" },
       { id: "published", label: "Published" }
     ]
   },
@@ -89,6 +135,7 @@ window.ui.pages = [
     states: [
       { id: "", label: "All projects › General" },
       { id: "notifications", label: "All projects › Notifications" },
+      { id: "notifications-blocked", label: "All projects › Notifications, blocked by the browser" },
       { id: "ai", label: "All projects › AI" },
       { id: "tools", label: "All projects › Tools" },
       { id: "workflows", label: "All projects › Workflows" },

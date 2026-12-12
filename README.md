@@ -14,3 +14,7 @@ wfm
 ```
 
 Until the first working version, the package on PyPI is an empty placeholder and does nothing.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Bogdan Putintsev.

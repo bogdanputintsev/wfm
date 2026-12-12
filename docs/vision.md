@@ -57,7 +57,7 @@ Agreed terminology. Code, docs and talks use these words.
 | **Project** | one folder the app is opened in, like a Claude Code project; a subfolder is a different project | `C:\Projects\MyGame` |
 | **Module** | one developer job with its own page | review, diff, explain, spec, debug |
 | **Service** | a shared part with no job of its own, used by modules and agents | memory, config |
-| **Shell** | the app's own frame around the modules | hub, orchestrator |
+| **Shell** | the app's own frame around the modules | hub, the task list |
 | **Session** | one run of a module on one thing | review of MR !123, my current diff |
 | **Task** | one piece of work with a goal; it can go through several sessions | "fix the importer bug" → debug → diff |
 | **Workflow** | a configurable chain of steps a task follows | idea → questions → spec → plan → implement → diff → test |
@@ -97,7 +97,7 @@ Most steps only read (review, explain, spec, plan, debug analysis, reviewing a c
 - If a task wants to write in the project folder while another task is already writing there, the app says so and offers: start it in a worktree, or wait. Two tasks never write into the same folder silently.
 - **The diff always shows exactly what git shows**: all uncommitted changes of the task's folder, as today. No filtering by "who changed what", so what the user sees is what a commit contains.
 
-**How a writing task ends.** In the project folder the changes simply stay there, and the user diffs and commits as usual. In a worktree the user chooses at the end: merge into my branch, open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
+**How a writing task ends.** In the project folder the changes simply stay there, and the user diffs and commits as usual. In a worktree the user chooses at the end: open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
 
 **Code without a local checkout.** To review a colleague's MR when the user has no checkout of that repository, the app may keep its own clone in its data folder, so the agent always sees the full code.
 
@@ -163,7 +163,7 @@ What is known now. Each module gets its own deep design right before it is built
 
 ### Review (exists)
 
-- Add host connectors: **Azure DevOps first**, then GitHub.
+- Works on GitLab, GitHub and Azure DevOps from the start.
 - Many sessions in one running app: from the web page the user opens a review, a diff, another review, all without starting anything again. Starting from an AI chat stays possible.
 - More views, for example a picture of the architecture and how parts talk to each other (also for diff).
 - Everything the current review promises stays: every change is on the page, proven by code; binary and LFS files are never guessed about; chapters for new pushes; nothing is posted without the reviewer acting.
@@ -190,9 +190,9 @@ What is known now. Each module gets its own deep design right before it is built
 - Can be a step of a bigger workflow (idea, questions, spec, plan, implementation, testing; all configurable).
 - Initial idea: replace the brainstorming skill, or use it inside the app as a web workflow. Details open.
 
-### Debug (new)
+### Debug (a workflow)
 
-- Based on the systematic-debugging skill: find the root cause of a problem, then a fix.
+- Not a module: a built-in workflow "Fix a bug": a custom step that finds the root cause first (based on the systematic-debugging skill), then fixes it; Try it yourself; Diff.
 
 ### Memory (new service)
 
@@ -201,16 +201,14 @@ See section 8.
 ### Hub (shell)
 
 - The home page: a calm, good-looking page with one input box, like Claude Code's input.
-- The user either picks a workflow or uses **auto mode**: type the problem ("question", "new feature", "fix this bug") and the app picks the workflow. Auto mode always shows what it chose, with a one-click switch.
-- There is always a way with **no workflow**: just talk to the agent, keeping all the app's parts (memory, diff, actions) without ceremony.
-- Merge requests from colleagues (for review, and comments on the user's own) appear in the hub **in real time**, so the user can open and review them directly. The exact form is designed with the hub.
+- The user either picks a workflow or uses **Auto**: a chat with an agent that reads the project and answers. When the user asks for a change ("fix this bug", "build this feature"), the chat starts the workflow that fits by itself, in the same task, and says so in one message. So there is always a way with **no workflow** too: just talk, keeping all the app's parts (memory, diff, actions) without ceremony.
+- Merge requests from colleagues (for review, and comments on the user's own) appear in the side list's Merge requests group, so the user can open and review them directly. The app asks the host for them while a tab of the project is open (no webhooks on a local machine).
 
-### Git (shell part, new)
+### Git (no page of its own)
 
-- The user can work with git from the app: status, stage, commit, push, pull, fetch, checkout, branches, stash, merge, and the rest of daily git.
-- Plain deterministic code over the `git` command, no AI. The AI may only suggest a commit message, using a cheap model.
-- The same git layer serves the rest of the app: task worktrees, the diff module, ending a task (section 6).
-- Anything that leaves the machine (push) or loses work (discard changes, hard reset, force push, deleting a branch) happens only on the user's action, and the risky ones ask for confirmation first.
+- **Dropped: the git page.** For daily git the user keeps their own git tool, and agents use git themselves, as in a normal chat (`architecture/03-git-and-hosts.md`, "No git page").
+- Plain deterministic code over the `git` command, no AI, serves the rest of the app: task worktrees, the diff, the endings of a task, and **built-in git actions** (commit, push, open an MR) that a workflow uses when something must surely happen.
+- Anything that leaves the machine (push) or loses work (discard changes, force push, deleting a branch) asks the user on the page first, whoever starts it.
 
 ### Workflows
 
@@ -218,10 +216,12 @@ See section 8.
 - A step can say **when it is skipped**, in plain words, checked by code when possible (example: skip the spec when the task touches one file). The user can always press **Skip**. There is no separate "quick path" idea.
 - The workflow decides when heavy actions run (for example a fast targeted test after a change, the full suite once at the end).
 
-### Orchestrator (shell)
+### Orchestrator: the Auto lead (decided on 2026-12-12)
 
-- Switch between many tasks inside the app (like the back button in Claude Code). Every task uses the app's modules.
-- The new base has a simple session and task list; the full orchestrator comes last. Details open.
+- **Switching between tasks** is the shell's task list: the side list with Needs you, the task menu, notifications.
+- **The orchestrator is the Auto chat leading a task** (a dynamic workflow): the steps are not known in advance; the lead decides the next one while the task runs. Auto either starts one fixed workflow or, when the work doesn't fit one, leads the task itself; both without asking first. It starts only from the Auto chat.
+- The lead picks steps from the seven kinds and never edits code itself; our code runs each step and checks what matters. It runs on its own; the user steps in where a step waits anyway (Diff, Try, Review). Details: `architecture/06-modules-and-folders.md`, "The Auto lead".
+- **Steps at the same time:** the lead may start several steps at once when they don't depend on each other, as a chat AI starts subagents; each writing step works in its own worktree and is merged back. A setting turns it off, and then the steps wait in a queue.
 
 ### Config (service)
 
@@ -260,17 +260,20 @@ The app has failed, even if it technically works, when:
 - **Built like a product and open from the start.** The repository is public. Building as a product costs little now:
   - a neutral name, no company branding in the code (any company can get its own theme in config),
   - English in code, docs and default texts; other languages through the language setting,
-  - only permissive licenses (MIT, Apache, BSD) for bundled parts, no GPL/AGPL in the app,
+  - only permissive licenses for bundled parts (MIT, Apache, BSD; SIL OFL for fonts, CC BY for icons), no GPL/AGPL in the app,
   - no internal URLs, hosts or company assumptions in defaults.
 - **Install:**
   1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The package is called `wfm-app` (the name `wfm` is already taken on PyPI) while the command stays `wfm`; the same on Windows, macOS and Linux,
   2. AI plugins (Claude Code, Codex): thin entry points that call the installed app,
   3. later: a downloadable installer.
-- **Free and paid parts.** Some parts may be paid later (for example team features). The decision is not made, but the design keeps it possible:
-  - **One direction only.** Paid modules use the free core. The core never needs a paid part to work.
-  - **Paid parts are separate.** A paid module is its own package, installed on top (for example `wfm-pro`), and plugs in through the same extension contract as every other extension. The contract must be good enough for our own parts; if we cannot build a paid module with it, it is not good enough for anyone.
-  - **Free and paid code never share a folder.** Free core and modules live in this repository. Paid ones live elsewhere, so license, history and releases stay easy to split.
-  - **A locked module is a normal case.** A module may be installed but not unlocked, and the page says so plainly instead of failing. How unlocking works (a key or something else) is not designed now; the design only leaves room for it.
+- **License and money (decided on 2026-12-12).**
+  - **The core is Apache-2.0** (`LICENSE`), owned by Bogdan Putintsev. Everyone may use, change and share it, companies included. Who shares a copy keeps the license and the `NOTICE` file (the copyright line); nobody may present a copy as the official wfm.
+  - **Donations:** GitHub Sponsors on the repository, and one quiet "Support wfm" link in Settings › About. Never a popup or a reminder.
+  - **Paid extensions:** ordinary extension packages, in their own private repositories, sold through a shop that handles VAT (a merchant of record), under their own license. The buyer adds the zip in Settings › Extensions like any other extension.
+  - **One direction only.** Paid extensions use the free core through the same extension contract as everyone else. The core never needs a paid part to work. If we cannot build a paid extension with the contract, it is not good enough for anyone.
+  - **Free and paid code never share a folder or a repository**, so license, history and releases stay apart.
+  - **No license keys and no locked modules.** Python can be read and changed, so a key check is easy to remove; it would only annoy honest buyers. Companies pay to stay legal and to get updates and support.
+  - **What is free stays free.** What the core does is decided before the first real release and never moved into a paid extension later.
 
 ## 14. Constraints carried over
 
@@ -296,34 +299,26 @@ Parts worth carrying over (the architecture step maps each to the new words): th
 
 ## 16. Roadmap
 
-0. **Project preparation:** the name is chosen (wfm); create the new repository, move docs and specs there.
-1. **Architecture.** The most important step. The base is designed in full depth so agents can later build without coming back: who owns what, interfaces, classes and how they connect, config, services, folder structure, the extension contract, and how today's code maps to the new words. Every module (also the later ones) gets a short sketch that proves the base can hold it without changes: its sessions, blocks, views, what it needs from services and connectors, what it stores. Before the base design is final, small throwaway tests settle the risky unknowns, for example:
-   - driving Claude and Codex the same way as background agents,
-   - handing Finish results back to the AI chat that started a session,
-   - task worktrees on a real repository.
-2. **New base:** one running app, session and task list, config layers, health check, trust, extension contract v1, the git layer.
-3. **Review, diff and git** on the new base (diff as its own module, comments for the agent, Finish with fix rounds; the git page next to diff, since commit follows a diff).
-4. **Hub and workflows** (auto mode, skip conditions, editing on the page).
-5. **Azure DevOps** connector.
-6. **Explain.**
-7. **Spec.**
-8. **Debug.**
-9. **Codex** connector.
-10. **GitHub** connector.
-11. **Memory**, if it stays (section 8). (Note: memory makes every other module cheaper, so it may move earlier once token numbers are known.)
-12. **Full orchestrator.**
+Updated on 2026-12-12, after the architecture. **Every step supports all connectors from the start**: Claude Code and Codex, GitLab, GitHub and Azure DevOps. There are no separate connector steps.
+
+0. **Project preparation.** Done: the name (wfm), the repository, the docs, the `wfm-app` name on PyPI, the license (Apache-2.0).
+1. **Architecture.** Done: `docs/architecture/` (the base, agents and actions, git and hosts, the page, config and extensions, modules and folders), the results of the throwaway tests (`docs/architecture/test-findings.md`), and the look of every designed page (`docs/ui/`). The tests still open there (macOS and Linux, Git LFS on each host, Firefox, a few Codex details) run when their part is built.
+2. **New base.** One running app and its page: projects, tasks, steps and sessions, the side list, notifications, what happens when something breaks. Config layers and Settings, setup and the health check, trust, the extension contract v1 and the registry. The git layer with worktrees and the built-in git actions. The AI connector (Claude Code, Codex) and the host connector (GitLab, GitHub, Azure DevOps). Actions and the `wfm` command for agents.
+3. **Review and diff.** The old review moves over: the brief, watch-outs and the walk-through, chapters for new code, publishing, on all three hosts. Diff becomes its own module: comments for the agent, Finish, fix rounds, handing comments back to the AI chat that started it. When review works, the old plugin is deleted.
+4. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends; the endings of a worktree task. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
+5. **Explain.**
+6. **Spec.**
+7. **Memory**, if it stays (section 8). Memory makes every other module cheaper, so it may move earlier once token numbers are known.
+8. **The Auto lead**: dynamic workflows, steps at the same time.
+
+Later, not planned yet: a downloadable installer, paid extensions, a team layer.
 
 Known small problems of today's tool (listed in `docs/known-problems.md`) are fixed while moving the parts they belong to.
 
 ## 17. Open
 
-- The license. Today the repository has none (all rights reserved). Candidates: Apache-2.0 with paid extras as separate modules, a source-available license, or others. Decide before the first real code (step 2).
-- Which features, if any, are paid, and how a paid module is unlocked.
+- Which paid extensions to make, and which shop sells them.
 - The spec workflow in detail, and how it relates to the brainstorming skill.
-- The full orchestrator.
 - Memory: whether wfm needs it at all, and if so, how the map looks and how it is stored.
 - A shared project (team) layer in the repository, if teams ask for more than extensions.
-- How the hub looks, and how colleagues' merge requests appear in it in real time (the app has no webhooks on a local machine, so probably by asking the host CLI regularly).
-- How skip conditions are written and checked.
-- How Finish hands comments back to the AI chat that started a session (settled by a throwaway test in step 1).
 - A shared team server later: install service, logins, permissions.

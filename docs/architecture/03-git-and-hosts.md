@@ -45,6 +45,8 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 A task runs in the project folder by default. It runs in a worktree when the user chooses it for the task or the project makes it the default (vision section 6).
 
+- **Only writing counts.** When a workflow that changes files is about to start in the project folder while another task writes there, the app asks: start it in a worktree, or wait (vision section 6). The Auto chat only reads, so starting a chat never asks; the question comes when the chat's workflow starts, or, when the Auto lead leads the task, before its first step that writes. Then the task waits for the answer, shown in the step that is about to write. The folder picked on Home is for that workflow: a worktree is made only when it starts. Review never asks: it works in its own copy.
+
 - **Start.** The worktree starts from the last commit of the user's current branch, on a new branch. Uncommitted changes in the project folder are not in it, and the app says so ("3 files you have not committed are not in the worktree").
 - **During the task**, the diff of a worktree task shows everything since the worktree started, committed and uncommitted, because some AI setups commit as they go.
 - **End: the same as a normal AI chat with a worktree.** The app does not bring the changes back into the project folder. The user chooses:
@@ -66,6 +68,17 @@ A task runs in the project folder by default. It runs in a worktree when the use
 - The MR's head commit is fetched into the project's repository, into `FETCH_HEAD` only. No branch, ref or file of the user changes.
 - The code at that commit is copied with `git archive` into the task's own folder. Only text files are copied: no binary files, no files over 2 MB, no Git LFS pointers. This keeps the copy small, so it also works for big projects like Unreal.
 - When the user has no local copy of the repository, the app's own clone is used (`01-core-model.md`). It is a bare blobless clone (`--filter=blob:none`): file contents are downloaded only when needed. This works on all three hosts, Azure DevOps included: fetching the MR head, diffs and binary files too. `git archive` of a commit downloads all files of that commit in one batch, even when limited to one folder, but never the history.
+
+## New code during a review
+
+**Carried over from the old review tool** (`chapters.py`, `session.py` freshness, `prepare.py`):
+
+- **While a review is open**, the app asks the host for the MR's newest head about once a minute (one cached answer per minute, like the old tool). **Only real new code counts:** when the diff of the reviewed files is the same (a rebase alone), nothing is shown.
+- **New code arrived:** one card on top of the review, never a popup: "author pushed new code to 3 files since you started. Finish this review, and the new code comes as the next round, only what changed. Or start over on the new code." Buttons: **Start over on the new code** and **Keep reviewing**. The task moves to Needs you with "New code arrived".
+- **Start over** deletes this review and its drafts and starts again on the new code, so it asks first.
+- **On Finish** after new code, one more card: how many of the user's comments are on files that changed (they may show as outdated), and that approving now approves code the user hasn't seen. Approve stays possible; where the host refuses it because the head moved, the page says to approve on the host after a look.
+- **After publishing**, new code becomes the next round when the review is opened again: only what changed since the last round, with the earlier rounds folded above it (`06-modules-and-folders.md`, review sketch). The MR's row in the side list says "New code since your review".
+- **The diff step** has no host: when files of the task change while its diff is open (the user edited them), it says "Files changed since this diff was made" with **Refresh**, which makes the diff again, like the old tool's local review.
 
 ## Which host a project uses
 
@@ -107,4 +120,3 @@ The setup pages are part of the core. What they show and save goes through the *
 
 - The setup pages and the health check: settled in `06-modules-and-folders.md`.
 - Trust, and the config format of actions and their parameters: topic 5.
-- Updating the vision: section 6 (the worktree endings), section 9 (the git page is dropped, the hub's MR list) and section 4 (the local layer in "Profile").

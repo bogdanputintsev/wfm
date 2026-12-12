@@ -12,7 +12,7 @@ Each browser tab shows one project (`01-core-model.md`). Every page sits in the 
 
 The pages:
 
-- **Home**: "What do you want to do?" and the start box: what the user wants, in their own words, and three choices under it: the workflow (Auto by default; one that can't run is greyed with its reason), the AI's level, and where the task works (the project folder or a new worktree). Under it, the health box, only when there is a problem.
+- **Home**: "What do you want to do?" and the start box: what the user wants, in their own words, and three choices under it: the workflow (Auto by default, a chat that starts a workflow when asked; each workflow's line shows its steps and their levels; one that can't run is greyed with its reason), the chat's AI level (only with Auto: a workflow's steps have their own levels), and where the task works (the project folder or a new worktree). Under it, the health box, only when there is a problem.
 - **A task opens where the user is needed**: a step page that waits for the user (diff, review) opens directly; otherwise the task's **overview**: its steps joined by a line, the one that runs or waits open as a card with a short preview, Stop while it runs and a button to its full page. Every step has its full page: Implement (a chat with the agent), Diff, Review, and so on.
 - **Settings** (`05-config-and-extensions.md`): settings for all projects and for this project, among them **workflows** (with their editor) and **actions**. These are setup work on a full page, not something done next to a task.
 - **Setup** when a project first opens (`06-modules-and-folders.md`, "Setup").
@@ -46,12 +46,21 @@ Like the tool window bar of a JetBrains IDE: a thin strip of icon buttons on the
 
 Calm by default: the app never pulls the user away from what they are doing.
 
+- **A task the Auto lead leads** shows on its overview like any task: done steps, the current one, and the lead's plan as faded *planned* steps that can still change. Each step shows the lead's one-line reason, and each step's level. The lead's own questions sit between the steps as their own item. A must-have step (the diff) carries an "Always" tag. Steps that run at the same time are simply several running steps one under another. The box at the bottom talks to the lead ("skip the tests, just show me the diff").
 - **A question sits in the step that asks**: on the Implement page in the log, right under the burst of work that led to it, and on the task's overview in the step's card. It stays until answered. Questions come only from steps where an agent changes things, never from reading pages like the diff. It shows exactly what the agent wants (the full command, or the file and its change) and why, in the agent's words. The answers follow the AI chat:
   - **Allow**,
   - **Allow for this task** (like the chat's "don't ask again", but it ends with the task, because the app never writes to Claude's or Codex's settings),
   - **Deny**, with an optional line telling the agent what to do instead. Hidden on Codex, which cannot receive it (`test-findings.md` section 1).
 - **A question or a finished step in another task** never pops up, moves or counts. The task moves to Needs you in the side list. When the list is not on screen (on a step page), **one small still amber dot** sits on the task crumb. Someone who works on one task at a time never sees it.
-- **Browser notifications** are chosen per kind in Settings › Notifications (a task needs you, is done, a step failed, …); the dot always shows.
+- **Browser notifications**, so a task that needs the user is not missed while they work in another app:
+  - **Only when no wfm tab is in front.** While the user looks at wfm, the side list and the dot are enough.
+  - **One per event, not one per tab:** the tabs of a browser share one live connection (below), and the shared worker shows it.
+  - **One per task:** a newer event of the same task replaces the older one (the task's id as the `tag`), with `renotify` so it pops up again when the task needs the user again. Several tasks at once become one: "3 tasks need you".
+  - **The words:** the task's name (or the MR's title) and what happened in the app's own words ("Asks to run a command", "Done", "New code arrived"). No code and no text from an MR's description or comments.
+  - **A click** brings the wfm tab to the front and opens the task, at what waits for the user.
+  - **Kinds**, in Settings › Notifications, **all on at first**; the user turns off what they don't want: a task needs you, a task is done, a step failed, an action you started finished, a merge request waits for your review, new comments on your merge requests, new code on a merge request you reviewed. A project can turn them all off.
+  - **Permission is asked during setup** (the last setup page has Allow, which makes the browser ask). When the browser blocks it, Settings › Notifications says so and how to allow it.
+  - The dot and the side list always show, whatever the settings.
 - The tab title does not change.
 - Questions are always answered on their own task's page, never from a list.
 
@@ -100,7 +109,7 @@ A task page has two layers.
 - **The app draws the frame**, the same on every page:
   - the top bar, the side list, the tool strip and its panels, notices and dialogs,
   - **a task's overview** (its steps, and in each step what waits for the user),
-  - **what waits for the user**, one shared block (`request`): a question, an error with Retry, Skip and Stop, the agent listening after Stop. It sits in the step it belongs to: in the step's card on the overview and, on an agent's page, in its log.
+  - **what waits for the user**, one shared block (`request`): a question, an error with Retry, Skip and Stop (and the raw error folded under Details, with Copy details), a step paused by the AI's plan limit or an expired login (`02-agents-and-actions.md`), the agent listening after Stop, the agent asking questions (one at a time with tabs (1) (2) (3), choices or a field, Send answers once all are answered), the agent needing the user to do something by hand (its words, an optional list, Done, Didn't work). It sits in the step it belongs to: in the step's card on the overview and, on an agent's page, in its log.
 - **The module draws only its own step page**: its list on the left, the page content and Previous / Next. It builds them from the shared blocks, so a new module looks like review and diff without copying them.
 - **Why:** questions, errors and Stop look and work the same in every module, including modules written by others. No module can hide them: the overview is always the app's own page.
 - **Still customizable:** a module adds its own blocks, and replacing one block (for example the top bar) is still possible (who may do it: topic 5). The whole shell can be replaced too, if the new one keeps the required spots (`06-modules-and-folders.md`, "The shell").
@@ -151,7 +160,3 @@ Templates only draw. Anything a part does after it is drawn is a **behavior**, t
 - **Replacing keeps the name**: a project's own top bar is the file `blocks/wfm.shells.default.topbar.html`. Nobody else may add new names under `wfm.`; the app refuses them.
 - **Stable names**: everything under `wfm.shells.default.` and `wfm.blocks.` (blocks and behaviors) with their data fields, listed in one place. A module's own parts are internal unless the module marks one as stable.
 - **Every stable block has a version.** Adding a field keeps it; removing or renaming something raises it. A replacement says which version it was made for. If it is older, the health box says so calmly ("your `wfm.shells.default.topbar` was made for version 2, now 3") and the page still works. A replacement of a name that no longer exists is reported the same way, never ignored silently. This is how WooCommerce handles shops' own copies of its templates.
-
-## Left for later
-
-- Vision: add SIL OFL 1.1 (fonts) and CC BY 4.0 (Font Awesome icons) to the allowed licenses; both are permissive and already used by the old tool.
