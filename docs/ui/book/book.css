@@ -1,0 +1,242 @@
+/* The design book's own layout. Design only: the app never shows this page. */
+
+.book {
+  display: flex;
+  min-height: 100%;
+}
+
+.book-nav {
+  position: sticky;
+  top: 0;
+  width: var(--sidebar-width);
+  height: 100vh;
+  flex: none;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-3);
+  border-right: 1px solid var(--panel-border);
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.book-main {
+  display: flex;
+  width: min(1000px, 100% - 2 * var(--space-7));
+  flex-direction: column;
+  gap: var(--space-7);
+  margin: 0 auto;
+  padding: var(--space-7) 0;
+}
+
+.book-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.book-head > .page-header {
+  flex: 1;
+}
+
+.book-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.book-chapter-title {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--panel-border);
+  font-size: 24px;
+}
+
+.book-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  scroll-margin-top: var(--space-5);
+}
+
+.book-section-title {
+  font-size: 18px;
+}
+
+.book-section-title code {
+  font-size: 1em;
+}
+
+.book-section-text {
+  max-width: 720px;
+  color: var(--text-muted);
+}
+
+.book-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* One example: a quiet label, then the block drawn by its own code. */
+.book-example {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.book-example.is-half {
+  flex-basis: calc(50% - var(--space-4));
+}
+
+.book-example.is-narrow {
+  flex: 0 0 var(--sidebar-width);
+}
+
+.book-example-label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.book-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px dashed var(--panel-border);
+  border-radius: var(--radius-card);
+}
+
+/* A stage for blocks that are fixed to the window (dialog, notices) or fill it (the frame): they stay inside it. */
+.book-stage.is-window {
+  position: relative;
+  height: 420px;
+  overflow: hidden;
+  padding: 0;
+  transform: translateZ(0);
+}
+
+.book-stage.is-window.is-tall {
+  height: 600px;
+}
+
+.book-stage.is-window > .app-frame {
+  height: 100%;
+}
+
+.book-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Foundations. */
+.book-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
+
+.book-swatch {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-small);
+}
+
+.book-swatch-color {
+  height: 48px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.book-swatch-text {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+  font-size: 13px;
+}
+
+.book-swatch-meaning {
+  color: var(--text-muted);
+}
+
+.book-type-row {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.book-type-name {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.book-space-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: 13px;
+}
+
+.book-space-bar {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.book-box {
+  display: flex;
+  width: 140px;
+  height: 80px;
+  align-items: flex-end;
+  padding: var(--space-2);
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.book-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-2);
+}
+
+.book-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.book-icon .icon {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.book-rules {
+  display: flex;
+  max-width: 720px;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+/* The progress line needs a parent to run along. */
+.book-progress {
+  position: relative;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+}
+
+/* Narrow: every example as wide as a panel, to see how a block fits a narrow place. */
+.book.is-narrow .book-example,
+.book.is-narrow .book-example.is-half {
+  flex: 0 0 400px;
+  max-width: 400px;
+}

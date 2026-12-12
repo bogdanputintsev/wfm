@@ -126,8 +126,6 @@ a.steps-name:hover {
   border-top: none;
 }
 
-/* A thin light that runs along the top edge of the running step's card. */
-
 /* Why the Auto lead picked the step: quiet, in its own words. */
 .steps-reason {
   display: flex;

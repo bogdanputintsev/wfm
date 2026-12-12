@@ -7,8 +7,8 @@
 }
 
 .start-box:has(.start-box-input:focus) {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-border));
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
 }
 
 .start-box-input {

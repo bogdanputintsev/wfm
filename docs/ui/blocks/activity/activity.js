@@ -4,8 +4,9 @@
  * Done bursts are folded; the one at work is open.
  *   items  [item], each one of:
  *     { message }  a short message from the main agent
- *     { you, body, fromAi }  what was sent to the agent: you is its title, body its content (HTML, for example
- *        blocks/draft-list); fromAi: the main agent sent it to a helper (the AI's color and mark, not the user's)
+ *     { you, body, fromAi }  what was sent to the agent, drawn by blocks/thread: you is its title, body its content
+ *        (HTML, for example blocks/draft-list); fromAi: the main agent sent it to a helper (the AI's color and mark,
+ *        not the user's)
  *     { work, state, stateLabel, agent, helper, time, open, actions, body }  a burst of work
  *        work: what it did, or what it does now; state: a blocks/status state;
  *        agent: a helper agent's name, shown before work; helper: a burst of a helper, a little in;
@@ -75,7 +76,7 @@
     return html`
       <li class="activity-group${item.folded ? " is-folded" : ""}">
         <button class="activity-group-head" type="button" aria-expanded="${item.folded ? "false" : "true"}" data-activity-group>
-          <span class="activity-group-title">${item.group}</span>
+          <span class="small-heading">${item.group}</span>
           ${item.text ? html`<span class="activity-group-text">${item.text}</span>` : ""}
           ${ui.icon("chevron-down", "activity-chevron")}
         </button>
@@ -91,11 +92,9 @@
       return html`<li class="activity-item activity-message">${ui.icon("robot", "activity-message-icon")}<p>${item.message}</p></li>`;
     }
     if (item.you) {
-      return html`
-        <li class="activity-item activity-you${item.fromAi ? " is-ai" : ""}">
-          <p class="activity-you-title">${ui.icon(item.fromAi ? "robot" : "user")}${item.you}</p>
-          ${item.body}
-        </li>`;
+      const sent = ui.use("thread", { kind: "sent", title: item.you, body: item.body, fromAi: item.fromAi });
+
+      return html`<li class="activity-item activity-you">${sent}</li>`;
     }
 
     return work(item);

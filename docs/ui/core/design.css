@@ -41,3 +41,8 @@
   background: var(--text-soft);
   color: var(--text);
 }
+
+/* Room for the design bar under a box at the bottom of the page. */
+.column-bottom {
+  padding-bottom: 56px;
+}

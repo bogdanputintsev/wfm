@@ -251,7 +251,7 @@ The old tool wrote F twice (`code.js` and `file-browser.js`); the frame writes i
 4. **A module's own block moves to `blocks/` as soon as a second module needs it**, and gets a `blocks` name. It is never copied.
 5. **A block is a piece with a meaning** (a page header, a card list, a code view), not an HTML tag. Plain text and headings go into `wfm.blocks.text`. Design systems (GitLab Pajamas, Material) have "Card", not "h2".
 
-- **To make:** a page in `../ui/` that shows every block at several widths side by side, like Storybook, so a block that breaks at some width shows there first. Today the blocks are seen only on the pages that use them (`../ui/README.md`).
+- **The design book** (`../ui/book/book.html`) shows every block with example data, wide or as narrow as a panel, like Storybook, so a block that breaks at some width shows there first. A new block is added to it in the same change.
 - Where a block lives says who may use it:
 
 | Lives in | Who may use it | Example |

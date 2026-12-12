@@ -16,7 +16,10 @@ window.ui.pages = [
       { id: "ai-later", label: "3 AI, on a later project" },
       { id: "health", label: "4 Host login missing" },
       { id: "health-blocked", label: "4 Can't go on" },
-      { id: "look", label: "5 Look, language and notifications" }
+      { id: "actions-reading", label: "5 Actions being looked for" },
+      { id: "actions", label: "5 Actions found in the project" },
+      { id: "actions-none", label: "5 No actions found" },
+      { id: "look", label: "6 Look, language and notifications" }
     ]
   },
   {
@@ -50,21 +53,25 @@ window.ui.pages = [
     file: "task.html",
     title: "Task",
     states: [
+      { id: "busy", label: "Started from Home, the folder is busy" },
       { id: "chat", label: "Auto chat started a workflow, the folder is busy" },
       { id: "", label: "Running" },
       { id: "question", label: "Asks to run a command" },
+      { id: "listening", label: "Stopped, listens to you" },
       { id: "error", label: "Step failed" },
+      { id: "restarted", label: "Stopped when wfm restarted" },
       { id: "asks-you", label: "Asks you to do something" },
       { id: "diff", label: "Diff waits for you" },
       { id: "fixing", label: "Fixing your diff comments" },
-      { id: "done", label: "Done" },
+      { id: "done", label: "Done, in its own worktree" },
+      { id: "done-folder", label: "Done, in the project folder" },
       { id: "lead", label: "Led by the Auto chat: 4 steps at the same time" },
       { id: "lead-asks", label: "Led by the Auto chat: the lead asks you" }
     ]
   },
   {
     file: "implement.html",
-    title: "Implement",
+    title: "A custom step: Fix",
     states: [
       { id: "", label: "Running, live" },
       { id: "scrolled", label: "Scrolled up to older work" },
@@ -73,11 +80,12 @@ window.ui.pages = [
       { id: "question", label: "Asks to run a command" },
       { id: "listening", label: "Stopped, listens to you" },
       { id: "error", label: "Failed" },
-      { id: "limit", label: "Paused: the AI's plan limit" },
+      { id: "limit", label: "Paused: the AI's usage limit" },
       { id: "login", label: "Paused: the login expired" },
       { id: "asks-you", label: "Asks you to do something" },
       { id: "questions", label: "Asks you questions" },
-      { id: "done", label: "Done, the diff waits" },
+      { id: "done", label: "Done, Try it yourself is next" },
+      { id: "fixing-try", label: "Fixing what you found in Try it yourself" },
       { id: "fixing", label: "Fixing your diff comments" }
     ]
   },

@@ -89,51 +89,99 @@
     });
   }
 
-  /** The steps of the open task (Fix a bug) and where each one's page is. */
+  /**
+   * The steps of the open task, Fix importer crash: the built-in Fix a bug workflow. Its custom step is named Fix
+   * (implement.html is a custom step's page). The details are how the steps stand when the diff waits.
+   */
   const TASK_STEPS = [
-    { label: "Implement", detail: "Done", href: "implement.html" },
+    { label: "Fix", detail: "Done", href: "implement.html" },
+    { label: "Try it yourself", detail: "Done", href: "try.html" },
     { label: "Diff", detail: "Needs you", href: "diff.html" }
   ];
 
   /**
-   * The step crumb's menu on a step's page: the task's overview, then its steps; the open one is marked.
-   *   details  { stepLabel: detail }, optional: the steps' states when they differ from TASK_STEPS
+   * A step crumb's menu: the task's overview, then its steps; the open one is marked.
+   *   steps        [{ label, detail, href }]
+   *   currentStep  the label of the open step
+   *   details      { stepLabel: detail }, optional: the steps' states when they differ from steps
    */
-  function taskStepsMenu(currentStep, details) {
-    const steps = TASK_STEPS.map(function (step) {
+  function stepsMenu(steps, currentStep, details) {
+    const items = steps.map(function (step) {
       const isCurrent = step.label === currentStep;
       const detail = details && details[step.label] ? details[step.label] : step.detail;
 
       return { label: step.label, detail: detail, current: isCurrent, href: isCurrent ? undefined : step.href };
     });
 
-    return [{ label: "Overview", icon: "list-check", href: "task.html" }, { separator: true }].concat(steps);
+    return [{ label: "Overview", icon: "list-check", href: "task.html" }, { separator: true }].concat(items);
   }
 
-  /** What to try by hand in the game after the importer fix: in Claude's request and on the Try it yourself step. */
+  /** The step crumb's menu of the open task (Fix a bug). */
+  function taskStepsMenu(currentStep, details) {
+    return stepsMenu(TASK_STEPS, currentStep, details);
+  }
+
+  /** What to try by hand in the game after the importer fix, on the Try it yourself step. */
   const TRY_ITEMS = [
     { text: "Leave the asset path empty and press Import. An error should show under the path field, and nothing should crash." },
     { text: "Type a path that is right and press Import. The asset should import as before." },
     { text: "Clear the path again. The Import button should turn grey until you type something." }
   ];
 
+  /** What the user wrote on Try it yourself when the fix didn't work; it starts the next round of Fix. */
+  const TRY_NOTE = "The error goes away when I click outside the path field, and then Import still crashes.";
+
+  /** The raw error under Details when the AI's process quit: what it printed last. */
+  const CRASH_DETAILS = "claude exited with code 1 after 4m 12s\n"
+    + "Last lines:\n"
+    + "  Error: socket hang up\n"
+    + "  at TLSSocket.socketOnEnd (node:_http_client:524:23)\n"
+    + "wfm 0.1.0 · Windows 11 · Claude Code 2.1\n"
+    + "Full log: %LOCALAPPDATA%\\wfm\\logs\\wfm.log";
+
+  /** Deny on a command opens this: what the agent should do instead, sent with Send. */
+  const DENY_FOLLOW = {
+    field: { label: "What should Claude do instead?", kind: "textarea", rows: 2, placeholder: "Optional" },
+    buttons: [{ label: "Send", icon: "paper-plane", look: "primary" }]
+  };
+
+  /** How long the mock shows "Sending..." before it opens the next page. */
+  const SEND_DELAY_MS = 800;
+
   /**
-   * Claude needs the user to do something by hand: here, try the fix in the game it started. Any agent can ask this
-   * at any time (look at the screen, close a program, push). The answer goes back to the same agent, in the same step.
+   * Claude needs the user to do something by hand: here, close the editor so the build can replace a file. Any agent
+   * can ask this at any time (look at the screen, close a program, push). The answer goes back to the same agent,
+   * in the same step. Checking a change by hand is its own step, Try it yourself, with its own words.
    *   doneHref  where Done goes on this page
    */
   function asksYouRequest(doneHref) {
     return {
-      title: "The fix is in and the game is running. Please try it:",
-      body: ui.use("try-list", { items: TRY_ITEMS }),
+      title: "The editor has Importer.dll open, so the build can't replace it. Please close the editor.",
       buttons: [
         { label: "Done", icon: "check", look: "primary", href: doneHref },
-        { label: "Didn't work", follow: true }
+        { label: "Couldn't do it", follow: true }
       ],
       follow: {
         field: { label: "What happened?", kind: "textarea", rows: 2, placeholder: "What you did and what you saw" },
         buttons: [{ label: "Send to Claude", icon: "paper-plane", look: "primary" }]
       }
+    };
+  }
+
+  /**
+   * The box after Stop: the agent stopped and listens. The same on the task page and on the step's page.
+   * The main button is last, as in every box whose buttons sit on the right.
+   */
+  function listeningComposer() {
+    return {
+      state: "needs-you",
+      note: "Claude stopped and listens. Your message goes to Claude.",
+      placeholder: "Tell Claude what to change",
+      buttons: [
+        { label: "Skip this step", look: "ghost" },
+        { label: "Go on without a message" },
+        { label: "Send", icon: "paper-plane", look: "primary" }
+      ]
     };
   }
 
@@ -167,7 +215,13 @@
   window.mock = {
     taskMenu: taskMenu,
     asksYouRequest: asksYouRequest,
+    listeningComposer: listeningComposer,
     tryItems: TRY_ITEMS,
+    tryNote: TRY_NOTE,
+    sendDelayMs: SEND_DELAY_MS,
+    crashDetails: CRASH_DETAILS,
+    denyFollow: DENY_FOLLOW,
+    stepsMenu: stepsMenu,
     taskStepsMenu: taskStepsMenu,
     projects: projects,
     taskGroups: taskGroups,

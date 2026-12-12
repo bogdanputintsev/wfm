@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
@@ -25,6 +27,8 @@
   <link rel="stylesheet" href="../blocks/skeleton/skeleton.css">
   <link rel="stylesheet" href="../blocks/question-list/question-list.css">
   <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
+  <link rel="stylesheet" href="../blocks/location/location.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
   <link rel="stylesheet" href="../blocks/activity/activity.css">
   <link rel="stylesheet" href="../blocks/composer/composer.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
@@ -34,25 +38,8 @@
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
-  <style>
-    /* One calm column next to the side list, like the task's overview. */
-    .questions {
-      display: flex;
-      width: min(760px, 100% - 48px);
-      flex-direction: column;
-      gap: var(--space-5);
-      margin: var(--space-7) auto 0;
-    }
-
-    /* The box to ask about a question stays at the bottom. */
-    .questions-bottom {
-      position: sticky;
-      bottom: 0;
-      padding-bottom: 56px;
-      background: var(--bg);
-    }
-  </style>
 </head>
 <body>
   <div id="app"></div>
@@ -62,10 +49,13 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
@@ -78,6 +68,8 @@
   <script src="../blocks/skeleton/skeleton.js"></script>
   <script src="../blocks/question-list/question-list.js"></script>
   <script src="../blocks/toggle-group/toggle-group.js"></script>
+  <script src="../blocks/location/location.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
   <script src="../blocks/activity/activity.js"></script>
   <script src="../blocks/composer/composer.js"></script>
   <script src="../blocks/dialog/dialog.js"></script>
@@ -95,23 +87,19 @@
 
     const html = ui.html;
     const TASK_TITLE = "Add controller rumble";
-    const TASK_PAGE = "task.html";
     const STEP_NAME = "Questions";
     /** The step after this one: it gets the answers, or starts without them when the user skips. */
     const NEXT_STEP = "Spec";
-    const SEND_DELAY_MS = 600;
 
     const OPEN_TASK = { title: TASK_TITLE, detail: "Asks you 3 questions", state: "needs-you", stateLabel: "Needs you" };
 
-    /** The step crumb's menu: this task's steps, the open one marked. */
-    const STEPS_MENU = [
-      { label: "Overview", icon: "list-check", href: TASK_PAGE },
-      { separator: true },
-      { label: STEP_NAME, detail: "Needs you", current: true },
+    /** The step crumb's menu: the steps of the built-in New feature workflow, the open one marked. */
+    const STEPS_MENU = mock.stepsMenu([
+      { label: STEP_NAME, detail: "Needs you" },
       { label: NEXT_STEP, detail: "Not started" },
       { label: "Implement", detail: "Not started" },
       { label: "Diff", detail: "Not started" }
-    ];
+    ], STEP_NAME);
 
     /** What Claude asks before the spec, from the task and the step's instructions. */
     const QUESTIONS = [
@@ -125,7 +113,7 @@
         eyebrow: "New feature · Step 1",
         title: STEP_NAME,
         text: "Claude asks before it writes the spec, so it doesn't guess. Answer what you know.",
-        meta: [{ icon: "robot", text: "Claude · fast", tip: "Who wrote the questions, and its level" }],
+        meta: [{ icon: "robot", text: "Claude · balanced", tip: "Who wrote the questions, and its level" }],
         divider: true
       });
     }
@@ -180,12 +168,13 @@
         },
         sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
         main: html`
-          <div class="questions">
-            ${header()}
-            ${questionsCard(stateId)}
-            ${stateId === "asked" ? askedLog() : ""}
-            ${stateId === "writing" ? "" : html`<div class="questions-bottom">${askBox()}</div>`}
-          </div>`,
+          ${ui.use("column", {
+            body: html`
+              ${header()}
+              ${questionsCard(stateId)}
+              ${stateId === "asked" ? askedLog() : ""}`,
+            bottom: stateId === "writing" ? "" : askBox()
+          })}`,
         strip: { tools: mock.tools }
       });
     }
@@ -198,10 +187,10 @@
       const send = event.target.closest("[data-questions-send]");
       if (send) {
         send.disabled = true;
-        send.querySelector(".button-label").textContent = "Sending…";
+        send.querySelector(".button-label").textContent = "Sending...";
         window.setTimeout(function () {
-          window.location.href = TASK_PAGE;
-        }, SEND_DELAY_MS);
+          window.location.href = "task.html";
+        }, mock.sendDelayMs);
       }
     });
   </script>

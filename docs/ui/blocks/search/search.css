@@ -13,7 +13,8 @@
 }
 
 .search:focus-within {
-  border-color: var(--text-muted);
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
 }
 
 .search input {

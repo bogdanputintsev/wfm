@@ -1,0 +1,42 @@
+.column {
+  display: flex;
+  width: min(var(--column-width), 100% - 2 * var(--space-5));
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0 auto;
+  padding: var(--space-7) 0;
+}
+
+/* With a box under it: the column scrolls on its own and the box stays at the bottom. */
+.column-page {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.column-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The scrollbar takes room on both sides, so the column stays right above the box. */
+  scrollbar-gutter: stable both-edges;
+}
+
+.column-page .column {
+  padding-bottom: var(--space-5);
+}
+
+.column-bottom {
+  position: relative;
+  width: min(var(--column-width), 100% - 2 * var(--space-5));
+  margin: 0 auto;
+  padding-bottom: var(--space-5);
+}
+
+/* Jump to the latest: over the box, in the middle, only while the user is scrolled up. */
+.column-jump {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-3));
+  transform: translateX(-50%);
+}

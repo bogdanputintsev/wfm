@@ -14,7 +14,7 @@
 
   ui.define("dialog", function (data) {
     const buttons = (data.buttons || []).map(function (button) {
-      return ui.use("button", Object.assign({ attrs: html`data-dialog-close` }, button));
+      return Object.assign({ attrs: html`data-dialog-close` }, button);
     });
 
     return html`
@@ -22,7 +22,7 @@
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
           <h2 id="dialog-title">${data.title}</h2>
           ${data.text ? html`<p class="dialog-text">${data.text}</p>` : ""}
-          <div class="dialog-buttons">${buttons}</div>
+          <div class="dialog-buttons">${ui.use("button-row", { buttons: buttons, end: true })}</div>
         </section>
       </div>`;
   });

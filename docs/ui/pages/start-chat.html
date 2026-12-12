@@ -9,16 +9,20 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
   <link rel="stylesheet" href="../blocks/task-list/task-list.css">
   <link rel="stylesheet" href="../blocks/start-box/start-box.css">
   <link rel="stylesheet" href="../blocks/page-header/page-header.css">
+  <link rel="stylesheet" href="../blocks/location/location.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
   <link rel="stylesheet" href="../blocks/activity/activity.css">
   <link rel="stylesheet" href="../blocks/composer/composer.css">
   <link rel="stylesheet" href="../blocks/request/request.css">
@@ -31,6 +35,7 @@
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
   <style>
     /* Home's layout, the same as home.html. */
@@ -45,35 +50,6 @@
     .home h1 {
       font-size: 30px;
       letter-spacing: -0.01em;
-    }
-
-    /* The chat's layout, the same as chat.html. */
-    .chat-page {
-      display: flex;
-      height: 100%;
-      flex-direction: column;
-    }
-
-    .chat-log {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .chat-column {
-      display: flex;
-      width: min(760px, 100% - 48px);
-      flex-direction: column;
-      gap: var(--space-6);
-      margin: 0 auto;
-      padding: var(--space-7) 0 var(--space-5);
-    }
-
-    .chat-bottom {
-      width: min(760px, 100% - 48px);
-      margin: 0 auto;
-      /* Room for the design bar under the box (design only). */
-      padding-bottom: 56px;
     }
 
     /* The start box on its way down to become the chat's box: only its frame moves, the text travels on its own. */
@@ -99,7 +75,7 @@
     /* Start pressed: a short, soft press before anything moves. */
     .start-box .button.is-pressed {
       transform: scale(0.97);
-      transition: transform 120ms ease;
+      transition: transform var(--motion-fast) ease;
     }
   </style>
 </head>
@@ -111,16 +87,21 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/command/command.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
   <script src="../blocks/task-list/task-list.js"></script>
   <script src="../blocks/start-box/start-box.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
+  <script src="../blocks/location/location.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
   <script src="../blocks/activity/activity.js"></script>
   <script src="../blocks/composer/composer.js"></script>
   <script src="../blocks/request/request.js"></script>
@@ -247,12 +228,10 @@
         },
         sidebar: ui.use("task-list", { groups: groupsWithNewTask() }),
         main: html`
-          <div class="chat-page">
-            <div class="chat-log" data-log>
-              <div class="chat-column">${header}${ui.use("activity", { items: [firstMessage] })}</div>
-            </div>
-            <div class="chat-bottom">${composer}</div>
-          </div>`,
+          ${ui.use("column", {
+            body: html`${header}${ui.use("activity", { items: [firstMessage] })}`,
+            bottom: composer
+          })}`,
         strip: { tools: mock.tools }
       });
     }
@@ -298,7 +277,7 @@
       const holder = document.createElement("div");
       holder.innerHTML = ui.use("activity", { items: [item] }).toString();
       const entry = holder.querySelector(".activity > li");
-      document.querySelector(".chat-column > .activity").appendChild(entry);
+      document.querySelector(".column > .activity").appendChild(entry);
 
       return entry;
     }
@@ -375,7 +354,7 @@
 
     /** The user's words float up into the first message; its frame fades in around them. */
     function travelText(home, firstMessage) {
-      const target = firstMessage.querySelector(":scope > p:not(.activity-you-title)");
+      const target = firstMessage.querySelector(".thread-body > p");
       const to = target.getBoundingClientRect();
       const targetSize = parseFloat(window.getComputedStyle(target).fontSize);
       const ghost = document.createElement("p");
@@ -392,7 +371,7 @@
       const moveY = to.top - home.textTop;
       const scale = targetSize / home.fontSize;
 
-      fadeUp(firstMessage.querySelector(".activity-you-title"), TRAVEL_MS * 0.45);
+      fadeUp(firstMessage.querySelector(".thread-head"), TRAVEL_MS * 0.45);
 
       return animate(ghost, [
         { transform: "none" },
@@ -460,14 +439,14 @@
       await leaveHome();
 
       ui.redraw("chat");
-      const header = document.querySelector(".chat-column > .page-header");
-      const firstMessage = document.querySelector(".activity-you");
+      const header = document.querySelector(".column > .page-header");
+      const firstMessage = document.querySelector(".activity-you .thread");
       const composer = document.querySelector(".composer");
       // Everything of the chat starts hidden; each part arrives in its turn.
       [header, composer].forEach(function (element) {
         element.style.opacity = "0";
       });
-      firstMessage.querySelector(".activity-you-title").style.opacity = "0";
+      firstMessage.querySelector(".thread-head").style.opacity = "0";
       const messageStyle = window.getComputedStyle(firstMessage);
       const messageFrame = [
         { borderColor: "transparent", backgroundColor: "transparent" },

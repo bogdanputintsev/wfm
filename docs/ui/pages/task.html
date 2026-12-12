@@ -9,10 +9,12 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
@@ -37,35 +39,8 @@
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
   <link rel="stylesheet" href="../blocks/composer/composer.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
-  <style>
-    /* The task's own layout: one calm column next to the side list. */
-    .task {
-      display: flex;
-      width: min(760px, 100% - 48px);
-      flex-direction: column;
-      gap: var(--space-6);
-      margin: var(--space-7) auto;
-    }
-
-    .task-choice-text {
-      color: var(--text-muted);
-      font-size: 14px;
-    }
-
-    .task-buttons {
-      display: flex;
-      gap: var(--space-2);
-    }
-
-    /* A task the Auto lead leads: the box to talk to the lead stays at the bottom. */
-    .task-lead-bottom {
-      position: sticky;
-      bottom: 0;
-      padding-bottom: var(--space-5);
-      background: var(--bg);
-    }
-  </style>
 </head>
 <body>
   <div id="app"></div>
@@ -75,11 +50,14 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/command/command.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
@@ -113,7 +91,8 @@
     const TASK_TITLE = "Fix importer crash";
     const BRANCH = "wfm/fix-importer-crash";
     const COMMIT_MESSAGE = "Show an error when the asset path is empty";
-    const IMPLEMENT_PAGE = "implement.html";
+    const FIX_PAGE = "implement.html";
+    const TRY_PAGE = "try.html";
     const DIFF_PAGE = "diff.html";
     const TASK_PAGE = "task.html";
 
@@ -128,6 +107,15 @@
       ]
     };
 
+    /** Started from Home in the project folder, which another task is changing: no branch of its own yet. */
+    const BUSY_HEADER = Object.assign({}, HEADER, {
+      meta: [
+        { icon: "robot", text: "Claude · balanced", tip: "The AI and its level" },
+        { icon: "folder", text: "Project folder", tip: "Works in MyGame itself, on main" },
+        { icon: "clock", text: "Started just now" }
+      ]
+    });
+
     /** The Auto chat started Fix a bug by itself; the project folder is busy, so the first step that writes asks first. */
     const CHAT_HEADER = {
       eyebrow: "Auto · Fix a bug",
@@ -139,20 +127,32 @@
       ]
     };
 
-    function chatSteps() {
+    /**
+     * The first step that changes files asks first when another task is changing files in the project folder.
+     * Started from Home or by the Auto chat, it is the same question, inside the step.
+     */
+    function busyFolderStep() {
       const busyFolder = ui.use("request", {
         title: "Another task is changing files in MyGame",
-        text: "Add controller rumble works in the project folder. Start Implement in its own worktree, or wait until the other one is done.",
+        text: "Add controller rumble works in the project folder. Start Fix in its own worktree, or wait until the other one is done.",
         buttons: [
           { label: "Start in a worktree", icon: "code-branch", look: "primary" },
           { label: "Wait" }
         ]
       });
 
+      return { name: "Fix", state: "needs-you", stateLabel: "Needs you", body: busyFolder };
+    }
+
+    const TRY_STEP = { name: "Try it yourself", state: "todo", stateLabel: "Not started" };
+    const DIFF_STEP = { name: "Diff", state: "todo", stateLabel: "Not started" };
+
+    function chatSteps() {
       return [
         { name: "Chat", state: "done", stateLabel: "Done", summary: "4 messages", page: "chat.html?state=offer" },
-        { name: "Implement", state: "needs-you", stateLabel: "Needs you", body: busyFolder },
-        { name: "Diff", state: "todo", stateLabel: "Not started" }
+        busyFolderStep(),
+        TRY_STEP,
+        DIFF_STEP
       ];
     }
 
@@ -180,8 +180,8 @@
       reason: "First see where the time goes, before changing anything."
     };
     /**
-     * The fixes touch different files, so the lead runs them at the same time, each in its own worktree;
-     * they are just several running steps in a row. Each knows its state in both lead states.
+     * The fixes touch different files, so the lead runs them at the same time, all in the task's folder, like helpers
+     * in a chat; they are just several running steps in a row. Each knows its state in both lead states.
      */
     const PARALLEL = [
       {
@@ -208,7 +208,7 @@
 
     function parallelSteps(isDone) {
       return PARALLEL.map(function (step) {
-        const base = { name: step.name, page: IMPLEMENT_PAGE, reason: step.reason, time: step.time[isDone ? "done" : "running"] };
+        const base = { name: step.name, page: FIX_PAGE, reason: step.reason, time: step.time[isDone ? "done" : "running"] };
         if (isDone || step.isDoneFirst) {
           return Object.assign(base, { state: "done", stateLabel: "Done", summary: step.summary });
         }
@@ -217,7 +217,8 @@
             state: "needs-you", stateLabel: "Needs you", summary: "Wants to run a command",
             body: ui.use("request", {
               command: "Scripts/RunTests.bat Meshes",
-              buttons: [{ label: "Allow", look: "primary" }, { label: "Allow for this task" }, { label: "Deny", look: "ghost" }]
+              buttons: [{ label: "Allow", look: "primary" }, { label: "Allow for this task" }, { label: "Deny", look: "ghost", follow: true }],
+              follow: mock.denyFollow
             })
           });
         }
@@ -283,9 +284,12 @@
       lead: { detail: "Speed up meshes asks to run a command", state: "needs-you", stateLabel: "Needs you" },
       "lead-asks": { detail: "The lead asks you", state: "needs-you", stateLabel: "Needs you" },
       chat: { detail: "The project folder is busy", state: "needs-you", stateLabel: "Needs you" },
-      "": { detail: "Implementing", state: "running", stateLabel: "Running" },
+      "": { detail: "Fixing", state: "running", stateLabel: "Running" },
       question: { detail: "Asks to run a command", state: "needs-you", stateLabel: "Needs you" },
       listening: { detail: "Listens to you", state: "needs-you", stateLabel: "Needs you" },
+      busy: { detail: "The project folder is busy", state: "needs-you", stateLabel: "Needs you" },
+      restarted: { detail: "Stopped when wfm restarted", state: "needs-you", stateLabel: "Needs you" },
+      "done-folder": { detail: "Done, your changes wait", state: "needs-you", stateLabel: "Needs you" },
       error: { detail: "A step failed", state: "failed", stateLabel: "Failed" },
       "asks-you": { detail: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" },
       diff: { detail: "Ready for your review", state: "needs-you", stateLabel: "Needs you" },
@@ -302,28 +306,25 @@
           { label: "Allow for this task" },
           { label: "Deny", look: "ghost", follow: true }
         ],
-        follow: {
-          field: { label: "What should Claude do instead?", kind: "textarea", rows: 2, placeholder: "Optional" },
-          buttons: [{ label: "Send", look: "primary" }]
-        }
+        follow: mock.denyFollow
       },
       error: {
-        text: "Claude Code quit after 4 minutes. The log has the details.",
+        text: "Claude Code quit after 4 minutes. Try again picks up the same conversation and tells Claude what happened.",
+        details: mock.crashDetails,
         buttons: [
           { label: "Try again", icon: "rotate-right", look: "primary" },
-          { label: "Skip this step" },
-          { label: "Open the log", icon: "file-lines", look: "ghost" }
+          { label: "Skip this step" }
         ]
       },
-      "asks-you": mock.asksYouRequest("task.html?state=diff"),
-      listening: {
-        field: { kind: "textarea", rows: 2, placeholder: "Tell Claude what to change" },
+      // wfm restarted while the step ran, and the agent's process ended with it. Continue starts it again where it was.
+      restarted: {
+        text: "wfm restarted while Fix ran. Continue picks up the same conversation where it stopped.",
         buttons: [
-          { label: "Send", look: "primary" },
-          { label: "Go on without a message" },
-          { label: "Skip this step", look: "ghost" }
+          { label: "Continue", icon: "play", look: "primary" },
+          { label: "Skip this step" }
         ]
-      }
+      },
+      "asks-you": mock.asksYouRequest("task.html")
     };
 
     /** The main agent's row, by page state. */
@@ -332,6 +333,7 @@
       question: { doing: "Wants to run a command", state: "needs-you", stateLabel: "Needs you" },
       error: { doing: "Stopped with an error", state: "failed", stateLabel: "Failed" },
       listening: { doing: "Stopped and listens to you", state: "needs-you", stateLabel: "Needs you" },
+      restarted: { doing: "Stopped when wfm restarted", state: "needs-you", stateLabel: "Needs you" },
       "asks-you": { doing: "Asks you to do something", state: "needs-you", stateLabel: "Needs you" }
     };
 
@@ -354,7 +356,7 @@
 
     /** The helper that looks for other callers: stopped with Claude, done once Claude is done. */
     function searchingHelper(stateId) {
-      if (stateId === "error" || stateId === "listening") {
+      if (stateId === "error" || stateId === "listening" || stateId === "restarted") {
         return { doing: "Stopped", state: "stopped", stateLabel: "Stopped" };
       }
       if (stateId === "asks-you") {
@@ -364,7 +366,7 @@
       return { doing: "Looking for other callers of LoadAsset", state: "running", stateLabel: "Working" };
     }
 
-    /** The agents of the Implement step. Helpers keep working while the main agent asks; they stop with it. */
+    /** The agents of the Fix step. Helpers keep working while the main agent asks; they stop with it. */
     function agentsOf(stateId) {
       if (stateId === "fixing") {
         return FIXING_AGENTS;
@@ -381,7 +383,7 @@
       };
     }
 
-    function implementStep(stateId) {
+    function fixStep(stateId) {
       const states = {
         "": { state: "running", stateLabel: "Running" },
         fixing: { state: "running", stateLabel: "Running", summary: "Fixing your 2 comments from the diff", time: "1 min" },
@@ -389,29 +391,29 @@
       };
       const state = states[stateId] || { state: "needs-you", stateLabel: "Needs you" };
 
-      return Object.assign({ name: "Implement", time: "6 min", page: IMPLEMENT_PAGE, preview: ui.use("agents", agentsOf(stateId)) }, state);
+      return Object.assign({ name: "Fix", time: "6 min", page: FIX_PAGE, preview: ui.use("agents", agentsOf(stateId)) }, state);
     }
 
     /** The steps of the task in each state of the overview. */
     function stepsOf(stateId) {
+      const fixDone = { name: "Fix", state: "done", stateLabel: "Done", time: "11 min", summary: "Changed 3 files.", page: FIX_PAGE };
+      const tryDone = { name: "Try it yourself", state: "done", stateLabel: "Done", summary: "It works.", page: TRY_PAGE };
       if (stateId === "diff") {
-        const openDiff = ui.use("button", { label: "Open the diff", icon: "arrow-right", iconAfter: true, look: "primary", small: true, href: DIFF_PAGE });
-
+        // Its name and the full page button open the diff; the files in the preview open there too.
         return [
-          { name: "Implement", state: "done", stateLabel: "Done", time: "11 min", summary: "Changed 3 files.", page: IMPLEMENT_PAGE },
-          {
-            name: "Diff", state: "needs-you", stateLabel: "Needs you", summary: "3 files · +42 −7", page: DIFF_PAGE,
-            preview: ui.use("changed-files", CHANGED_FILES),
-            body: html`<div class="task-buttons">${openDiff}</div>`
-          }
+          fixDone,
+          tryDone,
+          { name: "Diff", state: "needs-you", stateLabel: "Needs you", summary: "3 files · +42 −7", page: DIFF_PAGE, preview: ui.use("changed-files", CHANGED_FILES) }
         ];
       }
-
+      if (stateId === "busy") {
+        return [busyFolderStep(), TRY_STEP, DIFF_STEP];
+      }
       if (stateId === "fixing") {
-        return [implementStep(stateId), { name: "Diff", state: "todo", stateLabel: "Not started", summary: "Opens again when the fix is done", page: DIFF_PAGE }];
+        return [fixStep(stateId), tryDone, { name: "Diff", state: "todo", stateLabel: "Not started", summary: "Opens again when the fix is done", page: DIFF_PAGE }];
       }
 
-      return [implementStep(stateId), { name: "Diff", state: "todo", stateLabel: "Not started" }];
+      return [fixStep(stateId), TRY_STEP, DIFF_STEP];
     }
 
     // --- the done screen ---
@@ -424,13 +426,11 @@
       const mergeRequest = html`
         ${commitField("Its first line is the merge request's title.")}
         ${ui.use("field", { label: "Into", kind: "select", value: "main", options: ["main", "develop"] })}
-        <div class="task-buttons">${ui.use("button", { label: "Open the merge request", icon: "code-compare", look: "primary" })}</div>`;
+        ${ui.use("button-row", { buttons: [{ label: "Open the merge request", icon: "code-compare", look: "primary" }] })}`;
       const keep = html`
         ${commitField()}
-        <div class="task-buttons">${ui.use("button", { label: "Commit and keep the branch", look: "primary" })}</div>`;
-      const throwAway = html`
-        <p class="task-choice-text">The worktree and the branch are deleted. The changes can't be brought back.</p>
-        <div class="task-buttons">${ui.use("button", { label: "Throw it away", icon: "trash", look: "danger", attrs: html`data-throw-away` })}</div>`;
+        ${ui.use("button-row", { buttons: [{ label: "Commit and keep the branch", look: "primary" }] })}`;
+      const throwAway = ui.use("button-row", { buttons: [{ label: "Throw it away", icon: "trash", look: "danger", attrs: html`data-throw-away` }] });
 
       return ui.use("choices", {
         items: [
@@ -441,18 +441,37 @@
       });
     }
 
-    function donePage() {
+    /** A task in the project folder has no branch of its own: its changes are committed on the folder's branch, or left. */
+    function folderChoices() {
+      const commit = html`
+        ${commitField("Commits every change the diff showed on main. Nothing is pushed.")}
+        ${ui.use("button-row", { buttons: [{ label: "Commit", icon: "check", look: "primary" }] })}`;
+      const leave = html`
+        ${ui.use("button-row", { buttons: [{ label: "Leave them uncommitted", look: "primary" }] })}`;
+
+      return ui.use("choices", {
+        items: [
+          { title: "Commit", text: "Commit the changes on the folder's branch, main", selected: true, body: commit },
+          { title: "Leave the changes uncommitted", text: "Nothing happens in git; commit them later with your own tool", body: leave }
+        ]
+      });
+    }
+
+    /** The end of the task: in its own worktree (the branch's choices) or in the project folder (commit or leave). */
+    function donePage(isFolder) {
       return ui.use("result", {
         title: TASK_TITLE + " is done",
-        text: "Claude changed 3 files and you checked the diff. Now decide what happens with the branch.",
+        text: isFolder
+          ? "Claude changed 3 files and you checked the diff. Now decide what happens with the changes."
+          : "Claude changed 3 files and you checked the diff. Now decide what happens with the branch.",
         facts: {
           items: [
             { label: "Changes", value: "3 files · +42 −7", link: { label: "Open the diff", href: DIFF_PAGE } },
-            { label: "Branch", value: BRANCH, code: true },
+            isFolder ? { label: "Folder", value: "MyGame, branch main" } : { label: "Branch", value: BRANCH, code: true },
             { label: "Took", value: "18 min" }
           ]
         },
-        body: branchChoices()
+        body: isFolder ? folderChoices() : branchChoices()
       });
     }
 
@@ -462,16 +481,25 @@
       const isLead = LEAD_STATES.indexOf(stateId) !== -1;
       const title = isLead ? LEAD_TITLE : TASK_TITLE;
       const openTask = Object.assign({ title: title }, OPEN_TASK[stateId] || OPEN_TASK[""]);
-      const isDone = stateId === "done";
+      const isDone = stateId === "done" || stateId === "done-folder";
       const isChat = stateId === "chat";
-      let main = isDone
-        ? donePage()
-        : html`${ui.use("page-header", isChat ? CHAT_HEADER : HEADER)}${ui.use("steps", { steps: isChat ? chatSteps() : stepsOf(stateId) })}`;
+      let main = ui.use("column", {
+        body: isDone
+          ? donePage(stateId === "done-folder")
+          : html`${ui.use("page-header", isChat ? CHAT_HEADER : (stateId === "busy" ? BUSY_HEADER : HEADER))}${ui.use("steps", { steps: isChat ? chatSteps() : stepsOf(stateId) })}`
+      });
+      // After Stop the agent listens: the same box as on the step's page, under the steps.
+      if (stateId === "listening") {
+        main = ui.use("column", {
+          body: html`${ui.use("page-header", HEADER)}${ui.use("steps", { steps: stepsOf(stateId) })}`,
+          bottom: ui.use("composer", mock.listeningComposer())
+        });
+      }
       if (isLead) {
-        main = html`
-          ${ui.use("page-header", LEAD_HEADER)}
-          ${ui.use("steps", { steps: leadSteps(stateId) })}
-          <div class="task-lead-bottom">${leadComposer()}</div>`;
+        main = ui.use("column", {
+          body: html`${ui.use("page-header", LEAD_HEADER)}${ui.use("steps", { steps: leadSteps(stateId) })}`,
+          bottom: leadComposer()
+        });
       }
 
       return ui.use("app-frame", {
@@ -481,7 +509,7 @@
           actions: [mock.taskMenu(isDone)]
         },
         sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
-        main: html`<div class="task">${main}</div>`,
+        main: main,
         strip: { tools: mock.tools }
       });
     }
@@ -495,10 +523,12 @@
         ui.redraw("listening");
       }
       if (event.target.closest("[data-throw-away]")) {
-        ui.showDialog({
+        ui.confirm({
           title: "Throw the changes away?",
           text: "The worktree and the branch " + BRANCH + " are deleted. The changes can't be brought back.",
-          buttons: [{ label: "Cancel", look: "ghost" }, { label: "Throw it away", look: "danger" }]
+          yes: "Throw it away"
+        }, function () {
+          window.location.href = "home.html";
         });
       }
     });

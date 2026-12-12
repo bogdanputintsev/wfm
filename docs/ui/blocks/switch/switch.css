@@ -22,7 +22,7 @@
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--text-muted);
   transition: transform var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }

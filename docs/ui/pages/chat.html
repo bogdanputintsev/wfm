@@ -9,15 +9,19 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
   <link rel="stylesheet" href="../blocks/page-header/page-header.css">
   <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/location/location.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
   <link rel="stylesheet" href="../blocks/activity/activity.css">
   <link rel="stylesheet" href="../blocks/composer/composer.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
@@ -30,37 +34,8 @@
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
-  <style>
-    /* Like the Implement page: the conversation scrolls and stays at its newest end, the box to talk sits under it. */
-    .chat-page {
-      display: flex;
-      height: 100%;
-      flex-direction: column;
-    }
-
-    .chat-log {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .chat-column {
-      display: flex;
-      width: min(760px, 100% - 48px);
-      flex-direction: column;
-      gap: var(--space-6);
-      margin: 0 auto;
-      padding: var(--space-7) 0 var(--space-5);
-    }
-
-    .chat-bottom {
-      width: min(760px, 100% - 48px);
-      margin: 0 auto;
-      /* Room for the design bar under the box (design only). */
-      padding-bottom: 56px;
-    }
-  </style>
 </head>
 <body>
   <div id="app"></div>
@@ -70,15 +45,20 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/command/command.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
   <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/location/location.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
   <script src="../blocks/activity/activity.js"></script>
   <script src="../blocks/composer/composer.js"></script>
   <script src="../blocks/dialog/dialog.js"></script>
@@ -106,7 +86,7 @@
     const OPEN_TASK = {
       "": { detail: "Reading the importer", state: "running", stateLabel: "Running" },
       answered: { detail: "Waits for your reply", state: "needs-you", stateLabel: "Needs you" },
-      offer: { detail: "Implementing", state: "running", stateLabel: "Running" },
+      offer: { detail: "Fixing", state: "running", stateLabel: "Running" },
       lead: { detail: "Led by Claude: Speed up", state: "running", stateLabel: "Running" }
     };
 
@@ -149,7 +129,7 @@
     ];
 
     /** The chat starts the workflow that fits by itself and says so; its row leads to the task. */
-    const STARTED = { work: "Runs Fix a bug", state: "running", stateLabel: "Running", href: "task.html", time: "Implement, then Diff" };
+    const STARTED = { work: "Runs Fix a bug", state: "running", stateLabel: "Running", href: "task.html", time: "Fix, Try it yourself, then Diff" };
 
     function logOf(stateId) {
       if (stateId === "lead") {
@@ -161,7 +141,7 @@
       if (stateId === "offer") {
         return ANSWER.concat([
           you("Ok, fix it. Show the error under the path field."),
-          { message: "I'll run Fix a bug: it fixes the importer, then you check the diff. Tell me here if you want it done differently." },
+          { message: "I'll run Fix a bug: it fixes the importer, you try it in the game, then you check the diff. Tell me here if you want it done differently." },
           STARTED
         ]);
       }
@@ -177,7 +157,7 @@
     function composerOf(stateId) {
       const send = { label: "Send", icon: "paper-plane", look: "primary" };
       if (stateId === "answered") {
-        return { note: "Ask more, or ask for a change: Claude offers the workflow that fits.", placeholder: "Reply to Claude", buttons: [send] };
+        return { note: "Ask more, or ask for a change: Claude starts the workflow that fits.", placeholder: "Reply to Claude", buttons: [send] };
       }
       if (stateId === "lead") {
         return { note: "Claude leads the work. Your message can change the plan.", placeholder: "Reply to Claude", buttons: [send] };
@@ -198,7 +178,7 @@
         title: "Chat",
         meta: [
           { icon: "robot", text: "Claude · balanced", tip: "The chat's AI and level" },
-          { icon: "eye", text: "Reads only", tip: "Changes go through a workflow the chat offers" }
+          { icon: "eye", text: "Reads only", tip: "Changes go through a workflow the chat starts" }
         ],
         divider: true
       });
@@ -211,12 +191,10 @@
         },
         sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
         main: html`
-          <div class="chat-page">
-            <div class="chat-log" data-log>
-              <div class="chat-column">${header}${ui.use("activity", { items: logOf(stateId) })}</div>
-            </div>
-            <div class="chat-bottom">${ui.use("composer", composerOf(stateId))}</div>
-          </div>`,
+          ${ui.use("column", {
+            body: html`${header}${ui.use("activity", { items: logOf(stateId) })}`,
+            bottom: ui.use("composer", composerOf(stateId))
+          })}`,
         strip: { tools: mock.tools }
       });
     }

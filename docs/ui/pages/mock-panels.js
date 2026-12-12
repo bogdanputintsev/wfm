@@ -75,19 +75,18 @@
         ${ui.use("field", { label: "Title", value: action ? action.title + (isCopy ? " (copy)" : "") : "", placeholder: "Run tests" })}
         ${ui.use("field", { label: "Command", value: action ? action.command : "", placeholder: "Scripts/RunTests.bat {filter}", code: true,
           hint: "A path with / starts in the project folder. A word in {} is a parameter." })}
-        ${parameter ? html`
-          <div class="panel-group">
-            <span class="panel-group-title">Parameter <code>{filter}</code></span>
+        ${parameter ? ui.use("field-group", {
+          title: html`Parameter <code>{filter}</code>`,
+          body: html`
             ${ui.use("field", { label: "What it is", value: parameter.hint })}
             ${ui.use("field", { label: "Allowed", kind: "select", value: "Letters, digits and _ - . / *",
-              options: ["Letters, digits and _ - . / *", "One of a list", "A path inside the task's folder"] })}
-          </div>` : ""}
+              options: ["Letters, digits and _ - . / *", "One of a list", "A path inside the task's folder"] })}`
+        }) : ""}
         ${ui.use("field", { label: "Important lines", value: action ? "Error|FAILED" : "", placeholder: "Error|FAILED", code: true,
           hint: "Log lines that match are marked, so you can jump to them." })}
-        <div class="panel-buttons">
-          ${ui.use("button", { label: "Save", look: "primary", small: true, attrs: html`data-panel-view=""` })}
-          ${action && !isCopy ? ui.use("button", { label: "Delete", icon: "trash", look: "ghost", small: true, attrs: html`data-action-delete="${action.title}"` }) : ""}
-        </div>`
+        ${ui.use("button-row", { small: true, buttons: [
+          { label: "Save", look: "primary", attrs: html`data-panel-view=""` }
+        ].concat(action && !isCopy ? [{ label: "Delete", icon: "trash", look: "ghost", attrs: html`data-action-delete="${action.title}"` }] : []) })}`
     };
   }
 
@@ -97,10 +96,9 @@
     };
 
     return html`
-      <span class="panel-bar-label">Run in</span>
       <span data-run-in>
         ${ui.use("dropdown", {
-          button: { label: PLACES[actionsState.place].label, look: "ghost", small: true },
+          button: { label: "Run in: " + PLACES[actionsState.place].label, look: "ghost", small: true },
           items: [item("project"), { heading: "A task's worktree" }, item("importer"), item("rumble")],
           choose: true,
           width: 280

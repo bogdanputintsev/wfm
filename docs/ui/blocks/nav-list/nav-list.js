@@ -21,7 +21,7 @@
         ${(data.groups || []).map(function (group) {
           return html`
             <section class="nav-list-group">
-              <h2 class="nav-list-heading">${group.title}</h2>
+              <h2 class="nav-list-heading small-heading">${group.title}</h2>
               <ul class="nav-list-items">${group.items.map(link)}</ul>
             </section>`;
         })}

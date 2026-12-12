@@ -1,4 +1,7 @@
 .code-view {
+  /* The columns before the code: the old and the new line number, then the + or − sign. */
+  --code-number-width: 48px;
+  --code-sign-width: 20px;
   overflow: hidden;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-card);
@@ -8,8 +11,8 @@
 .code-view-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--panel-border);
 }
 
@@ -31,7 +34,7 @@
 /* The whole-file comment button comes last, after a thin line. */
 .code-view-file-actions {
   display: inline-flex;
-  padding-left: 10px;
+  padding-left: var(--space-2);
   border-left: 1px solid var(--panel-border);
 }
 
@@ -46,7 +49,7 @@
 .code-line {
   position: relative;
   display: grid;
-  grid-template-columns: 48px 48px 20px 1fr;
+  grid-template-columns: var(--code-number-width) var(--code-number-width) var(--code-sign-width) 1fr;
   min-width: max-content;
 }
 
@@ -101,22 +104,13 @@
   display: flex;
 }
 
-.code-line-actions .button {
-  background: var(--panel);
-  box-shadow: 0 0 0 1px var(--panel-border);
-  color: var(--comment);
-}
-
-.code-line-actions [data-line-ask] {
-  color: var(--ai);
-}
 
 .code-gap {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: var(--space-1) 0;
-  padding: 2px 0 2px 60px;
+  padding: 2px 0 2px calc(var(--code-number-width) + var(--space-3));
   background: var(--text-soft);
   color: var(--text-muted);
   font-family: var(--font-text);
@@ -128,7 +122,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-5) var(--space-3) 116px;
+  padding: var(--space-1) var(--space-5) var(--space-3) calc(2 * var(--code-number-width) + var(--code-sign-width));
   font-family: var(--font-text);
   font-size: 14px;
   line-height: 1.5;

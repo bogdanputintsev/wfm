@@ -11,16 +11,12 @@
   const html = ui.html;
 
   ui.define("composer", function (data) {
-    const buttons = (data.buttons || []).map(function (button) {
-      return ui.use("button", Object.assign({ small: true }, button));
-    });
-
     return html`
       <div class="composer">
         ${data.note ? html`<p class="composer-note">${data.state ? ui.use("status", { state: data.state, label: data.note }) : ""}${data.note}</p>` : ""}
         <div class="composer-box">
           <textarea class="composer-input" rows="2" placeholder="${data.placeholder || ""}" aria-label="${data.placeholder || "Message"}"></textarea>
-          <div class="composer-buttons">${buttons}</div>
+          <div class="composer-buttons">${ui.use("button-row", { buttons: data.buttons, end: true, small: true })}</div>
         </div>
       </div>`;
   });

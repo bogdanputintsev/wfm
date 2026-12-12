@@ -168,45 +168,6 @@ a.activity-head:hover {
   background: var(--bg);
 }
 
-/* What the user sent, in the comment color, so it never passes for the agent's words. */
-.activity-you {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 10px 14px;
-  border: 1px solid var(--panel-border);
-  border-left: 3px solid var(--comment);
-  border-radius: var(--radius-small);
-  background: var(--bg);
-}
-
-.activity-you-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.activity-you-title .icon {
-  color: var(--comment);
-}
-
-.activity-you p {
-  margin: 0;
-}
-
-/* Sent by the main agent to a helper: the AI's color. */
-.activity-you.is-ai {
-  border-left-color: var(--ai);
-  background: var(--ai-bg);
-}
-
-.activity-you.is-ai .activity-you-title .icon {
-  color: var(--ai);
-}
-
 /* A round: a heading over its items, folded once it is over. */
 .activity-group-head {
   display: flex;
@@ -221,13 +182,6 @@ a.activity-head:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.activity-group-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .activity-group-text {

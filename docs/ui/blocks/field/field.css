@@ -1,7 +1,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
+}
+
+/* In a row's control: as wide as a path needs. */
+.field.is-inline {
+  width: 340px;
 }
 
 .field-label {
@@ -21,9 +26,9 @@
 }
 
 .field-control:focus {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-border));
+  border-color: var(--focus-border);
   outline: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--focus-ring);
 }
 
 textarea.field-control {
@@ -38,4 +43,30 @@ textarea.field-control {
 .field-hint {
   color: var(--text-muted);
   font-size: 12.5px;
+}
+
+.field-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+/* A few on / off switches, one per row: the name on the left, the switch on the right. */
+.field-switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 280px;
+  font-size: 14px;
 }

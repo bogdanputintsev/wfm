@@ -3,7 +3,7 @@
  * the connection to wfm was lost. The same look for every kind; new ones go on top.
  * A notice slides in from below with a small bounce; several come one after another. Closing slides it out.
  *   items  [{ icon, text, waiting, buttons }]
- *          waiting: wfm is busy with it (a slow pulse instead of the icon, no close button);
+ *          waiting: wfm is busy with it (the running dot of blocks/status instead of the icon, no close button);
  *          buttons: [blocks/button data]
  */
 (function () {
@@ -16,11 +16,8 @@
 
   function notice(item, index) {
     const mark = item.waiting
-      ? html`<span class="notice-pulse" aria-hidden="true"></span>`
+      ? html`<span class="notice-mark">${ui.use("status", { state: "running", label: "Working on it" })}</span>`
       : ui.icon(item.icon || "circle-info", "notice-icon");
-    const buttons = (item.buttons || []).map(function (button) {
-      return ui.use("button", Object.assign({ small: true }, button));
-    });
     const close = item.waiting
       ? ""
       : ui.use("button", { label: "Close", icon: "xmark", iconOnly: true, small: true, attrs: html`data-notice-close` });
@@ -30,7 +27,7 @@
         ${mark}
         <div class="notice-body">
           <p>${item.text}</p>
-          ${buttons.length ? html`<div class="notice-buttons">${buttons}</div>` : ""}
+          ${item.buttons ? ui.use("button-row", { buttons: item.buttons, small: true }) : ""}
         </div>
         ${close}
       </li>`;

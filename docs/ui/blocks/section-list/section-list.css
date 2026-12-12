@@ -13,14 +13,14 @@
 }
 
 .section-list-children {
-  margin: 2px 0 var(--space-2) 22px;
+  margin: 2px 0 var(--space-2) var(--space-5);
 }
 
 .section-list-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-small);
   color: var(--text);
   font-size: 14px;
@@ -37,8 +37,8 @@
 }
 
 .section-list-row.is-child {
-  padding-top: 5px;
-  padding-bottom: 5px;
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
   color: var(--text-muted);
   font-size: 13px;
 }
@@ -74,15 +74,11 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-1) 10px;
+  padding: var(--space-1) var(--space-3);
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
   text-align: left;
-  text-transform: uppercase;
   cursor: pointer;
 }
 
@@ -119,9 +115,9 @@
 .section-list-drafts {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   margin-top: auto;
-  padding: var(--space-4) 10px var(--space-1);
+  padding: var(--space-4) var(--space-3) var(--space-1);
   border-top: 1px solid var(--panel-border);
   color: var(--text-muted);
   font-size: 14px;
@@ -136,7 +132,11 @@
   margin-bottom: var(--space-5);
 }
 
+/* The switch between files and the explanation, and the file tree under it. */
 .section-list-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   margin: 0 var(--space-1) var(--space-4);
 }
 

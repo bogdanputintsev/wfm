@@ -2,14 +2,14 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 /* A first line with the cursor before its bar. The bar takes the rest of the line. */
 .skeleton-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .skeleton-row .ai-cursor {
@@ -41,7 +41,7 @@
 /* Same frame as the callout block, so the real one takes its place without a jump. */
 .skeleton-callout {
   display: block;
-  padding: 14px var(--space-4);
+  padding: var(--space-4);
   border-left: 3px solid color-mix(in srgb, var(--highlight) 45%, transparent);
   border-radius: 0 var(--radius-small) var(--radius-small) 0;
   background: var(--selected-bg);
@@ -58,15 +58,15 @@
 
 .skeleton-code-head {
   display: block;
-  padding: 16px 14px;
+  padding: var(--space-4);
   border-bottom: 1px solid var(--panel-border);
 }
 
 .skeleton-code-lines {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 14px 14px 16px;
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
 .skeleton-code-row {

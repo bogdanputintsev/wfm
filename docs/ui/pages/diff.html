@@ -9,10 +9,12 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
@@ -21,6 +23,8 @@
   <link rel="stylesheet" href="../blocks/file-tree/file-tree.css">
   <link rel="stylesheet" href="../blocks/page-header/page-header.css">
   <link rel="stylesheet" href="../blocks/pager/pager.css">
+  <link rel="stylesheet" href="../blocks/section-page/section-page.css">
+  <link rel="stylesheet" href="../blocks/prose/prose.css">
   <link rel="stylesheet" href="../blocks/card/card.css">
   <link rel="stylesheet" href="../blocks/facts/facts.css">
   <link rel="stylesheet" href="../blocks/callout/callout.css">
@@ -40,55 +44,6 @@
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
   <link rel="stylesheet" href="../core/design.css">
-  <style>
-    /* The diff's own layout, the same as the review's: the section takes the whole width next to the list,
-       Previous / Next stay at the bottom of the window. */
-    .diff-page {
-      display: flex;
-      min-height: 100%;
-      flex-direction: column;
-    }
-
-    .diff {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      gap: 20px;
-      padding: 32px 24px 24px;
-    }
-
-    .diff-prose {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-      max-width: 90ch;
-    }
-
-    .diff-prose.is-lead {
-      font-size: 17px;
-    }
-
-    .diff-prose code {
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--text-soft);
-    }
-
-    .diff-tree {
-      margin-top: var(--space-4);
-    }
-
-    .diff-send {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--space-4);
-    }
-
-    .diff-send-note {
-      color: var(--text-muted);
-    }
-  </style>
 </head>
 <body>
   <div id="app"></div>
@@ -98,10 +53,12 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/tag/tag.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
@@ -110,6 +67,8 @@
   <script src="../blocks/file-tree/file-tree.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
   <script src="../blocks/pager/pager.js"></script>
+  <script src="../blocks/section-page/section-page.js"></script>
+  <script src="../blocks/prose/prose.js"></script>
   <script src="../blocks/card/card.js"></script>
   <script src="../blocks/facts/facts.js"></script>
   <script src="../blocks/callout/callout.js"></script>
@@ -136,6 +95,8 @@
 
     const html = ui.html;
     const TASK_TITLE = "Fix importer crash";
+    /** The AI the task works with. */
+    const AI_NAME = "Claude";
     const PAGE = "diff.html";
     const TASK_PAGE = "task.html";
     const IMPORTER_FILE = "Source/Import/Importer.cpp";
@@ -167,6 +128,8 @@
     const EXPLAINED_STATES = ["brief", "step", "finish-empty"];
 
     const NOTE_PLACEHOLDER = "Anything Claude should know about the whole change.";
+    const SEND_NOTE = "Claude makes the fixes in the Fix step. Then this diff opens again with all the task's changes.";
+    const FINISH_NOTE = "The diff step ends and the task goes on.";
 
     function hrefOf(stateId) {
       return stateId ? PAGE + "?state=" + stateId : PAGE;
@@ -178,16 +141,13 @@
 
     // --- the side list ---
 
-    /** Files (only the code, no AI, ready at once) or Explanation (Claude's walk-through, only when asked). */
-    function readingSwitch(isFiles, isExplained) {
-      return ui.use("toggle-group", {
-        label: "How to read the diff",
-        small: true,
-        items: [
-          { label: "Files", pressed: isFiles, href: hrefOf(""), tip: "Only the changed files" },
-          { label: "Explanation", pressed: !isFiles, href: hrefOf(isExplained ? "brief" : "explain"), tip: "Claude's walk-through, step by step" }
-        ]
-      });
+    /** The switch on top of the list; Explanation leads to the explanation once it is written, else to the offer. */
+    function views(isFiles, isExplained) {
+      return {
+        current: isFiles ? "files" : "explanation",
+        filesHref: hrefOf(""),
+        explanationHref: hrefOf(isExplained ? "brief" : "explain")
+      };
     }
 
     function sectionState(key, stateId) {
@@ -218,7 +178,8 @@
 
     function explainedList(stateId) {
       return ui.use("section-list", {
-        top: readingSwitch(false, true),
+        views: views(false, true),
+        ai: AI_NAME,
         drafts: draftsCount(stateId),
         draftsHref: hrefOf("finish"),
         entries: [
@@ -246,7 +207,9 @@
       const current = stateId === "finish" ? undefined : IMPORTER_FILE;
 
       return ui.use("section-list", {
-        top: html`${readingSwitch(true, false)}<div class="diff-tree">${ui.use("file-tree", { files: CHANGED_FILES, current: current })}</div>`,
+        views: views(true, false),
+        files: { files: CHANGED_FILES, current: current },
+        ai: AI_NAME,
         drafts: draftsCount(stateId),
         draftsHref: hrefOf("finish")
       });
@@ -254,7 +217,7 @@
 
     /** Nothing explained yet: the list has no sections, only the switch and the drafts. */
     function offerList() {
-      return ui.use("section-list", { top: readingSwitch(false, false), drafts: 2, draftsHref: hrefOf("finish") });
+      return ui.use("section-list", { views: views(false, false), ai: AI_NAME, drafts: 2, draftsHref: hrefOf("finish") });
     }
 
     function sideList(stateId) {
@@ -265,12 +228,16 @@
       return EXPLAINED_STATES.indexOf(stateId) === -1 ? filesList(stateId) : explainedList(stateId);
     }
 
+    /** Previous and Next: the files on Files, the sections on the explanation; none on the offer to explain. */
     function pager(stateId) {
+      if (stateId === "explain") {
+        return undefined;
+      }
       if (stateId === "") {
-        return ui.use("pager", { previous: { label: DIALOG_FILE, href: "#" }, next: { label: TESTS_FILE, href: "#" } });
+        return { previous: { label: DIALOG_FILE, href: "#" }, next: { label: TESTS_FILE, href: "#" } };
       }
       if (stateId === "finish") {
-        return ui.use("pager", { previous: { label: TESTS_FILE, href: "#" } });
+        return { previous: { label: TESTS_FILE, href: "#" } };
       }
       const shown = READING_ORDER.filter(function (entry) {
         return entry.state !== undefined;
@@ -282,7 +249,7 @@
         return entry ? { label: entry.label, href: hrefOf(entry.state) } : undefined;
       };
 
-      return ui.use("pager", { previous: link(shown[index - 1]), next: link(shown[index + 1]) });
+      return { previous: link(shown[index - 1]), next: link(shown[index + 1]) };
     }
 
     // --- the sections ---
@@ -314,7 +281,7 @@
     }
 
     function importerCode(withThreads) {
-      return ui.use("code-view", { path: IMPORTER_FILE, comments: true, lines: importerLines(withThreads) });
+      return ui.use("code-view", { path: IMPORTER_FILE, comments: true, ai: AI_NAME, lines: importerLines(withThreads) });
     }
 
     function filesSection() {
@@ -333,11 +300,13 @@
     }
 
     function briefSection() {
-      const prose = html`
-        <div class="diff-prose is-lead">
-          <p>The importer crashed when the asset path was empty. It now stops before reading and shows an error.</p>
-          <p>The import dialog shows that error next to the path field. A new test covers the empty path.</p>
-        </div>`;
+      const prose = ui.use("prose", {
+        lead: true,
+        paragraphs: [
+          "The importer crashed when the asset path was empty. It now stops before reading and shows an error.",
+          "The import dialog shows that error next to the path field. A new test covers the empty path."
+        ]
+      });
       const about = ui.use("card", {
         title: "About this task",
         body: ui.use("facts", {
@@ -358,22 +327,26 @@
       return html`
         ${ui.use("page-header", { eyebrow: "Step 3.1 · The changes", title: "The importer refuses an empty path", divider: true })}
         ${ui.use("callout", { text: "An empty path now stops the import with an error instead of a crash." })}
-        <div class="diff-prose"><p><code>Load</code> checks the path first. Before, <code>ReadAsset</code> got an empty path and crashed.</p></div>
+        ${ui.use("prose", { paragraphs: [html`<code>Load</code> checks the path first. Before, <code>ReadAsset</code> got an empty path and crashed.`] })}
         ${importerCode(true)}`;
-    }
-
-    function noteField() {
-      return ui.use("card", {
-        title: "A note for the whole change (optional)",
-        body: html`<div data-diff-note>${ui.use("field", { kind: "textarea", rows: 3, placeholder: NOTE_PLACEHOLDER })}</div>`
-      });
     }
 
     /** With comments the diff goes back to Claude; without, it is done and the task goes on. */
     function finishButton(isSend) {
       return isSend
-        ? ui.use("button", { label: "Send to Claude", icon: "paper-plane", look: "primary", attrs: html`data-diff-send` })
-        : ui.use("button", { label: "Looks good, finish", icon: "check", look: "primary", href: TASK_PAGE + "?state=done" });
+        ? { label: "Send to Claude", icon: "paper-plane", look: "primary", attrs: html`data-diff-send` }
+        : { label: "Looks good, finish", icon: "check", look: "primary", href: TASK_PAGE + "?state=done" };
+    }
+
+    /** The note for the whole change, then the button that ends the diff and what it does. */
+    function noteCard(isSend) {
+      return ui.use("card", {
+        title: "A note for the whole change (optional)",
+        body: html`
+          <div data-diff-note>${ui.use("field", { kind: "textarea", rows: 3, placeholder: NOTE_PLACEHOLDER })}</div>
+          ${ui.use("button-row", { buttons: [finishButton(isSend)], attrs: html`data-diff-finish` })}
+          <p class="muted" data-diff-send-note>${isSend ? SEND_NOTE : FINISH_NOTE}</p>`
+      });
     }
 
     function finishSection(stateId) {
@@ -390,9 +363,6 @@
           empty: "No comments. Write one on a code line, or a note below."
         })
       });
-      const note = isSend
-        ? "Claude fixes them in the Implement step. Then this diff opens again with all the task's changes."
-        : "The diff step ends and the task goes on.";
 
       return html`
         ${ui.use("page-header", {
@@ -401,11 +371,7 @@
           text: isSend ? "Send your comments to Claude as one round of fixes." : "Nothing to fix? Finish the diff.",
           divider: true
         })}
-        ${drafts}${noteField()}
-        <div class="diff-send" data-diff-finish>
-          ${finishButton(isSend)}
-          <span class="diff-send-note" data-diff-send-note>${note}</span>
-        </div>`;
+        ${drafts}${noteCard(isSend)}`;
     }
 
     const SECTIONS = {
@@ -435,11 +401,7 @@
           actions: [finish, mock.taskMenu(false)]
         },
         sidebar: sideList(stateId),
-        main: html`
-          <div class="diff-page">
-            <div class="diff">${draw(stateId)}</div>
-            ${stateId === "explain" ? "" : pager(stateId)}
-          </div>`,
+        main: ui.use("section-page", { body: draw(stateId), pager: pager(stateId) }),
         strip: { tools: mock.tools }
       });
     }
@@ -456,10 +418,8 @@
       const finish = document.querySelector("[data-diff-finish]");
       const hasDrafts = document.querySelectorAll(".draft-list-item").length > 0;
       const isSend = hasDrafts || event.target.value.trim() !== "";
-      finish.firstElementChild.outerHTML = finishButton(isSend).toString();
-      document.querySelector("[data-diff-send-note]").textContent = isSend
-        ? "Claude fixes this in the Implement step. Then this diff opens again with all the task's changes."
-        : "The diff step ends and the task goes on.";
+      finish.firstElementChild.outerHTML = ui.use("button", finishButton(isSend)).toString();
+      document.querySelector("[data-diff-send-note]").textContent = isSend ? SEND_NOTE : FINISH_NOTE;
     });
 
     document.addEventListener("click", function (event) {

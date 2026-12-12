@@ -1,16 +1,18 @@
-.setting-list + .setting-list {
-  margin-top: var(--space-6);
+/* The small heading on the left, the list's own button on the right. */
+.setting-list-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
-/* The same small heading as the side lists' groups. */
 .setting-list-heading {
-  margin: 0 0 var(--space-2);
-  color: var(--text-muted);
-  font-family: var(--font-text);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  flex: 1;
+}
+
+.setting-list-head-control {
+  display: flex;
+  margin-left: auto;
 }
 
 .setting-list-items {
@@ -39,7 +41,7 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 /* A row whose name opens its body: the whole left part is one button, with an arrow that turns when open. */
@@ -100,7 +102,7 @@
 .setting-list-warning {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--warning);
   font-size: 13px;
 }

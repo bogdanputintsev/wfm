@@ -30,6 +30,14 @@
   text-transform: lowercase;
 }
 
+.tag.is-filled {
+  padding: 0 var(--space-2);
+  border: none;
+  background: var(--text-soft);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
 .tag .icon {
   font-size: 11px;
 }

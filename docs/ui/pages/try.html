@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
@@ -31,23 +33,8 @@
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
-  <style>
-    /* One calm column next to the side list, like the task's overview. */
-    .try {
-      display: flex;
-      width: min(760px, 100% - 48px);
-      flex-direction: column;
-      gap: var(--space-5);
-      margin: var(--space-7) auto;
-    }
-
-    .try-quote {
-      padding-left: var(--space-3);
-      border-left: 2px solid var(--panel-border);
-      font-size: 15px;
-    }
-  </style>
 </head>
 <body>
   <div id="app"></div>
@@ -57,10 +44,13 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/app-frame/app-frame.js"></script>
+  <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
   <script src="../blocks/page-header/page-header.js"></script>
@@ -88,36 +78,27 @@
     const html = ui.html;
     const TASK_TITLE = "Fix importer crash";
     const BRANCH = "wfm/fix-importer-crash";
-    const TASK_PAGE = "task.html";
     const STEP_NAME = "Try it yourself";
     /** The step this one sends the work back to: the workflow's "If it finds a problem, go back to". */
-    const BACK_TO = "Implement";
-    const SEND_DELAY_MS = 600;
+    const BACK_TO = "Fix";
 
     const OPEN_TASK = { title: TASK_TITLE, detail: "Waits for you to try it", state: "needs-you", stateLabel: "Needs you" };
 
-    /** The step crumb's menu: this task's steps, the open one marked. */
-    const STEPS_MENU = [
-      { label: "Overview", icon: "list-check", href: TASK_PAGE },
-      { separator: true },
-      { label: "Implement", detail: "Done", href: "implement.html" },
-      { label: "Diff", detail: "Done", href: "diff.html" },
-      { label: STEP_NAME, detail: "Needs you", current: true }
-    ];
+    const STEPS_MENU = mock.taskStepsMenu(STEP_NAME, { Fix: "Done", "Try it yourself": "Needs you", Diff: "Not started" });
 
     /** Round 2 adds an item for the user's note from round 1. */
     const ROUND_TWO_ITEMS = [
-      { text: "Type only spaces in the asset path and press Import. The same error should show.", tag: { label: "New" } }
+      { text: "Leave the path empty, click outside the field, then press Import. The error should stay, and nothing should crash.", tag: { label: "New" } }
     ].concat(mock.tryItems);
 
-    const USER_NOTE = "Import still crashes when the path is only spaces.";
+    const USER_NOTE = mock.tryNote;
 
     /** Whether the game was started from this page (the mock's Run). */
     let isGameRunning = false;
 
     function header(stateId) {
       return ui.use("page-header", {
-        eyebrow: stateId === "again" ? "Fix a bug · Step 3 · Round 2" : "Fix a bug · Step 3",
+        eyebrow: stateId === "again" ? "Fix a bug · Step 2 · Round 2" : "Fix a bug · Step 2",
         title: STEP_NAME,
         text: "Try these by hand, then say how it went.",
         meta: [
@@ -131,7 +112,7 @@
     function noteCard() {
       return ui.use("card", {
         title: "Your note from round 1",
-        body: html`<p class="try-quote">${USER_NOTE}</p>`
+        body: html`<p>${USER_NOTE}</p>`
       });
     }
 
@@ -165,7 +146,7 @@
         ? ui.use("request", { field: Object.assign({ value: USER_NOTE }, noteField), buttons: [sendBack] })
         : ui.use("request", {
           buttons: [
-            { label: "Done, it works", icon: "check", look: "primary", href: TASK_PAGE + "?state=done" },
+            { label: "Done, it works", icon: "check", look: "primary", href: "diff.html" },
             { label: "Still broken", follow: true }
           ],
           follow: { field: noteField, buttons: [sendBack] }
@@ -186,13 +167,14 @@
         },
         sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(OPEN_TASK) }),
         main: html`
-          <div class="try">
-            ${header(stateId)}
-            ${stateId === "again" ? noteCard() : ""}
-            ${tryCard(stateId)}
-            ${startCard()}
-            ${answerCard(stateId)}
-          </div>`,
+          ${ui.use("column", {
+            body: html`
+              ${header(stateId)}
+              ${stateId === "again" ? noteCard() : ""}
+              ${tryCard(stateId)}
+              ${startCard()}
+              ${answerCard(stateId)}`
+          })}`,
         strip: { tools: mock.tools }
       });
     }
@@ -213,10 +195,10 @@
       const send = event.target.closest("[data-try-send]");
       if (send) {
         send.disabled = true;
-        send.querySelector(".button-label").textContent = "Sending…";
+        send.querySelector(".button-label").textContent = "Sending...";
         window.setTimeout(function () {
-          window.location.href = "implement.html?state=fixing";
-        }, SEND_DELAY_MS);
+          window.location.href = "implement.html?state=fixing-try";
+        }, mock.sendDelayMs);
       }
     });
   </script>

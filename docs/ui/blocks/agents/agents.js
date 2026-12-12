@@ -7,7 +7,8 @@
  *            helper: an agent the main agent started;
  *            body: what waits for the user from this agent (HTML, usually blocks/request), right under its row;
  *            href: the agent's own log (the row is a link); current: the agent whose log is open
- *   stacked  what each agent does goes under its name, for a narrow column (the implement page's agent list)
+ *   title    a small heading over the list ("Agents" in the implement page's side list)
+ * In a narrow place (the side list) what each agent does goes under its name by itself.
  * An agent that asks something or fails keeps its place in the list, so the others stay visible.
  */
 (function () {
@@ -15,7 +16,7 @@
 
   const html = ui.html;
 
-  function row(agent, isStacked) {
+  function row(agent) {
     const classes = ["agents-item"];
     if (agent.helper) {
       classes.push("is-helper");
@@ -29,7 +30,7 @@
       <span class="agents-doing" data-tip-if-cut>${agent.doing}</span>`;
     const inside = html`
       ${ui.use("status", { state: agent.state, label: agent.stateLabel || agent.state })}
-      ${isStacked ? html`<span class="agents-text">${text}</span>` : text}`;
+      <span class="agents-text">${text}</span>`;
     const line = agent.href
       ? html`<a class="agents-row${agent.current ? " is-current" : ""}" href="${agent.href}"${agent.current ? html` aria-current="page"` : ""}>${inside}</a>`
       : html`<div class="agents-row">${inside}</div>`;
@@ -42,10 +43,12 @@
   }
 
   ui.define("agents", function (data) {
-    const rows = (data.items || []).map(function (agent) {
-      return row(agent, data.stacked);
-    });
+    const rows = (data.items || []).map(row);
 
-    return html`<ul class="agents${data.stacked ? " is-stacked" : ""}">${rows}</ul>`;
+    return html`
+      <div class="agents-frame">
+        ${data.title ? html`<h2 class="agents-title small-heading">${data.title}</h2>` : ""}
+        <ul class="agents">${rows}</ul>
+      </div>`;
   });
 }());

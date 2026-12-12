@@ -74,7 +74,7 @@ Calm by default: the app never pulls the user away from what they are doing.
 
 ## The design pages
 
-- **The final look lives in `docs/ui/`** as real HTML pages, built from the old review page's own colors, fonts and Font Awesome icons. Any agent reads the exact look from the code; anyone opens the pages in a browser. How to open them, every block and every page with its states: `../ui/README.md`. Artifacts and canvases are used only to choose between options.
+- **The final look lives in `docs/ui/`** as real HTML pages, built from the old review page's own colors, fonts and Font Awesome icons. Any agent reads the exact look from the code; anyone opens the pages in a browser. How to open them and every page with its states: `../ui/README.md`; every block, color, size and rule on one page: `../ui/book/book.html`. Artifacts and canvases are used only to choose between options.
 - **Built close to the way the app will build pages**, but still look-only mocks (JavaScript templates: `ui.define` and `ui.use`; the app uses HTML templates and full names such as `wfm.blocks.code-view`, see below and `06-modules-and-folders.md`):
   - `theme/` (colors, fonts, sizes, icons), `core/` (safe templates, base styles, the design bar), `blocks/<name>/` (one block per folder: its script and its styles), `pages/` (one file per screen).
   - **Templates** escape all text; HTML comes only from templates.

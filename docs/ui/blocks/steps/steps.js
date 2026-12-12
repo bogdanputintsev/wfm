@@ -2,7 +2,7 @@
  * The steps of a task, top to bottom, joined by a thin line. The overview of a task.
  *   steps  [{ name, state, stateLabel, summary, time, page, preview, body, reason, planned, tag }]
  *          state: a blocks/status state; summary: one line of what happened;
- *          page: the step's full page (the plan, the diff), opened by its name or the full page button;
+ *          page: the step's full page (Fix, the diff), opened by its name or the full page button;
  *          preview: a short look at the step (HTML: blocks/agents, blocks/changed-files);
  *          body: what waits for the user in this step (HTML, usually blocks/request);
  *          reason: why the Auto lead picked this step, one line in its words;

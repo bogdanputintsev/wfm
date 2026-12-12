@@ -26,6 +26,7 @@
   --topbar-height: 56px;
   --sidebar-width: 280px;
   --strip-width: 52px;
+  --column-width: 760px;
 
   /* Spacing: always one of these. */
   --space-1: 4px;
@@ -46,6 +47,10 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --scrim: rgba(0, 0, 0, 0.45);
   --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.12);
+
+  /* The one focus look of every place to type: a green-tinted border and a soft ring. */
+  --focus-border: color-mix(in srgb, var(--accent) 55%, var(--panel-border));
+  --focus-ring: 0 0 0 3px var(--accent-soft);
 
   /* Motion: only where the user waits, or as a short answer to a click. */
   --motion-fast: 120ms;

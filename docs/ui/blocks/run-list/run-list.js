@@ -37,7 +37,7 @@
 
       return html`
         <section class="run-list-group">
-          <h3 class="run-list-heading"><span>${group.title}</span>${clear}</h3>
+          <h3 class="run-list-heading small-heading"><span>${group.title}</span>${clear}</h3>
           <ul class="run-list">${group.items.map(row)}</ul>
           <p class="run-list-empty muted" hidden>${data.empty || "No earlier runs."}</p>
         </section>`;

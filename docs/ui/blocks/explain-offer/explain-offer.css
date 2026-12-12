@@ -2,8 +2,3 @@
 .explain-offer {
   max-width: 640px;
 }
-
-.explain-offer-buttons {
-  display: flex;
-  gap: var(--space-2);
-}

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
@@ -18,43 +19,18 @@
   <link rel="stylesheet" href="../blocks/callout/callout.css">
   <link rel="stylesheet" href="../blocks/choices/choices.css">
   <link rel="stylesheet" href="../blocks/setting-list/setting-list.css">
+  <link rel="stylesheet" href="../blocks/status/status.css">
+  <link rel="stylesheet" href="../blocks/switch/switch.css">
+  <link rel="stylesheet" href="../blocks/skeleton/skeleton.css">
   <link rel="stylesheet" href="../core/design.css">
   <style>
     /* Setup's own layout: one narrow column, the buttons at the bottom. */
     .setup {
       display: flex;
-      width: min(600px, 100% - 48px);
+      width: min(600px, 100% - 2 * var(--space-5));
       flex-direction: column;
       gap: var(--space-5);
       margin: var(--space-7) auto;
-    }
-
-    .setup-buttons {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-2);
-    }
-
-    /* The main button is always on the right, with or without Back. */
-    .setup-buttons-main {
-      display: flex;
-      gap: var(--space-2);
-      margin-left: auto;
-    }
-
-    .setup-list-head {
-      display: flex;
-      justify-content: flex-end;
-      margin-bottom: calc(var(--space-2) * -1);
-    }
-
-    .setup-allowed {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-      color: var(--text-muted);
-      font-size: 14px;
     }
   </style>
 </head>
@@ -65,6 +41,7 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/dialog/dialog.js"></script>
   <script src="../blocks/command/command.js"></script>
@@ -74,6 +51,9 @@
   <script src="../blocks/callout/callout.js"></script>
   <script src="../blocks/choices/choices.js"></script>
   <script src="../blocks/setting-list/setting-list.js"></script>
+  <script src="../blocks/status/status.js"></script>
+  <script src="../blocks/switch/switch.js"></script>
+  <script src="../blocks/skeleton/skeleton.js"></script>
   <script src="../core/page.js"></script>
   <script>
     "use strict";
@@ -81,7 +61,10 @@
     const html = ui.html;
     const PROJECT = "MyGame";
     const FOLDER = "C:/Projects/MyGame";
-    const PAGE_COUNT = 5;
+    const PAGE_COUNT = 6;
+
+    /** The mock's state on the last page: the theme picked, and whether the browser allowed notifications. */
+    const setupState = { theme: "Dark", notificationsAllowed: false };
 
     function hrefOf(stateId) {
       return "setup.html" + (stateId ? "?state=" + stateId : "");
@@ -170,22 +153,20 @@
 
     // --- 4. Health check ---
 
-    const CHECK_AGAIN = html`<div class="setup-list-head">${ui.use("button", { label: "Check again", icon: "arrows-rotate", small: true })}</div>`;
+    const CHECK_AGAIN = ui.use("button", { label: "Check again", icon: "arrows-rotate", small: true });
 
     function healthPage() {
       return {
         step: 4, title: "Health check",
         text: "Only what you picked: git, Claude Code and GitLab. It checks again by itself when you come back to this tab.",
-        body: html`
-          ${CHECK_AGAIN}
-          ${ui.use("setting-list", { items: [
-            { title: "git", code: true, text: "Found" },
-            { title: "Claude Code", text: "Found and logged in" },
-            { title: "GitLab", text: "glab is found",
-              warning: "Not logged in to gitlab.example.com, so reviews and merge requests are off. Run this in a terminal, then check again.",
-              body: ui.use("command", { text: "glab auth login --hostname gitlab.example.com" }), open: true }
-          ] })}`,
-        back: "ai", next: { label: "Continue", href: hrefOf("look") }
+        body: ui.use("setting-list", { control: CHECK_AGAIN, items: [
+          { title: "git", code: true, text: "Found" },
+          { title: "Claude Code", text: "Found and logged in" },
+          { title: "GitLab", text: "glab is found",
+            warning: "Not logged in to gitlab.example.com, so reviews and merge requests are off. Run this in a terminal, then check again.",
+            body: ui.use("command", { text: "glab auth login --hostname gitlab.example.com" }), open: true }
+        ] }),
+        back: "ai", next: { label: "Continue", href: hrefOf("actions") }
       };
     }
 
@@ -194,34 +175,86 @@
       return {
         step: 4, title: "Health check",
         text: "wfm needs git and your AI to go on.",
-        body: html`
-          ${CHECK_AGAIN}
-          ${ui.use("setting-list", { items: [
-            { title: "git", code: true, text: "Found" },
-            { title: "Claude Code", text: "Found", warning: "Not logged in. Start claude in a terminal and log in, then check again." },
-            { title: "GitLab", text: "glab is found and logged in to gitlab.example.com" }
-          ] })}`,
+        body: ui.use("setting-list", { control: CHECK_AGAIN, items: [
+          { title: "git", code: true, text: "Found" },
+          { title: "Claude Code", text: "Found", warning: "Not logged in. Start claude in a terminal and log in, then check again." },
+          { title: "GitLab", text: "glab is found and logged in to gitlab.example.com" }
+        ] }),
         back: "ai", next: { label: "Continue", disabled: true }
       };
     }
 
-    // --- 5. Look and language ---
+    // --- 5. Actions ---
+
+    /** What a fast AI job found in CLAUDE.md, AGENTS.md and the script files; only those whose command exists are shown. */
+    const FOUND_ACTIONS = [
+      { title: "Build", command: "Scripts/Build.bat Development" },
+      { title: "Run tests", command: "Scripts/RunTests.bat {filter}" },
+      { title: "Run the game", command: "Scripts/RunGame.bat" },
+      { title: "Clean the build", command: "Scripts/Clean.bat" }
+    ];
+
+    const ACTIONS_TITLE = "Actions";
+
+    /** All on; the ones left on are saved for this project only. */
+    function actionsPage() {
+      return {
+        step: 5, title: ACTIONS_TITLE,
+        text: "Commands found in CLAUDE.md, AGENTS.md and the project's scripts. The ones you leave on are saved for "
+          + PROJECT + " only; change them any time in Settings › This project › Actions.",
+        body: ui.use("setting-list", { items: FOUND_ACTIONS.map(function (action) {
+          return {
+            title: action.title, text: html`<code>${action.command}</code>`,
+            control: ui.use("switch", { label: "Keep " + action.title, on: true })
+          };
+        }) }),
+        back: "health", next: { label: "Continue", href: hrefOf("look") }
+      };
+    }
+
+    // While the AI job reads the project, the list is a skeleton.
+    function actionsReadingPage() {
+      return {
+        step: 5, title: ACTIONS_TITLE,
+        text: "Looking in CLAUDE.md, AGENTS.md and the project's scripts for commands you run often.",
+        body: ui.use("skeleton", { shape: "lines", lines: 4 }),
+        back: "health", next: { label: "Continue", href: hrefOf("look") }
+      };
+    }
+
+    function actionsNonePage() {
+      return {
+        step: 5, title: ACTIONS_TITLE,
+        text: "No commands found in CLAUDE.md, AGENTS.md or the project's scripts. You can add actions any time in Settings › This project › Actions.",
+        back: "health", next: { label: "Continue", href: hrefOf("look") }
+      };
+    }
+
+    // --- 6. Look and language ---
+
+    /** Allow asks the browser; once it answers yes, the row only says so. */
+    function notificationsRow() {
+      const row = { title: "Notifications", text: "When a task needs you while wfm is in the background. The browser asks you to allow them." };
+      if (setupState.notificationsAllowed) {
+        row.status = { state: "done", label: "Allowed" };
+      } else {
+        row.control = ui.use("button", { label: "Allow", icon: "bell", small: true, attrs: html`data-allow-notifications` });
+      }
+
+      return row;
+    }
 
     function lookPage() {
       return {
-        step: 5, title: "Look, language and notifications",
+        step: 6, title: "Look, language and notifications",
         text: "The page changes as you pick. You can change these any time in Settings.",
         body: ui.use("setting-list", { items: [
-          { title: "Theme", control: html`<span data-theme-choice>${choice("Dark", ["Dark", "Light", "Like the system"])}</span>` },
+          { title: "Theme", control: html`<span data-theme-choice>${choice(setupState.theme, ["Dark", "Light", "Like the system"])}</span>` },
           { title: "Page language", control: choice("English", ["English"]) },
           { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) },
-          {
-            title: "Notifications",
-            text: "When a task needs you while wfm is in the background. The browser asks you to allow them.",
-            control: html`<span data-allow-notifications>${ui.use("button", { label: "Allow", icon: "bell", small: true })}</span>`
-          }
+          notificationsRow()
         ] }),
-        back: "health", next: { label: "Open " + PROJECT, icon: "arrow-right", href: "home.html?state=empty" }
+        back: "actions", next: { label: "Open " + PROJECT, icon: "arrow-right", href: "home.html?state=empty" }
       };
     }
 
@@ -244,22 +277,29 @@
       },
       health: healthPage,
       "health-blocked": healthBlockedPage,
+      "actions-reading": actionsReadingPage,
+      actions: actionsPage,
+      "actions-none": actionsNonePage,
       look: lookPage
     };
 
+    /** Back, then Not now, then the main button, in one row on the right: the main button sits at the outer edge. */
     function buttons(page) {
-      if (!page.next && !page.quiet) {
+      if (!page.next) {
         return "";
       }
-      const back = page.back !== undefined
-        ? ui.use("button", { label: "Back", look: "ghost", href: hrefOf(page.back) })
-        : "";
-      const quiet = page.quiet ? ui.use("button", { label: page.quiet.label, look: "ghost", href: page.quiet.href }) : "";
-      const next = page.next.disabled
-        ? ui.use("button", { label: page.next.label, look: "primary", attrs: html`disabled` })
-        : ui.use("button", { label: page.next.label, icon: page.next.icon, iconAfter: true, look: "primary", href: page.next.href });
+      const row = [];
+      if (page.back !== undefined) {
+        row.push({ label: "Back", look: "ghost", href: hrefOf(page.back) });
+      }
+      if (page.quiet) {
+        row.push({ label: page.quiet.label, look: "ghost", href: page.quiet.href });
+      }
+      row.push(page.next.disabled
+        ? { label: page.next.label, look: "primary", attrs: html`disabled` }
+        : { label: page.next.label, icon: page.next.icon, iconAfter: true, look: "primary", href: page.next.href });
 
-      return html`<div class="setup-buttons">${back}<span class="setup-buttons-main">${quiet}${next}</span></div>`;
+      return ui.use("button-row", { buttons: row, end: true });
     }
 
     function setupPage(stateId) {
@@ -286,11 +326,9 @@
 
     // Allow asks the browser; the mock shows the answer as if the user said yes.
     document.addEventListener("click", function (event) {
-      const allow = event.target.closest("[data-allow-notifications] .button");
-      if (allow) {
-        const holder = allow.closest("[data-allow-notifications]");
-        holder.classList.add("setup-allowed");
-        holder.innerHTML = ui.use("status", { state: "done", label: "Allowed" }).toString() + "Allowed";
+      if (event.target.closest("[data-allow-notifications]")) {
+        setupState.notificationsAllowed = true;
+        ui.redraw("look");
       }
     });
 
@@ -299,6 +337,7 @@
       if (!themeItem) {
         return;
       }
+      setupState.theme = themeItem.dataset.value;
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.dataset.theme = THEME_OF_CHOICE[themeItem.dataset.value] || (prefersDark ? "dark" : "light");
     });

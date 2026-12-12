@@ -24,7 +24,7 @@
       return html`<li class="menu-separator" role="separator"></li>`;
     }
     if (item.heading) {
-      return html`<li class="menu-heading">${item.heading}</li>`;
+      return html`<li class="menu-heading small-heading">${item.heading}</li>`;
     }
     const classes = ["menu-item"];
     if (item.current) {

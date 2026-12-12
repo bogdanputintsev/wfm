@@ -1,0 +1,17 @@
+/* Not wider than a comfortable line. */
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 90ch;
+}
+
+.prose.is-lead {
+  font-size: 17px;
+}
+
+.prose code {
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--text-soft);
+}

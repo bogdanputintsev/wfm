@@ -6,13 +6,15 @@
  *             type: "same" | "added" | "removed" | "gap" (lines not shown; code says how many);
  *             threads: HTML under the line (blocks/thread)
  *   comments  the lines can be commented on and asked about: two small buttons show on the line under the mouse
- *   header    false: no header (the file's name is shown elsewhere, as in All changes)
+ *   ai        the AI's name ("Claude"), for the button that asks it about a line
  * The real app draws the code with its code editor; this mock draws plain lines with a few syntax colors.
  */
 (function () {
   "use strict";
 
   const html = ui.html;
+  /** Used when a page does not say which AI it is. */
+  const DEFAULT_AI_NAME = "the AI";
   const SIGN_OF = { added: "+", removed: "−", same: "", gap: "" };
   // A few C++ words, enough for the mock's syntax colors.
   const TOKEN_PATTERN = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(\d+)\b|\b(if|else|return|void|int|bool|const|class|public|private|throw|auto|for|while|struct|true|false|nullptr|std|static_cast)\b/g;
@@ -36,15 +38,15 @@
     return parts;
   }
 
-  function lineActions() {
+  function lineActions(aiName) {
     return html`
       <span class="code-line-actions">
-        ${ui.use("button", { label: "Comment on this line", icon: "comment", iconOnly: true, small: true, attrs: html`data-line-comment` })}
-        ${ui.use("button", { label: "Ask Claude about this line", icon: "robot", iconOnly: true, small: true, attrs: html`data-line-ask` })}
+        ${ui.use("button", { label: "Comment on this line", icon: "comment", iconOnly: true, small: true, floating: true, tint: "comment", attrs: html`data-line-comment` })}
+        ${ui.use("button", { label: "Ask " + aiName + " about this line", icon: "robot", iconOnly: true, small: true, floating: true, tint: "ai", attrs: html`data-line-ask` })}
       </span>`;
   }
 
-  function line(codeLine, hasComments) {
+  function line(codeLine, data) {
     if (codeLine.type === "gap") {
       return html`<div class="code-gap">${ui.icon("ellipsis")}<span>${codeLine.code}</span></div>`;
     }
@@ -56,7 +58,7 @@
         <span class="code-number">${codeLine.new || ""}</span>
         <span class="code-sign">${SIGN_OF[codeLine.type || "same"]}</span>
         <span class="code-text">${highlight(codeLine.code)}</span>
-        ${hasComments ? lineActions() : ""}
+        ${data.comments ? lineActions(data.ai || DEFAULT_AI_NAME) : ""}
       </div>
       ${threads}`;
   }
@@ -75,12 +77,12 @@
 
   ui.define("code-view", function (data) {
     const lines = (data.lines || []).map(function (codeLine) {
-      return line(codeLine, data.comments);
+      return line(codeLine, data);
     });
 
     return html`
-      <section class="code-view">
-        ${data.header === false ? "" : header(data)}
+      <section class="code-view" data-ai="${data.ai || ""}">
+        ${header(data)}
         <div class="code-view-lines">${lines}</div>
       </section>`;
   });
@@ -110,7 +112,8 @@
     }
     const threads = threadsUnder(event.target.closest(".code-line"));
     const kind = commentButton ? "new" : "ask";
-    threads.insertAdjacentHTML("beforeend", ui.use("thread", { kind: kind }).toString());
+    const aiName = event.target.closest(".code-view").dataset.ai;
+    threads.insertAdjacentHTML("beforeend", ui.use("thread", { kind: kind, ai: aiName }).toString());
     threads.lastElementChild.querySelector("textarea").focus();
   });
 }());

@@ -1,0 +1,14 @@
+/* Fills the page's height, so the pager sits at the bottom even under a short section. */
+.section-page {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.section-page-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-5) var(--space-5);
+}

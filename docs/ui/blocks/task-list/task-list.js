@@ -46,7 +46,7 @@
 
       return html`
         <section class="task-list-group">
-          <h2 class="task-list-heading"><span>${group.title}</span>${clear}</h2>
+          <h2 class="task-list-heading small-heading"><span>${group.title}</span>${clear}</h2>
           <ul class="task-list-items">${group.items.map(function (item) {
             return row(item, Boolean(group.clearCount));
           })}</ul>

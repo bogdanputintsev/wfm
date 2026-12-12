@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
@@ -22,6 +23,7 @@
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
   <link rel="stylesheet" href="../blocks/facts/facts.css">
   <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
@@ -36,7 +38,7 @@
     /* Home's own layout: the start box in a calm column, a little above the middle. */
     .home {
       display: flex;
-      width: min(720px, 100% - 48px);
+      width: min(720px, 100% - 2 * var(--space-5));
       flex-direction: column;
       gap: var(--space-5);
       margin: 16vh auto var(--space-7);
@@ -56,6 +58,7 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/command/command.js"></script>
@@ -69,6 +72,7 @@
   <script src="../blocks/dialog/dialog.js"></script>
   <script src="../blocks/tag/tag.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/toggle-group/toggle-group.js"></script>
   <script src="../blocks/facts/facts.js"></script>
   <script src="../blocks/progress-line/progress-line.js"></script>
@@ -95,10 +99,11 @@
       items: [
         { label: AUTO, detail: "Talk first; it starts a workflow, or leads the work itself", current: true },
         { separator: true },
-        { label: "Quick fix", detail: "Fix (balanced) · Diff" },
-        { label: "Fix a bug, with tests", detail: "Fix (strong) · Run tests (fast) · Diff" },
-        { label: "New feature", detail: "Questions (fast) · Spec (strong) · Implement (strong) · Diff" },
+        { label: "Fix a bug", detail: "Fix (strong) · Try it yourself · Diff" },
+        { label: "New feature", detail: "Questions (balanced) · Spec (strong) · Implement (strong) · Diff" },
+        { label: "Small tweak", detail: "Implement (balanced) · Diff" },
         { label: "Review a merge request", detail: "Review (balanced)" },
+        { label: "Look at my changes", detail: "Diff of the project folder's changes" },
         { label: "Release check", detail: "Release check (fast)", disabled: true,
           tip: "Can't run: Static analysis needs pvs-studio. Set where it is in Settings › Tools." },
         { separator: true },
@@ -139,7 +144,7 @@
     ];
 
     const NOTICES = [
-      { text: "Lost the connection to wfm. Trying again…", waiting: true },
+      { text: "Lost the connection to wfm. Trying again...", waiting: true },
       { icon: "arrows-rotate", text: "An extension was updated. Restart wfm to use it.",
         buttons: [{ label: "Restart", attrs: html`data-restart` }] }
     ];
@@ -165,10 +170,13 @@
 
     // --- the mock's clicks ---
 
-    /** Workflows that don't change the project folder: the Auto chat only reads, a review works in its own copy. */
-    const READ_ONLY_WORKFLOWS = [AUTO, "Review a merge request"];
+    /** Workflows that don't change the project folder: a review works in its own copy, Look at my changes only reads. */
+    const READ_ONLY_WORKFLOWS = ["Review a merge request", "Look at my changes"];
 
-    /** Only a workflow that changes files asks when another task already writes in the project folder. */
+    /**
+     * The task starts right away. In the mock another task already writes in the project folder, so a workflow that
+     * changes files there opens with the question inside its first step, the same as when the Auto chat starts it.
+     */
     function startTask() {
       const workflow = document.querySelector(".start-box-choices > .dropdown:first-child .button-label").textContent;
       const folder = document.querySelector(".start-box .dropdown:last-child .button-label").textContent;
@@ -177,20 +185,8 @@
 
         return;
       }
-      if (folder !== "Project folder" || READ_ONLY_WORKFLOWS.includes(workflow)) {
-        window.location.href = "task.html";
-
-        return;
-      }
-      ui.showDialog({
-        title: "Another task is changing files in MyGame",
-        text: "Fix importer crash works in the project folder. Start this task in its own worktree, or wait until the other one is done.",
-        buttons: [
-          { label: "Cancel", look: "ghost" },
-          { label: "Wait" },
-          { label: "Start in a worktree", icon: "code-branch", look: "primary" }
-        ]
-      });
+      const isBusyFolder = folder === "Project folder" && !READ_ONLY_WORKFLOWS.includes(workflow);
+      window.location.href = isBusyFolder ? "task.html?state=busy" : "task.html";
     }
 
     // The level belongs to the chat, so it shows only with Auto.
@@ -200,7 +196,7 @@
         return;
       }
       const levelChoice = document.querySelector(".start-box-choices > .dropdown:nth-child(2)");
-      levelChoice.style.display = item.dataset.value === AUTO ? "" : "none";
+      levelChoice.hidden = item.dataset.value !== AUTO;
     });
 
     document.addEventListener("click", function (event) {

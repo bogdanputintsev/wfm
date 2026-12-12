@@ -11,7 +11,7 @@
 .ai-cursor::before {
   position: absolute;
   inset: 0;
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background: var(--ai);
   content: "";
   animation: ai-cursor-blink 1.2s ease-in-out infinite;
@@ -28,9 +28,9 @@
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 4px 4px 4px 0;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-small) var(--radius-small) var(--radius-small) 0;
   background: var(--ai);
   color: var(--bg);
   font-family: var(--font-text);

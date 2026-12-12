@@ -1,12 +1,14 @@
 /*
  * Settings in a box, one per row: the name and a short line on the left, the control on the right.
  * Also lists things that are set up one by one: workflows, extensions, tools.
- *   title  a small heading above the box (optional)
- *   items  [{ title, code, tags, text, warning, control, quiet, body }]
+ *   title    a small heading above the box (optional)
+ *   control  HTML on the right of the heading, above the box: the list's own button (New workflow, Check again)
+ *   items    [{ title, code, tags, text, warning, control, status, quiet, body }]
  *          title: the name; code: the name is a file or package name (fixed-width font);
  *          tags: [blocks/tag data] after the name; text: one muted line under it (text or HTML);
  *          warning: a line that says what is wrong, in amber;
  *          control: HTML on the right (a dropdown, a field, buttons);
+ *          status: { state, label } on the right instead of a control: a settled state (blocks/status and its label);
  *          quiet: greyed (turned off, or replaced by your own copy);
  *          body: HTML under the row, shown by a [data-setting-open] button in the row (a small form), hidden again by
  *          [data-setting-close]; open: the body shows from the start (what to do to fix the row);
@@ -17,6 +19,14 @@
   "use strict";
 
   const html = ui.html;
+
+  function control(item) {
+    if (item.status) {
+      return html`<div class="setting-list-control">${ui.use("status", item.status)}${item.status.label}</div>`;
+    }
+
+    return item.control ? html`<div class="setting-list-control">${item.control}</div>` : "";
+  }
 
   function row(item) {
     const tags = (item.tags || []).map(function (tag) {
@@ -44,16 +54,24 @@
       <li class="${classes.join(" ")}">
         <div class="setting-list-row">
           ${head}
-          ${item.control ? html`<div class="setting-list-control">${item.control}</div>` : ""}
+          ${control(item)}
         </div>
         ${item.body ? html`<div class="setting-list-body"${item.open ? "" : html` hidden`}>${item.body}</div>` : ""}
       </li>`;
   }
 
   ui.define("setting-list", function (data) {
+    const head = data.title || data.control
+      ? html`
+        <div class="setting-list-head">
+          ${data.title ? html`<h2 class="setting-list-heading small-heading">${data.title}</h2>` : ""}
+          ${data.control ? html`<div class="setting-list-head-control">${data.control}</div>` : ""}
+        </div>`
+      : "";
+
     return html`
       <section class="setting-list">
-        ${data.title ? html`<h2 class="setting-list-heading">${data.title}</h2>` : ""}
+        ${head}
         <ul class="setting-list-items">${(data.items || []).map(row)}</ul>
       </section>`;
   });

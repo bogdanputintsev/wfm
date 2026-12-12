@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../theme/theme.css">
   <link rel="stylesheet" href="../core/base.css">
   <link rel="stylesheet" href="../blocks/button/button.css">
+  <link rel="stylesheet" href="../blocks/button-row/button-row.css">
   <link rel="stylesheet" href="../blocks/status/status.css">
   <link rel="stylesheet" href="../blocks/dropdown/dropdown.css">
   <link rel="stylesheet" href="../blocks/command/command.css">
@@ -19,6 +20,7 @@
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
   <link rel="stylesheet" href="../blocks/field/field.css">
+  <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
   <link rel="stylesheet" href="../blocks/facts/facts.css">
   <link rel="stylesheet" href="../blocks/progress-line/progress-line.css">
@@ -37,48 +39,19 @@
     /* Settings' own layout: one calm column. */
     .settings {
       display: flex;
-      width: min(880px, 100% - 48px);
+      width: min(880px, 100% - 2 * var(--space-5));
       flex-direction: column;
       gap: var(--space-5);
       margin: var(--space-6) auto var(--space-7);
     }
 
-    /* The main button of a list, above it on the right. */
-    .settings-list-head {
-      display: flex;
-      justify-content: flex-end;
-      margin-bottom: calc(var(--space-2) * -1);
-    }
-
+    /* Forms laid out in columns: the three levels, and a step's fields two by two. */
     .settings-levels {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: var(--space-3);
     }
 
-    .settings-form-buttons {
-      display: flex;
-      gap: var(--space-2);
-    }
-
-    .settings-days {
-      width: 64px;
-    }
-
-    .settings-days .field-control {
-      padding: 4px var(--space-2);
-      text-align: right;
-    }
-
-    .settings .setting-list + .setting-list {
-      margin-top: 0;
-    }
-
-    .settings .setting-list-control .field {
-      width: 340px;
-    }
-
-    /* The workflow editor: two fields side by side, a step's number, what an agent step can use. */
     .settings-step-fields {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -86,61 +59,18 @@
       gap: var(--space-3);
     }
 
+    /* A quiet line under the steps. */
+    .settings-note {
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    /* A step's number before its name, in the step's row. */
     .settings-step-number {
       display: inline-block;
       width: 20px;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
-    }
-
-    .settings-uses {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
-    }
-
-    .settings-uses-list {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-      margin: var(--space-1) 0 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    .settings-uses-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      max-width: 280px;
-      font-size: 14px;
-    }
-
-    .settings-missing {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--warning);
-      font-size: 13px;
-    }
-
-    .settings-allowed {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-      color: var(--text-muted);
-      font-size: 14px;
-    }
-
-    .settings-empty,
-    .settings-steps-rule {
-      margin: 0;
-      color: var(--text-muted);
-      font-size: 14px;
-    }
-
-    .settings .setting-list-control .settings-days .field {
-      width: 64px;
     }
   </style>
 </head>
@@ -151,6 +81,7 @@
   <script src="../core/tooltip.js"></script>
   <script src="../core/pages.js"></script>
   <script src="../blocks/button/button.js"></script>
+  <script src="../blocks/button-row/button-row.js"></script>
   <script src="../blocks/status/status.js"></script>
   <script src="../blocks/dropdown/dropdown.js"></script>
   <script src="../blocks/command/command.js"></script>
@@ -161,6 +92,7 @@
   <script src="../blocks/dialog/dialog.js"></script>
   <script src="../blocks/tag/tag.js"></script>
   <script src="../blocks/field/field.js"></script>
+  <script src="../blocks/field-group/field-group.js"></script>
   <script src="../blocks/toggle-group/toggle-group.js"></script>
   <script src="../blocks/facts/facts.js"></script>
   <script src="../blocks/progress-line/progress-line.js"></script>
@@ -272,7 +204,7 @@
           { title: "AI writing language", text: "The language agents write in", control: choice("English", ["English"]) }
         ] })}
         ${ui.use("setting-list", { title: "The app", items: [
-          { title: "wfm 1.4", text: "Running since 09:12 on port 7300 · 2 tasks running",
+          { title: "wfm 1.4", text: html`Running since 09:12 on port 7300 · 2 tasks running · <a href="#">Support wfm</a>`,
             control: html`${button("Open the log")}${button("Stop wfm", html`data-stop-app`)}` }
         ] })}`;
     }
@@ -291,7 +223,7 @@
         };
       }
 
-      return { title: "This browser", text: "Allows notifications from wfm", control: html`<span class="settings-allowed">${ui.use("status", { state: "done", label: "Allowed" })}Allowed</span>` };
+      return { title: "This browser", text: "Allows notifications from wfm", status: { state: "done", label: "Allowed" } };
     }
 
     /** Every kind is on at first; the user turns off what they don't want. */
@@ -324,11 +256,11 @@
             return ui.use("field", { label: level, kind: "select", value: models[index], options: models });
           })}
         </div>
-        <div class="settings-form-buttons">
-          ${button("Save", html`data-setting-close`, "primary")}
-          ${button("Back to the built-in", html`data-setting-close`, "ghost")}
-          ${button("Cancel", html`data-setting-close`, "ghost")}
-        </div>`;
+        ${ui.use("button-row", { small: true, buttons: [
+          { label: "Save", look: "primary", attrs: html`data-setting-close` },
+          { label: "Back to the built-in", look: "ghost", attrs: html`data-setting-close` },
+          { label: "Cancel", look: "ghost", attrs: html`data-setting-close` }
+        ] })}`;
     }
 
     function aiGroup() {
@@ -354,7 +286,7 @@
     }
 
     function pathField(value, placeholder) {
-      return ui.use("field", { value: value, placeholder: placeholder, code: true });
+      return ui.use("field", { value: value, placeholder: placeholder, code: true, inline: true });
     }
 
     function toolsGroup() {
@@ -383,15 +315,16 @@
 
     /** The Add button and the list; where is "all" or "project", and Add puts the extension there. */
     function extensionList(where, extensions) {
-      return html`
-        <div class="settings-list-head">${button("Add extension", html`data-extension-add="${where}"`, "primary")}</div>
-        ${ui.use("setting-list", { items: extensions.map(extensionRow) })}`;
+      return ui.use("setting-list", {
+        control: button("Add extension", html`data-extension-add="${where}"`, "primary"),
+        items: extensions.map(extensionRow)
+      });
     }
 
     function extensionsGroup() {
       return extensionList("all", [
         { name: "acme", version: "2.0", text: "2 modules, 1 panel, 1 service, 1 theme",
-          removeText: "Its files are deleted from your computer. Nothing else is deleted, but the Quick fix workflow and the Lint action can't run until acme is back." },
+          removeText: "Its files are deleted from your computer. Nothing else is deleted, but the Lint action can't run until acme is back." },
         { name: "other", version: "1.1", text: "1 module", warning: "Can't run: other.modules.report needs stats-kit, which isn't added." },
         { name: "old-theme", version: "0.3", text: "1 theme · turned off", quiet: true },
         { name: "acme-wfm", version: "1.4", pip: true,
@@ -414,11 +347,9 @@
       return html`
         ${ui.use("setting-list", { items: [
           { title: "Where new tasks work", text: "A worktree keeps a task's changes apart from yours.",
-            control: choice("New worktree", ["New worktree", "Project folder"]) },
+            control: choice("Project folder", ["Project folder", "New worktree"]) },
           { title: "Run in every new worktree", text: "So the new folder is ready, for example a build.",
-            control: choice("Nothing", ["Nothing", "Build", "Run tests"]) },
-          { title: "Clean up wfm's copies after", text: "Worktrees of done tasks and copies made for reviews",
-            control: html`<span class="settings-days">${ui.use("field", { value: "14" })}</span><span>days unused</span>` }
+            control: choice("Nothing", ["Nothing", "Build", "Run tests"]) }
         ] })}
         ${ui.use("setting-list", { title: "Different for this project", items: [
           { title: "The AI wfm uses", control: choice(SAME_AS_ALL + " (Claude Code)", [SAME_AS_ALL + " (Claude Code)", "Claude Code", "Codex"], 300) },
@@ -479,7 +410,7 @@
       return {
         title: action.title, quiet: action.off,
         text: html`<code>${action.command}</code>${notes.length ? " · " + notes.join(" · ") : ""}`,
-        control: moreMenu(itemMenuItems(action))
+        control: html`<span data-action-menu="${action.title}">${moreMenu(itemMenuItems(action))}</span>`
       };
     }
 
@@ -505,16 +436,12 @@
       });
     }
 
-    const NEW_ACTION = html`<div class="settings-list-head">${button("New action", "", "primary")}</div>`;
-
     function actionList(section) {
       const own = ACTIONS.filter(function (action) {
         return action.section === section;
       });
 
-      return html`
-        ${NEW_ACTION}
-        ${ui.use("setting-list", { items: own.map(actionRow) })}`;
+      return ui.use("setting-list", { control: button("New action", "", "primary"), items: own.map(actionRow) });
     }
 
     function actionsGroup() {
@@ -536,16 +463,16 @@
     const CUSTOM_STEP = "Custom";
 
     /**
-     * What a step can be. text: one line in the Add a step menu; level: the AI level it starts at;
+     * The kinds of step (the Kind field). text: one line in the Add a step menu; level: the AI level it starts at;
      * prompt: what its Instructions for the AI box is: "job" (a custom step: the box is its whole job, so it must be filled)
      * or "extra" (optional, added to the step's own job);
      * agent: it works in the project, so it has what it can use;
      * checks: it can find a problem and send the work back (Diff with comments, Try with Still broken, a custom step that found one);
      * alone: it is the whole reason for its workflow (Review), so it can't be skipped.
      */
-    const MODULES = [
+    const STEP_KINDS = [
       { title: CUSTOM_STEP, text: "An agent does what you write: fix, build, plan, run the tests, check…", level: "strong", prompt: "job", agent: true, checks: true },
-      { title: "Questions", text: "The AI asks what it needs to know before the work; you answer or skip", level: "fast", prompt: "extra" },
+      { title: "Questions", text: "The AI asks what it needs to know before the work; you answer or skip", level: "balanced", prompt: "extra" },
       { title: "Spec", text: "You write a spec together with the AI", level: "strong", prompt: "extra" },
       { title: "Explain", text: "The AI explains a hard part of the project", level: "balanced", prompt: "extra" },
       { title: "Diff", text: "You read the changes and comment", checks: true },
@@ -571,41 +498,53 @@
 
     /**
      * Every workflow of the mock, in list order. section: "all" or "project".
-     * A step: id (only a label inside the workflow, for going back), runs (what kind of step), name (a custom step's must),
+     * A step: id (only a label inside the workflow, for going back), kind, name (a custom step's must),
      * level, instructions (a custom step's job, or extra words for the others), uses (what a custom step can use besides reading;
      * none: everything), backTo (the id of the step it goes back to; none: the nearest earlier custom step that changes files), skip.
+     * The built-in ones are those of 05-config-and-extensions.md; Auto is not a workflow on this page.
      */
     const workflows = [
-      { id: "quick-fix", section: "all", from: YOURS, title: "Quick fix", about: "A small fix the agent can make alone.",
+      { id: "security-check", section: "all", from: YOURS, title: "Security check", about: "Look at the changes for security problems.",
         steps: [
-          { id: "fix", runs: CUSTOM_STEP, name: "Fix", level: "balanced", instructions: "Make the change the task asks for." },
-          { id: "diff", runs: "Diff" }
+          { id: "check", kind: CUSTOM_STEP, name: "Check", level: "strong",
+            instructions: "Only look for security problems in the changes and list each one with its file and line.", uses: [] }
+        ] },
+      { id: "fix-bug", section: "all", from: BUILT_IN, title: "Fix a bug", about: "A bug with known steps to reproduce it.",
+        steps: [
+          { id: "fix", kind: CUSTOM_STEP, name: "Fix", level: "strong",
+            instructions: "Find the root cause before any fix: read the errors, reproduce the bug, check recent changes. "
+              + "Write a failing test first when the project has tests, then make one fix and run the tests." },
+          { id: "try", kind: "Try it yourself", level: "fast" },
+          { id: "diff", kind: "Diff" }
         ] },
       { id: "new-feature", section: "all", from: BUILT_IN, title: "New feature", about: "Something new that needs a spec first.",
         steps: [
-          { id: "questions", runs: "Questions", level: "fast", instructions: "Ask what the player sees and what can be turned off." },
-          { id: "spec", runs: "Spec", level: "strong" },
-          { id: "implement", runs: CUSTOM_STEP, name: "Implement", level: "strong",
+          { id: "questions", kind: "Questions", level: "balanced",
+            instructions: "Ask the why, the goals and what is left out; only what changes what gets built." },
+          { id: "spec", kind: "Spec", level: "strong" },
+          { id: "implement", kind: CUSTOM_STEP, name: "Implement", level: "strong",
             instructions: "Plan the work first, then build what the spec describes." },
-          { id: "diff", runs: "Diff" }
+          { id: "diff", kind: "Diff" }
         ] },
       { id: "small-tweak", section: "all", from: BUILT_IN, title: "Small tweak", about: "A small change you can say in one line.", off: true,
         steps: [
-          { id: "implement", runs: CUSTOM_STEP, name: "Implement", level: "balanced", instructions: "Make the small change the task asks for." },
-          { id: "diff", runs: "Diff" }
+          { id: "implement", kind: CUSTOM_STEP, name: "Implement", level: "balanced", instructions: "Make the small change the task asks for." },
+          { id: "diff", kind: "Diff" }
         ] },
       { id: "review", section: "all", from: BUILT_IN, title: "Review a merge request", about: "Someone else's merge request.",
-        steps: [{ id: "review", runs: "Review", level: "balanced" }] },
-      { id: "fix-bug", section: "project", from: YOURS, title: "Fix a bug, with tests", about: "A bug with known steps to reproduce it.",
+        steps: [{ id: "review", kind: "Review", level: "balanced" }] },
+      { id: "my-changes", section: "all", from: BUILT_IN, title: "Look at my changes", about: "Your own uncommitted changes in the project folder.",
+        steps: [{ id: "diff", kind: "Diff" }] },
+      { id: "fix-bug-tests", section: "project", from: YOURS, title: "Fix a bug, with tests", about: "A bug with known steps to reproduce it.",
         steps: [
-          { id: "fix", runs: CUSTOM_STEP, name: "Fix", level: "strong", instructions: "Find the root cause before you change anything, then fix it.",
+          { id: "fix", kind: CUSTOM_STEP, name: "Fix", level: "strong", instructions: "Find the root cause before you change anything, then fix it.",
             uses: [CHANGE_FILES, "Run tests"] },
-          { id: "tests", runs: CUSTOM_STEP, name: "Run tests", level: "fast",
-            instructions: "Run the tests with the Importer filter. If any fail, say which ones and why.", uses: ["Run tests"] },
-          { id: "diff", runs: "Diff" }
+          { id: "tests", kind: CUSTOM_STEP, name: "Run tests", level: "fast",
+            instructions: "Run the tests with the Importer filter. If any fail, say which ones and why.", uses: ["Run tests"], backTo: "fix" },
+          { id: "diff", kind: "Diff", backTo: "fix" }
         ] },
       { id: "release-check", section: "project", from: YOURS, extension: "release-kit", title: "Release check", about: "Before a release.",
-        steps: [{ id: "check", runs: CUSTOM_STEP, name: "Release check", level: "fast",
+        steps: [{ id: "check", kind: CUSTOM_STEP, name: "Release check", level: "fast",
           instructions: "Run Build, Run tests and Static analysis. Say what fails.", uses: ["Build", "Run tests", "Static analysis"] }] }
     ];
 
@@ -615,15 +554,15 @@
       });
     }
 
-    function moduleOf(step) {
-      return MODULES.find(function (module) {
-        return module.title === step.runs;
+    function kindOf(step) {
+      return STEP_KINDS.find(function (kind) {
+        return kind.title === step.kind;
       }) || {};
     }
 
-    /** What a step is called on the page: its own name, or what it runs. */
+    /** What a step is called on the page: its own name, or its kind. */
     function stepName(step) {
-      return step.name || step.runs;
+      return step.name || step.kind;
     }
 
     /** A workflow's row: its steps in one quiet line, and everything that can be done with it in its menu. */
@@ -642,21 +581,17 @@
     }
 
     function newWorkflowButton(section) {
-      return html`<div class="settings-list-head">${ui.use("button", { label: "New workflow", look: "primary", small: true,
-        attrs: html`data-new-workflow="${section}"` })}</div>`;
+      return button("New workflow", html`data-new-workflow="${section}"`, "primary");
     }
 
     function workflowsGroup() {
       return html`
-        ${newWorkflowButton("all")}
-        ${ui.use("setting-list", { title: YOURS, items: workflowsOf("all", YOURS).map(workflowRow) })}
+        ${ui.use("setting-list", { title: YOURS, control: newWorkflowButton("all"), items: workflowsOf("all", YOURS).map(workflowRow) })}
         ${ui.use("setting-list", { title: BUILT_IN, items: workflowsOf("all", BUILT_IN).map(workflowRow) })}`;
     }
 
     function projectWorkflowsGroup() {
-      return html`
-        ${newWorkflowButton("project")}
-        ${ui.use("setting-list", { items: workflowsOf("project").map(workflowRow) })}`;
+      return ui.use("setting-list", { control: newWorkflowButton("project"), items: workflowsOf("project").map(workflowRow) });
     }
 
     // --- the workflow editor ---
@@ -687,7 +622,7 @@
     function startEditor(stateId) {
       const params = new URLSearchParams(window.location.search);
       if (stateId === "workflow-edit") {
-        const original = findWorkflow(params.get("workflow")) || findWorkflow("fix-bug");
+        const original = findWorkflow(params.get("workflow")) || findWorkflow("fix-bug-tests");
 
         return { original: original, workflow: deepCopy(original), section: original.section };
       }
@@ -702,8 +637,8 @@
     }
 
     /** A label for a new step that no other step of the workflow has: "implement", then "implement-2". */
-    function newStepId(runs, steps) {
-      const base = runs.toLowerCase().replace(/[^a-z]+/g, "-");
+    function newStepId(kind, steps) {
+      const base = kind.toLowerCase().replace(/[^a-z]+/g, "-");
       let id = base;
       let count = 1;
       while (steps.some(function (step) {
@@ -716,12 +651,12 @@
       return id;
     }
 
-    /** A new step with the usual values for what it runs, its form open. */
-    function newStep(runs, steps) {
-      const step = { id: newStepId(runs, steps), runs: runs, isOpen: true };
-      const module = moduleOf(step);
-      if (module.level) {
-        step.level = module.level;
+    /** A new step with the usual values for its kind, its form open. */
+    function newStep(kind, steps) {
+      const step = { id: newStepId(kind, steps), kind: kind, isOpen: true };
+      const usual = kindOf(step);
+      if (usual.level) {
+        step.level = usual.level;
       }
 
       return step;
@@ -730,14 +665,14 @@
     /** Where a step can go back to: an earlier custom step that changes files. */
     function backTargets(steps, index) {
       return steps.slice(0, index).filter(function (earlier) {
-        return moduleOf(earlier).agent && canUse(earlier, CHANGE_FILES);
+        return kindOf(earlier).agent && canUse(earlier, CHANGE_FILES);
       });
     }
 
     /** The step it goes back to when it finds a problem: the one picked, or else the nearest earlier custom step that changes files. */
     function backTargetOf(steps, index) {
       const step = steps[index];
-      if (!moduleOf(step).checks) {
+      if (!kindOf(step).checks) {
         return null;
       }
       const targets = backTargets(steps, index);
@@ -770,7 +705,7 @@
     function stepSummary(step, steps) {
       const parts = [];
       if (step.name) {
-        parts.push(step.runs);
+        parts.push(step.kind);
       }
       if (step.level) {
         parts.push(step.level);
@@ -778,7 +713,7 @@
       if (step.instructions) {
         parts.push(shortInstructions(step.instructions));
       }
-      if (moduleOf(step).agent) {
+      if (kindOf(step).agent) {
         parts.push(usesSummary(step));
       }
       const target = backTargetOf(steps, steps.indexOf(step));
@@ -801,7 +736,7 @@
 
     /** The box with the words for the AI: a custom step's whole job, or extra words for the other steps. */
     function instructionsField(step, index) {
-      const isJob = moduleOf(step).prompt === "job";
+      const isJob = kindOf(step).prompt === "job";
       const hint = isJob
         ? "What this step does. wfm adds the task, the earlier steps' work and the safety rules itself."
         : "Optional. Added to what this step already does.";
@@ -815,10 +750,10 @@
       </div>`;
     }
 
-    /** The kinds of step, for Add a step and for the Runs field. current: the one picked now. */
-    function runItems(current) {
-      return MODULES.map(function (module) {
-        return { label: module.title, detail: module.text, current: module.title === current };
+    /** The kinds of step, for Add a step and for the Kind field. current: the one picked now. */
+    function kindItems(current) {
+      return STEP_KINDS.map(function (kind) {
+        return { label: kind.title, detail: kind.text, current: kind.title === current };
       });
     }
 
@@ -835,38 +770,26 @@
       return step.uses.length ? "can use only: " + step.uses.join(", ").toLowerCase() : "only reads";
     }
 
-    function usesList(step, index) {
+    function usesField(step, index) {
       // Read is always on: a step that can't read can't do anything.
-      const read = html`
-        <li class="settings-uses-row">
-          <span>Read</span>
-          ${ui.use("switch", { label: "Read is always on", on: true, locked: true })}
-        </li>`;
-      const rows = usableThings(editor.section).map(function (thing) {
-        return html`
-          <li class="settings-uses-row" data-step-field="uses" data-step="${index}" data-thing="${thing}">
-            <span>${thing}</span>
-            ${ui.use("switch", { label: thing, on: canUse(step, thing) })}
-          </li>`;
+      const read = { label: "Read", on: true, locked: true };
+      const things = usableThings(editor.section).map(function (thing) {
+        return { label: thing, on: canUse(step, thing), attrs: html`data-step-field="uses" data-step="${index}" data-thing="${thing}"` };
       });
 
-      return html`
-        <div class="settings-uses">
-          <span class="field-label">What it can use</span>
-          <ul class="settings-uses-list">${read}${rows}</ul>
-        </div>`;
+      return ui.use("field", { label: "What it can use", kind: "switches", switches: [read].concat(things) });
     }
 
     /** A step's form, under its row: only what fits its kind. */
     function stepForm(step, index, steps) {
-      const module = moduleOf(step);
-      const isJob = module.prompt === "job";
+      const kind = kindOf(step);
+      const isJob = kind.prompt === "job";
       const target = backTargetOf(steps, index);
       // Every step that checks has the same choice, when an earlier custom step changes files.
       const backTo = target
         ? stepSelect("back", index, "If it finds a problem, go back to", stepName(target), backTargets(steps, index).map(stepName))
         : "";
-      const skip = module.alone
+      const skip = kind.alone
         ? ""
         : html`<div data-step-field="skip" data-step="${index}">
           ${ui.use("field", { label: "Skip it when", value: step.skip, placeholder: "Never skipped",
@@ -876,17 +799,14 @@
       return html`
         <div class="settings-step-fields">
           <div data-step-field="name" data-step="${index}">
-            ${ui.use("field", { label: "Name", value: step.name, placeholder: isJob ? "For example: Fix" : step.runs,
+            ${ui.use("field", { label: "Name", value: step.name, placeholder: isJob ? "For example: Fix" : step.kind,
               hint: isJob ? "Shown in the task's steps." : "Optional." })}
           </div>
-          <div class="field" data-step-field="runs" data-step="${index}">
-            <span class="field-label">Kind</span>
-            ${ui.use("dropdown", { button: { label: step.runs }, items: runItems(step.runs), choose: true, stretch: true })}
-          </div>
-          ${module.level ? stepSelect("level", index, "Level", step.level, LEVELS) : ""}
+          ${stepSelect("kind", index, "Kind", step.kind, kindItems(step.kind))}
+          ${kind.level ? stepSelect("level", index, "Level", step.level, LEVELS) : ""}
         </div>
-        ${module.prompt ? instructionsField(step, index) : ""}
-        ${module.agent ? usesList(step, index) : ""}
+        ${kind.prompt ? instructionsField(step, index) : ""}
+        ${kind.agent ? usesField(step, index) : ""}
         ${backTo}
         ${skip}`;
     }
@@ -901,6 +821,7 @@
       return {
         title: html`<span class="settings-step-number">${index + 1}</span><span class="settings-step-name">${stepName(step)}</span>`,
         text: stepSummary(step, steps),
+        warning: editor.tried && isUnfinished(step) ? "Give it a name and instructions." : "",
         control: html`<span data-step-menu="${index}">${menu}</span>`,
         body: stepForm(step, index, steps),
         toggle: true,
@@ -911,53 +832,53 @@
     function addStepMenu() {
       return html`<div data-add-step>${ui.use("dropdown", {
         button: { label: "Add a step", icon: "plus", small: true },
-        items: runItems(""),
+        items: kindItems(""),
         width: 340
       })}</div>`;
     }
 
-    /** What stops Save, said under the buttons once Save was clicked. */
-    function missingText(workflow) {
-      if (!workflow.title.trim()) {
-        return "Give it a name.";
-      }
+    /** A custom step without its name or its job: Save waits for them. */
+    function isUnfinished(step) {
+      return kindOf(step).prompt === "job" && (!step.name || !step.instructions);
+    }
 
+    /** Whether Save can go on: a name, at least one step, and every custom step finished. */
+    function canSave(workflow) {
+      return Boolean(workflow.title.trim()) && workflow.steps.length > 0 && !workflow.steps.some(isUnfinished);
+    }
+
+    /** The steps in a straight line; with none yet, one row says how to start. Once Save was clicked, what is missing is said where it is. */
+    function stepList(workflow) {
       if (!workflow.steps.length) {
-        return "Add at least one step.";
+        return ui.use("setting-list", { title: "Steps", items: [{
+          title: "No steps yet", text: "Add the first one; steps run one after another.",
+          warning: editor.tried ? "Add at least one step." : ""
+        }] });
       }
-      const unfinished = workflow.steps.some(function (step) {
-        return moduleOf(step).prompt === "job" && (!step.name || !step.instructions);
-      });
 
-      return unfinished ? "Give every custom step a name and instructions." : "";
+      return html`
+        <div data-steps>${ui.use("setting-list", { title: "Steps", items: workflow.steps.map(stepRow) })}</div>
+        <p class="settings-note">Steps run one after another. A step that finds a problem sends the work back to the step you pick, and it runs forward again from there.</p>`;
     }
 
     function workflowEditor() {
       const workflow = editor.workflow;
-      const missing = editor.tried ? missingText(workflow) : "";
-      const steps = workflow.steps.length
-        ? html`<div data-steps>${ui.use("setting-list", { title: "Steps", items: workflow.steps.map(stepRow) })}</div>`
-        : html`<p class="settings-empty">No steps yet. Add the first one; steps run one after another.</p>`;
-      const rule = workflow.steps.length
-        ? html`<p class="settings-steps-rule">Steps run one after another. A step that finds a problem sends the work back to the step you pick, and it runs forward again from there.</p>`
-        : "";
+      const nameMissing = editor.tried && !workflow.title.trim();
 
       return html`
         <div data-workflow-field="title">
-          ${ui.use("field", { label: "Name", value: workflow.title, placeholder: "For example: Fix a bug" })}
+          ${ui.use("field", { label: "Name", value: workflow.title, placeholder: "For example: Fix a bug", warning: nameMissing ? "Give it a name." : "" })}
         </div>
         <div data-workflow-field="about">
           ${ui.use("field", { label: "When to use it", value: workflow.about, placeholder: "For example: a bug with known steps to reproduce it",
             hint: "One line. Auto on Home reads it to pick a workflow for what you write." })}
         </div>
-        ${steps}
-        ${rule}
+        ${stepList(workflow)}
         ${addStepMenu()}
-        <div class="settings-form-buttons">
-          ${ui.use("button", { label: "Save", look: "primary", attrs: html`data-save-workflow` })}
-          ${ui.use("button", { label: "Cancel", look: "ghost", attrs: html`data-cancel-workflow` })}
-          ${missing ? html`<span class="settings-missing">${ui.icon("circle-exclamation")}${missing}</span>` : ""}
-        </div>`;
+        ${ui.use("button-row", { buttons: [
+          { label: "Save", look: "primary", attrs: html`data-save-workflow` },
+          { label: "Cancel", look: "ghost", attrs: html`data-cancel-workflow` }
+        ] })}`;
     }
 
     /** The editor's page: its title, where it saves, and the list it belongs to. */
@@ -1114,6 +1035,26 @@
       }
     }
 
+    function findAction(title) {
+      return ACTIONS.find(function (action) {
+        return action.title === title;
+      });
+    }
+
+    /** A pick in an action's `...` menu. Edit and Make a copy open the action's form in the Actions panel. */
+    function actionMenu(action, choice) {
+      if (choice === "Turn off" || choice === "Turn on") {
+        action.off = choice === "Turn off";
+        redrawInPlace();
+      }
+      if (choice === "Delete") {
+        ui.confirm({ title: "Delete " + action.title + "?", text: "Workflows that use it can't run it any more.", yes: "Delete" }, function () {
+          ACTIONS.splice(ACTIONS.indexOf(action), 1);
+          redrawInPlace();
+        });
+      }
+    }
+
     /** Which step form is open now: a click on a step's name opens or closes it without drawing the page again. */
     function rememberOpenSteps() {
       const items = document.querySelectorAll("[data-steps] .setting-list-item");
@@ -1136,13 +1077,13 @@
       redrawInPlace();
     }
 
-    /** A pick from a list in a step's form. A step that runs something else starts again with that one's usual values. */
+    /** A pick from a list in a step's form. A step of another kind starts again with that kind's usual values. */
     function changeStep(holder, value) {
       const steps = editor.workflow.steps;
       const index = Number(holder.dataset.step);
       const step = steps[index];
       const field = holder.dataset.stepField;
-      if (field === "runs") {
+      if (field === "kind") {
         const changed = newStep(value, steps);
         changed.id = step.id;
         ["name", "instructions", "skip", "backTo"].forEach(function (kept) {
@@ -1150,7 +1091,7 @@
             changed[kept] = step[kept];
           }
         });
-        if (moduleOf(changed).alone) {
+        if (kindOf(changed).alone) {
           delete changed.skip;
         }
         steps[index] = changed;
@@ -1190,7 +1131,7 @@
 
     function saveWorkflow() {
       const workflow = editor.workflow;
-      if (missingText(workflow)) {
+      if (!canSave(workflow)) {
         editor.tried = true;
         redrawInPlace();
 
@@ -1258,6 +1199,12 @@
       const listItem = event.target.closest("[data-workflow-menu] .menu-item");
       if (listItem && listItem.getAttribute("aria-disabled") !== "true") {
         workflowMenu(findWorkflow(listItem.closest("[data-workflow-menu]").dataset.workflowMenu), listItem.dataset.value);
+
+        return;
+      }
+      const actionItem = event.target.closest("[data-action-menu] .menu-item");
+      if (actionItem && actionItem.getAttribute("aria-disabled") !== "true") {
+        actionMenu(findAction(actionItem.closest("[data-action-menu]").dataset.actionMenu), actionItem.dataset.value);
 
         return;
       }

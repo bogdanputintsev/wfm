@@ -4,6 +4,8 @@
  *   icon      a Font Awesome name; iconAfter puts it after the words
  *   look      "primary" (one per screen at most) | "secondary" (default) | "ghost" | "danger"
  *   small     a smaller button, for rows and cards
+ *   floating  it floats over the page (Jump to the latest, a code line's buttons): the panel's color and the floating shadow
+ *   tint      "comment" | "ai": the icon in the color of your comments or of the AI (a code line's Comment and Ask)
  *   iconOnly  a round button with only the icon
  *   tip       a tooltip; for iconOnly buttons the label is used
  *   attrs     extra attributes, for example "data-close" (already safe HTML from ui.html)
@@ -19,6 +21,12 @@
     const classes = ["button", "is-" + (data.look || "secondary")];
     if (data.small) {
       classes.push("is-small");
+    }
+    if (data.floating) {
+      classes.push("is-floating");
+    }
+    if (data.tint) {
+      classes.push("is-tint-" + data.tint);
     }
     const menuAttrs = data.menu ? html` aria-haspopup="menu" aria-expanded="false"` : "";
     if (data.iconOnly) {

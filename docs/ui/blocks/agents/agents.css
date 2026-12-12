@@ -1,3 +1,13 @@
+/* The list follows the width it gets, not the window's. */
+.agents-frame {
+  container-type: inline-size;
+}
+
+.agents-title {
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-2);
+}
+
 .agents {
   display: flex;
   flex-direction: column;
@@ -62,25 +72,34 @@ a.agents-row.is-current {
   background: var(--selected-bg);
 }
 
-/* Stacked, for a narrow column: what the agent does goes under its name. */
-.agents.is-stacked {
-  gap: 2px;
-}
-
-.agents.is-stacked .agents-row {
-  align-items: flex-start;
-}
-
-.agents.is-stacked .status {
-  margin-top: 3px;
-}
-
 .agents-text {
   display: flex;
   min-width: 0;
-  flex-direction: column;
+  align-items: baseline;
+  gap: var(--space-3);
 }
 
-.agents.is-stacked .agents-doing {
-  font-size: 12.5px;
+/* Narrow (a side list): what the agent does goes under its name. */
+@container (max-width: 360px) {
+  .agents {
+    gap: 2px;
+  }
+
+  .agents-row {
+    align-items: flex-start;
+  }
+
+  .agents-row .status {
+    margin-top: 3px;
+  }
+
+  .agents-text {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .agents-doing {
+    font-size: 12.5px;
+  }
 }
