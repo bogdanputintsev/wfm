@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import socket
+import socketserver
 import threading
 import urllib.parse
 from http import HTTPStatus
@@ -113,7 +114,9 @@ class AppServer(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Workaround: HTTPServer looks up the computer's name here, which takes about 30 seconds on macOS.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def stop_soon(self) -> None:
         """Stops the server a moment later, so the page gets its answer first."""

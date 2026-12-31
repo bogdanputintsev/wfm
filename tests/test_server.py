@@ -3,11 +3,14 @@ project only when the user trusts it."""
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 from conftest import log_in, open_link, origin_of, path_of, request, send_action
 
 from wfm.core import paths, routes, setup, urls
+from wfm.core.app import App
 from wfm.core.projects import ProjectList, project_id
 from wfm.core.server import API_ACTION_PATH, COMMAND_KEY_HEADER, COMMAND_PING_PATH
 
@@ -137,3 +140,13 @@ def test_static_files_stay_inside_their_folders(running_app):
     for escape in ("/static/builtin/../../../core/app.py", "/static/builtin/%2e%2e/%2e%2e/%2e%2e/core/app.py",
                    "/static/core/..%5capp.py"):
         assert request(running_app, "GET", escape).status == 404, escape
+
+
+def test_the_app_starts_without_asking_for_the_computers_name(app_home, no_programs, monkeypatch):
+    """On macOS that lookup takes about 30 seconds, so wfm didn't start in time."""
+    asked = []
+    monkeypatch.setattr(socket, "getfqdn", lambda name="": asked.append(name) or name)
+
+    App(port=0).server.server_close()
+
+    assert not asked
