@@ -16,10 +16,10 @@ import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 from wfm import __version__
-from wfm.core import pages, routes, shell, texts
+from wfm.core import live, pages, routes, shell, texts
 from wfm.core.api import ApiError
 from wfm.core.paths import BUILTIN_PACKAGE_FOLDER, PAGE_RUNTIME_FOLDER
 from wfm.core.texts import text
@@ -46,6 +46,8 @@ STATIC_PREFIX = "/static/"
 API_PREFIX = "/api/"
 COMMAND_PREFIX = "/command/"
 API_ACTION_PATH = "/api/action"
+API_PARTS_PATH = "/api/parts"
+API_EVENTS_PATH = "/api/events"
 COMMAND_PING_PATH = "/command/ping"
 COMMAND_OPEN_PATH = "/command/open"
 
@@ -64,6 +66,7 @@ CONTENT_TYPES = {
 FONT_SUFFIX = ".ttf"
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 JSON_CONTENT_TYPE = "application/json"
+EVENTS_CONTENT_TYPE = "application/x-ndjson"
 HTML_CONTENT_TYPE = "text/html; charset=utf-8"
 CONTENT_SECURITY_POLICY = "; ".join(
     [
@@ -221,17 +224,36 @@ class RequestHandler(BaseHTTPRequestHandler):
             log.warning("Refused %s %s: no login cookie or another origin", method, path)
             self._refuse(HTTPStatus.FORBIDDEN, text("error.notLoggedIn"))
             return
-        if method != "POST" or path != API_ACTION_PATH:
+        if method != "POST":
             self._refuse(HTTPStatus.NOT_FOUND, text("error.noAddress"))
             return
 
         try:
-            payload = self._run_action(self._read_json_body())
+            if path == API_EVENTS_PATH:
+                self._send_events(live.event_lines(self.server.app, self._read_json_body()))
+                return
+            if path == API_ACTION_PATH:
+                payload = self._run_action(self._read_json_body())
+            elif path == API_PARTS_PATH:
+                payload = live.page_parts(self.server.app, self._read_json_body())
+            else:
+                self._discard_body()
+                raise ApiError(HTTPStatus.NOT_FOUND, text("error.noAddress"))
         except ApiError as error:
-            log.warning("Action refused: %s", error)
+            log.warning("Refused: %s", error)
             self._send_json(error.status, {"error": str(error)})
         else:
             self._send_json(HTTPStatus.OK, payload)
+
+    def _send_events(self, lines: Iterator[bytes]) -> None:
+        """Keeps the connection open and sends each line as it comes. It ends with the last line or a closed browser."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", EVENTS_CONTENT_TYPE)
+        self.send_header("Cache-Control", NO_CACHE)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        for line in lines:
+            self.wfile.write(line)
 
     def _run_action(self, body: dict) -> dict:
         name = body.get("name")

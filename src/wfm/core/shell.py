@@ -14,21 +14,32 @@ MESSAGE_PAGE = "wfm.shells.default.message-page"
 STOP_APP_ACTION = "wfm.app.stop"
 START_COMMAND = "wfm"
 
+STOP_ICON_PART = "stopIcon"
+STOP_BUTTON_PART = "stopButton"
+
 STOPPED = "stopped"
+NOT_RUNNING = "notRunning"
 NOT_LOGGED_IN = "notLoggedIn"
 LINK_USED = "linkUsed"
 NOT_FOUND = "notFound"
 FAILED = "failed"
-MESSAGE_PAGES = (STOPPED, NOT_LOGGED_IN, LINK_USED, NOT_FOUND, FAILED)
+MESSAGE_PAGES = (STOPPED, NOT_RUNNING, NOT_LOGGED_IN, LINK_USED, NOT_FOUND, FAILED)
 
 
 def crumb(label: str, href: str | None = None) -> dict:
     """One step of where the page is, in the top bar; the last one is the open page and has no link."""
-    return {"label": label, "href": href}
+    return {"label": label, "href": href, "isOpenPage": href is None, "part": None}
 
 
-def stop_button(icon_only: bool = True) -> dict:
-    confirm = parts.confirm_dialog(text("topbar.stopQuestion"), text("topbar.stopWarning"), text("topbar.stop"))
+def part_crumb(part: dict) -> dict:
+    """A step that is a part of its own, for example the task's name with its menu."""
+    return {"label": None, "href": None, "isOpenPage": False, "part": part}
+
+
+def stop_button(icon_only: bool = True, running_count: int = 0) -> dict:
+    """Stop wfm; it asks first and says how many tasks run. A page starts without the count and gets it live."""
+    warning = text("topbar.stopWarningRunning", count=running_count) if running_count else text("topbar.stopWarning")
+    confirm = parts.confirm_dialog(text("topbar.stopQuestion"), warning, text("topbar.stop"))
 
     return parts.button(text("topbar.stop"), icon="power-off", icon_only=icon_only, small=not icon_only,
                         action=STOP_APP_ACTION, confirm=confirm)
@@ -48,7 +59,7 @@ def topbar(crumbs: list[dict], has_sidebar: bool) -> dict:
         "home": urls.HOME,
         "crumbs": crumbs,
         "settings": parts.button(text("topbar.settings"), icon="gear", icon_only=True, href=urls.SETTINGS),
-        "stop": stop_button(),
+        "stop": parts.live(STOP_ICON_PART, stop_button()),
     }
 
 
@@ -90,15 +101,23 @@ def message_page(name: str) -> dict:
         "header": header,
         "command": parts.command(START_COMMAND),
         "hint": text(f"message.{name}.hint"),
+        "waiting": parts.status("running", text("message.notRunning.waiting")) if name == NOT_RUNNING else None,
+        "waitingText": text("message.notRunning.waiting") if name == NOT_RUNNING else None,
     }
 
 
 def page_texts() -> dict:
-    """What the page runtime needs to tell the user that an action failed."""
+    """What the page runtime draws by itself: an action failed, wfm can't be reached, a browser notification."""
     close = parts.button(text("dialog.close"), look="primary", hook=parts.CLOSE_HOOK)
 
     return {
         "errorDialog": parts.dialog(text("error.title"), None, [close]),
         "notAnswering": text("error.notAnswering"),
         "failed": text("error.failed", status="{status}"),
+        "lostNotice": parts.notice(text("live.lost")),
+        "notRunningPage": message_page(NOT_RUNNING),
+        "stoppedPage": message_page(STOPPED),
+        "notLoggedInPage": message_page(NOT_LOGGED_IN),
+        "stoppedTitle": text("page.stoppedTitle"),
+        "severalNotices": text("notice.several", count="{count}"),
     }

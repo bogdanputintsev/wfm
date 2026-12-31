@@ -1,6 +1,6 @@
 """Setup: the pages every project goes through when it is added, prefilled with the earlier answers.
 
-1 trust, 2 git host, 3 AI, 4 health check, 5 look and language. Nothing of the project runs before Trust.
+1 trust, 2 git host, 3 AI, 4 health check, 5 look, language and notifications. Nothing of the project runs before Trust.
 Part of the core: no extension may replace these pages.
 """
 
@@ -15,7 +15,7 @@ from wfm.core.config import AIS, HOSTS
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
 from wfm.core.health_parts import check_again_button, check_again_data, check_row
 from wfm.core.projects import Project
-from wfm.core.settings_pages import host_rows, look_rows, value_labels
+from wfm.core.settings_pages import host_rows, look_rows, permission_row, value_labels
 from wfm.core.texts import text
 
 if TYPE_CHECKING:
@@ -157,7 +157,7 @@ def health_page(app: App, project: Project) -> dict:
 
 
 def look_page(app: App, project: Project) -> dict:
-    body = [parts.setting_list(look_rows(app))]
+    body = [parts.setting_list([*look_rows(app), permission_row()])]
 
     return _column(project, LOOK_PAGE, text("setup.lookTitle"), text("setup.lookText"), body,
                    _buttons(project, LOOK_PAGE))

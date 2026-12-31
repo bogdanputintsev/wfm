@@ -10,28 +10,38 @@ import threading
 from wfm import __version__
 from wfm.core import paths, processes, run_file
 from wfm.core.config import Config
+from wfm.core.events import Events
 from wfm.core.health import HealthCheck
 from wfm.core.login import Login
 from wfm.core.pages import PageAssets
 from wfm.core.projects import ProjectList
 from wfm.core.server import BIND_HOST, AppServer
+from wfm.core.tasks import Runner, Tasks
 
 log = logging.getLogger(__name__)
 
 COMMAND_KEY_BYTES = 32
+START_ID_BYTES = 8
 LOGIN_FILE_NAME = "login.json"
 
 
 class App:
-    def __init__(self, port: int):
+    """runner: what does the work of tasks (the AI connector); without one no task can start.
+    start_id: new on every start, so a page knows whether the events it saw are of this start.
+    The port is taken before the tasks are read: another wfm on it may still be running them."""
+
+    def __init__(self, port: int, runner: Runner | None = None):
         self.home = paths.app_home()
         self.config = Config()
         self.projects = ProjectList()
-        self.health = HealthCheck(self.config, self.projects)
+        self.start_id = secrets.token_hex(START_ID_BYTES)
+        self.server = AppServer(self, port)
+        self.events = Events()
+        self.tasks = Tasks(self.events, runner)
+        self.health = HealthCheck(self.config, self.projects, self.tasks)
         self.assets = PageAssets.load()
         self.login = Login(paths.data_folder() / LOGIN_FILE_NAME, port)
         self.command_key = secrets.token_urlsafe(COMMAND_KEY_BYTES)
-        self.server = AppServer(self, port)
         self.run_info = run_file.RunInfo(pid=os.getpid(), port=self.server.server_port, command_key=self.command_key)
 
     @property
@@ -47,6 +57,8 @@ class App:
             self.server.serve_forever()
         finally:
             run_file.remove_if_ours(paths.run_folder(), self.run_info)
+            self.tasks.interrupt_all()
+            self.events.close()
             self.server.server_close()
             processes.stop_all()
             log.info("wfm stopped")

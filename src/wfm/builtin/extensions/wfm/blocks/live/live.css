@@ -1,0 +1,4 @@
+/* Only a handle for redrawing; its content sits in the layout as if it weren't there. */
+.live {
+  display: contents;
+}

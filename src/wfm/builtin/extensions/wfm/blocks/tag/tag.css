@@ -1,0 +1,17 @@
+.tag {
+  overflow: hidden;
+  max-width: 100%;
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--text-soft);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag.is-faded {
+  opacity: 0.5;
+}

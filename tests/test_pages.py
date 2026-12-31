@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from wfm.core import health, home, settings_pages, setup, shell, storage, texts, urls
+from wfm.core import health, home, live, settings_pages, setup, shell, storage, task_pages, texts, urls
 from wfm.core.blocks import BlockError, check_template, find_blocks
 from wfm.core.pages import PageAssets, page_json, render_page
 from wfm.core.texts import PLACEHOLDER, text
@@ -52,38 +52,61 @@ def _templates_in(part) -> set[str]:
     return found
 
 
-def _every_page(app, folder) -> list[dict]:
-    pages = [home.home_page([], [])]
+def _task_pages(app, runner, project) -> list[dict]:
+    """The page and the live parts of a task in every state, open and closed."""
+    pages = []
+    for report in (lambda run: run.works(), lambda run: run.asks("Which one?"), lambda run: run.answered(),
+                   lambda run: run.failed(None, "exit code 1")):
+        task = app.tasks.create("Fix it", [project])
+        report(runner.runs[-1])
+        pages.append(task_pages.task_page(app, app.tasks.find(task.id)))
+        pages.append(live.page_parts(app, {"path": urls.task(task.id), "looking": True}))
+    app.tasks.interrupt_all()
+    pages += [task_pages.task_page(app, task) for task in app.tasks.all()]
+    app.tasks.stop(app.tasks.create("Stopped", [project]).id)
+    for _ in range(task_pages.SHOWN_CLOSED_TASKS + 1):
+        task = app.tasks.create("Closed", [project])
+        runner.runs[-1].answered()
+        app.tasks.close(task.id)
+    pages += [task_pages.task_page(app, task) for task in app.tasks.all()]
+    events = [json.loads(line) for line in live.event_lines(app, {"start": app.start_id, "after": 0, "once": True})]
+
+    return [*pages, task_pages.closed_page(app), task_pages.side_list(app), *events]
+
+
+def _every_page(app, runner, folder) -> list[dict]:
+    pages = [home.home_page([], [], task_pages.side_list(app))]
     proposed, _ = app.projects.find_folder(str(folder))
     pages.append(setup.setup_page(app, proposed.id, setup.TRUST_PAGE))
     pages.append(setup.not_added_page(proposed))
     project = app.projects.trust(proposed.id)
     pages += [setup.setup_page(app, project.id, page) for page in setup.PAGES]
-    for path in ("/settings/", "/settings/ai", "/settings/projects", urls.project_settings(project.id, "project"),
-                 urls.project_settings(project.id, "git")):
+    for path in ("/settings/", "/settings/ai", "/settings/notifications", "/settings/projects",
+                 urls.project_settings(project.id, "project"), urls.project_settings(project.id, "git")):
         pages.append(settings_pages.settings_page(app, path))
     problems = [health.Check("Codex", health.ERROR, "health.ai.notLoggedIn", command="codex login"),
                 health.Check("MyGame", health.INFO, "health.host.notSet", settings_url=urls.HOME)]
-    problems += [health.Check("wfm", health.ERROR, key, {"file": "projects.json", "seconds": 20})
+    problems += [health.Check("wfm", health.ERROR, key, {"file": "projects.json", "folder": "tasks", "seconds": 20})
                  for key in ("health.projects.movedAside", "health.projects.unreadable", "health.checkFailed",
-                             "health.couldNotStart", "health.timedOut")]
-    pages.append(home.home_page(app.projects.all(), problems))
+                             "health.taskBroken", "health.tasksUnreadable", "health.couldNotStart", "health.timedOut")]
+    pages.append(home.home_page(app.projects.all(), problems, task_pages.side_list(app)))
+    pages += _task_pages(app, runner, project)
     pages += [shell.message_page(name) for name in shell.MESSAGE_PAGES]
 
     return [*pages, shell.page_texts()]
 
 
-def test_every_page_uses_only_blocks_that_exist(app, project_folder):
-    used = _templates_in(_every_page(app, project_folder))
+def test_every_page_uses_only_blocks_that_exist(app, runner, project_folder):
+    used = _templates_in(_every_page(app, runner, project_folder))
 
     assert used <= PageAssets.load().block_names(), used - PageAssets.load().block_names()
 
 
 @pytest.mark.parametrize("language", sorted(texts.available_languages()))
-def test_every_text_on_a_page_is_in_every_language_file(app, project_folder, caplog, language):
+def test_every_text_on_a_page_is_in_every_language_file(app, runner, project_folder, caplog, language):
     texts.use_language(language)
     try:
-        _every_page(app, project_folder)
+        _every_page(app, runner, project_folder)
         render_page(PageAssets.load(), text("page.title"), {}, "dark")
     finally:
         texts.use_language(texts.DEFAULT_LANGUAGE)

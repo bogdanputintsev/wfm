@@ -8,6 +8,7 @@ from pathlib import Path
 HOME_VARIABLE = "WFM_HOME"
 DEFAULT_HOME_NAME = ".wfm"
 SETTINGS_FILE_NAME = "settings.json"
+LOG_FILE_NAME = "app.log"
 BUILTIN_FOLDER = Path(__file__).resolve().parents[1] / "builtin"
 BUILTIN_PACKAGE_FOLDER = BUILTIN_FOLDER / "extensions" / "wfm"
 PAGE_RUNTIME_FOLDER = Path(__file__).resolve().parent / "page"
@@ -35,6 +36,10 @@ def logs_folder() -> Path:
     return app_home() / "logs"
 
 
+def log_file() -> Path:
+    return logs_folder() / LOG_FILE_NAME
+
+
 def run_folder() -> Path:
     """Which port and process the running app uses."""
     return app_home() / "run"
@@ -50,6 +55,14 @@ def user_settings_file() -> Path:
 
 def projects_file() -> Path:
     return data_folder() / "projects.json"
+
+
+def tasks_folder() -> Path:
+    return data_folder() / "tasks"
+
+
+def task_folder(task_id: str) -> Path:
+    return tasks_folder() / task_id
 
 
 def local_layer_folder(project_id: str) -> Path:

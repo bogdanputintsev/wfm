@@ -1,0 +1,8 @@
+.notification-permission {
+  max-width: 300px;
+  text-align: right;
+}
+
+.notification-permission-problem {
+  color: var(--warning);
+}

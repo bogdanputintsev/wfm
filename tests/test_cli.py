@@ -109,7 +109,7 @@ def test_the_background_app_opens_no_console_window():
 def _wait_for_log(words: str) -> bool:
     deadline = time.monotonic() + HEALTH_CHECK_WAIT_SECONDS
     while time.monotonic() < deadline:
-        if words in cli._log_path().read_text(encoding="utf-8"):
+        if words in paths.log_file().read_text(encoding="utf-8"):
             return True
         time.sleep(0.1)
 
@@ -119,13 +119,13 @@ def _wait_for_log(words: str) -> bool:
 def test_wfm_logs_shows_the_latest_lines_and_where_the_file_is(app_home, capsys):
     assert cli.main(["logs"]) == cli.EXIT_FAILED
 
-    cli._log_path().parent.mkdir(parents=True)
-    cli._log_path().write_text("".join(f"line {number}\n" for number in range(500)), encoding="utf-8")
+    paths.log_file().parent.mkdir(parents=True)
+    paths.log_file().write_text("".join(f"line {number}\n" for number in range(500)), encoding="utf-8")
 
     assert cli.main(["logs"]) == cli.EXIT_OK
     shown = capsys.readouterr().out
     assert "line 499" in shown and "line 1\n" not in shown
-    assert str(cli._log_path()) in shown
+    assert str(paths.log_file()) in shown
 
 
 def _stop_app_from_run_file() -> None:

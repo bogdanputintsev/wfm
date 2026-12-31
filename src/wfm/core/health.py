@@ -15,6 +15,7 @@ from wfm.core import git, processes, urls
 from wfm.core.config import Config
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, HOST_PROGRAMS, NO_HOST
 from wfm.core.projects import Project, ProjectList
+from wfm.core.tasks import Tasks
 
 log = logging.getLogger(__name__)
 
@@ -144,9 +145,10 @@ class HealthCheck:
     """The health check. Each check's answer is kept for a while and shared by every page that needs it. An old
     answer is shown while a new one runs, so only the very first page waits. Check again forgets the answers."""
 
-    def __init__(self, config: Config, projects: ProjectList):
+    def __init__(self, config: Config, projects: ProjectList, tasks: Tasks):
         self._config = config
         self._projects = projects
+        self._tasks = tasks
         self._lock = threading.Lock()
         self._answers: dict[tuple, KeptAnswer] = {}
 
@@ -248,5 +250,10 @@ class HealthCheck:
         problem = self._projects.load_problem
         if problem:
             checks.append(Check("projects.json", ERROR, f"health.projects.{problem.kind}", {"file": str(problem.file)}))
+        if self._tasks.unreadable_folder:
+            values = {"folder": str(self._tasks.unreadable_folder)}
+            checks.append(Check("wfm", ERROR, "health.tasksUnreadable", values))
+        for broken_file in self._tasks.broken_files:
+            checks.append(Check(broken_file.name, ERROR, "health.taskBroken", {"file": str(broken_file)}))
 
         return checks

@@ -7,7 +7,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 Every browser tab shows the whole app, all projects (`01-core-model.md`, decided on 2026-12-31). Every page sits in the same frame (`../ui/blocks/app-frame/`):
 
 - **The top bar**: the button that hides the side list, the wordmark (it leads home), then where the page is as crumbs. There is no project switcher: a chat picks its projects itself. The task crumb is a menu that switches to another task; a step's crumb goes to the task's overview or to another step. On the right: the page's own buttons, **Settings**, then **Stop wfm**, which asks first. Light or dark is a setting, not a button.
-- **The side list** on the left, which the user can hide and resize. On Home and on a task's overview it lists all chats and tasks, of every project, each with its projects as small tags, in groups: **Needs you** (a question, a result to read, a failed step, a task stopped when wfm restarted), **Running**, **Merge requests**, **Done**. A step page puts its own list there: the review's sections, the implement page's agents.
+- **The side list** on the left, which the user can hide and resize. On Home and on a task's overview it lists all chats and tasks, of every project, each with its projects as small tags, in groups: **Needs you** (a question, an answer not seen yet, a failed step, a task stopped by the user or when wfm ended), **Running**, **Merge requests**, **Open** (seen, nothing waits), **Closed** (the newest 10, with Show all and Clear all). A row's own buttons (Stop, Close, Delete) show under the mouse. A step page puts its own list there: the review's sections, the implement page's agents.
 - **The page** in the middle, and **the tool strip** on the right edge (below).
 
 The pages:
@@ -55,11 +55,11 @@ Calm by default: the app never pulls the user away from what they are doing.
 - **A question or a finished step in another task** never pops up, moves or counts. The task moves to Needs you in the side list. When the list is not on screen (on a step page), **one small still amber dot** sits on the task crumb. Someone who works on one task at a time never sees it.
 - **Browser notifications**, so a task that needs the user is not missed while they work in another app:
   - **Only when no wfm tab is in front.** While the user looks at wfm, the side list and the dot are enough.
-  - **One per event, not one per tab:** the tabs of a browser share one live connection (below), and the shared worker shows it.
+  - **One per event, not one per tab:** the tabs of a browser share one live connection (below), and the shared worker picks one tab to show it, so a click can bring that tab to the front.
   - **One per task:** a newer event of the same task replaces the older one (the task's id as the `tag`), with `renotify` so it pops up again when the task needs the user again. Several tasks at once become one: "3 tasks need you".
-  - **The words:** the task's name (or the MR's title) and what happened in the app's own words ("Asks to run a command", "Done", "New code arrived"). No code and no text from an MR's description or comments.
+  - **The words:** the task's name (or the MR's title) and what happened in the app's own words ("Asks you something", "Finished", "New code arrived"). No code and no text from an MR's description or comments.
   - **A click** brings the wfm tab to the front and opens the task, at what waits for the user.
-  - **Kinds**, in Settings › Notifications, **all on at first**; the user turns off what they don't want: a task needs you, a task is done, a step failed, an action you started finished, a merge request waits for your review, new comments on your merge requests, new code on a merge request you reviewed. A project can turn them all off.
+  - **Kinds**, in Settings › Notifications, **all on at first**; the user turns off what they don't want: a task asks you something, a task finished its answer, a task failed (these three are built; the others come with their features), an action you started finished, a merge request waits for your review, new comments on your merge requests, new code on a merge request you reviewed. A project can turn them all off.
   - **Permission is asked during setup** (the last setup page has Allow, which makes the browser ask). When the browser blocks it, Settings › Notifications says so and how to allow it.
   - The dot and the side list always show, whatever the settings.
 - The tab title does not change.
@@ -90,11 +90,12 @@ Calm by default: the app never pulls the user away from what they are doing.
 
 The page shows what happens as it happens: agent text, tool calls, approvals, logs, new merge requests.
 
-- **One connection for all tabs of the app.** A small shared script in the browser (a SharedWorker) holds one Server-Sent Events stream to the app and hands every tab the events.
+- **One connection for all tabs of the app.** A small shared script in the browser (a SharedWorker) holds one stream of events (lines of JSON) to the app and hands every tab the events. It asks with a POST, so the same cookie and origin check guards it as every other API call.
+- **An event says that something changed, not what.** The page then asks for its live parts as they are now and redraws only those that differ, so half-typed text stays. A part with an open menu waits until the menu is closed.
 - Why not one stream per tab: without HTTP/2 a browser keeps at most 6 connections to one server, shared by all its tabs, and Python's built-in server has no HTTP/2. With about 6 tabs open, the app would freeze with no error.
 - **Every event has a number.** After a lost connection or an app restart (an update), the page asks for everything after the last number it saw and catches up without a reload. If the gap is too old, the page loads the current state again.
-- **While the app can't be reached,** the page shows a calm banner and keeps trying. When the app was stopped or crashed, an already open tab replaces its content with a small page of its own (it can't load a new one): the app is not running, the command to start it, where the log is, and Try again; it also comes back by itself when the app runs again. After Stop wfm it only says how to start it again; after Restart it waits and comes back where the user was (`docs/ui/pages/stopped.html`).
-- A browser without SharedWorker falls back to asking every second.
+- **While the app can't be reached,** the page shows a calm banner and keeps trying. When the app was stopped or crashed, an already open tab replaces its content with a small page of its own (it can't load a new one): the app is not running, the command to start it and `wfm logs` for the reason. It tries again every second, so there is no Try again button, and it comes back by itself, with everything typed on the page, when the app runs again. After Stop wfm it only says how to start it again; after Restart it waits and comes back where the user was (`docs/ui/pages/stopped.html`).
+- A browser without SharedWorker falls back to asking every second. There each tab decides alone, so a notification can come from every tab that is not in front, and after Stop wfm a tab may say "not running" instead of "stopped". Every current desktop browser has SharedWorker.
 - Modules never see which way is used: it sits in one small layer of the page, so it can change later.
 - The shared stream reaches hidden tabs right away in Chrome and Edge, also after more than 5 minutes hidden, minimized or behind other apps: no event lost, under half a second late. Notifications from hidden tabs work in both. A notification that replaces an older one with the same tag pops up again only with `renotify`; without it, Edge only updates it quietly in the notification center. Firefox is not tested yet.
 

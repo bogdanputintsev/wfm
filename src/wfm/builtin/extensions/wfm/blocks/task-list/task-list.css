@@ -69,3 +69,42 @@
   color: var(--text-muted);
   font-size: 14px;
 }
+
+.task-list-heading .button {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.task-list-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: 3px;
+}
+
+.task-list-more {
+  display: inline-block;
+  margin: var(--space-1) 0 0 36px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* A row's own buttons show under the mouse, over the end of its name. */
+.task-list-items li {
+  position: relative;
+}
+
+.task-list-buttons {
+  position: absolute;
+  top: 3px;
+  right: var(--space-1);
+  display: flex;
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  opacity: 0;
+}
+
+.task-list-items li:hover .task-list-buttons,
+.task-list-buttons:focus-within {
+  opacity: 1;
+}

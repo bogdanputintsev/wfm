@@ -6,6 +6,12 @@ HOME = "/"
 SETTINGS = "/settings/"
 SETUP_PREFIX = "/setup/"
 PROJECTS_GROUP = "projects"
+TASKS_PREFIX = "/tasks/"
+CLOSED_TASKS = "/tasks/closed"
+
+
+def task(task_id: str) -> str:
+    return f"{TASKS_PREFIX}{task_id}"
 
 
 def setup(project_id: str, page: int) -> str:

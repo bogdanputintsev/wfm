@@ -18,6 +18,11 @@ CHOICES = "wfm.blocks.choices"
 CALLOUT = "wfm.blocks.callout"
 PATH_FORM = "wfm.blocks.path-form"
 PROBLEMS = "wfm.blocks.problems"
+LIVE = "wfm.blocks.live"
+TAG = "wfm.blocks.tag"
+SWITCH = "wfm.blocks.switch"
+NOTIFICATION_PERMISSION = "wfm.blocks.notification-permission"
+NOTICE = "wfm.blocks.notice"
 DIALOG = "wfm.shells.default.dialog"
 
 BUTTON_LOOKS = ("primary", "secondary", "ghost", "danger")
@@ -129,7 +134,8 @@ def status(state: str, label: str) -> dict:
 
 
 def task_list(groups: list[dict], empty: str) -> dict:
-    """Tasks and merge requests in groups: [{title, items: [{title, detail, status, href, current}]}]."""
+    """Tasks and merge requests in groups: [{title, items, clear, more}]. items: [{title, detail, status, href, current,
+    tags, buttons}], the buttons show under the mouse. clear: the button in the heading. more: a link {label, href}."""
     shown_groups = [
         dict(group, items=[dict(item, ariaCurrent="page" if item.get("current") else None) for item in group["items"]])
         for group in groups
@@ -148,6 +154,37 @@ def page_header(title: str, eyebrow: str | None = None, text: str | None = None,
     """The page's title with a small line above it, a muted text under it and a row of short facts:
     meta [{icon, text}]."""
     return {"template": PAGE_HEADER, "title": title, "eyebrow": eyebrow, "text": text, "meta": meta}
+
+
+def live(name: str, part: dict) -> dict:
+    """A part that is redrawn when it changes; the page asks for it by its name (`live.py`)."""
+    return {"template": LIVE, "name": name, "part": part}
+
+
+def tag(label: str, faded: bool = False, tip: str | None = None) -> dict:
+    """A small quiet label, for example a task's project."""
+    return {"template": TAG, "label": label, "faded": faded, "tip": tip}
+
+
+def switch(label: str, is_on: bool, action: str, send: dict) -> dict:
+    """An on/off switch for one thing."""
+    return {"template": SWITCH, "label": label, "checked": "true" if is_on else "false", "action": action, "send": send}
+
+
+def notification_permission() -> dict:
+    """Whether this browser lets wfm show notifications, with Allow when it wasn't asked yet."""
+    return {
+        "template": NOTIFICATION_PERMISSION,
+        "allowed": text("notifications.allowed"),
+        "blocked": text("notifications.blocked"),
+        "unsupported": text("notifications.unsupported"),
+        "allow": button(text("notifications.allow"), small=True, hook="allow"),
+    }
+
+
+def notice(message: str) -> dict:
+    """A short note about the app itself in the corner of the page, while wfm works on it."""
+    return {"template": NOTICE, "text": message, "status": status("running", message)}
 
 
 def command(command_line: str) -> dict:

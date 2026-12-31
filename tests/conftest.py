@@ -18,6 +18,23 @@ from wfm.core.server import API_ACTION_PATH, BIND_HOST, COMMAND_KEY_HEADER, COMM
 SERVER_STOP_SECONDS = 5
 
 
+class SilentRunner:
+    """Stands in for the AI: starts everything and says nothing; the test reports through the runs it kept."""
+
+    def __init__(self):
+        self.runs = []
+        self.stopped = []
+
+    def start(self, task, run):
+        self.runs.append(run)
+
+    def resume(self, task, run):
+        self.runs.append(run)
+
+    def stop(self, task, run):
+        self.stopped.append(task.id)
+
+
 @pytest.fixture
 def app_home(tmp_path, monkeypatch) -> Path:
     """Every test gets its own ~/.wfm, so nothing touches the real one."""
@@ -35,16 +52,21 @@ def no_programs(monkeypatch):
 
 
 @pytest.fixture
-def app(app_home, no_programs):
+def runner():
+    return SilentRunner()
+
+
+@pytest.fixture
+def app(app_home, no_programs, runner):
     """An app that isn't serving."""
-    app = App(port=0)
+    app = App(port=0, runner=runner)
     yield app
     app.server.server_close()
 
 
 @pytest.fixture
-def running_app(app_home, no_programs):
-    app = App(port=0)
+def running_app(app_home, no_programs, runner):
+    app = App(port=0, runner=runner)
     thread = threading.Thread(target=app.serve, daemon=True)
     thread.start()
     yield app

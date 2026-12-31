@@ -498,7 +498,7 @@ acme changed. Restart wfm to use the new code.
 
 ## Setup
 
-The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages when it is added** (`wfm` in its folder, or Add project on the page), **prefilled with the earlier answers**, so a second project is mostly Continue. Until actions are built (step 4 of the roadmap) there are five pages, without Actions, and notifications join the last one in step 2, part 3.
+The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages when it is added** (`wfm` in its folder, or Add project on the page), **prefilled with the earlier answers**, so a second project is mostly Continue. Until actions are built (step 4 of the roadmap) there are five pages, without Actions.
 
 1. **Introduction and trust.** What wfm is in two lines, then the warning that the project's own files (the AI's project settings, the scripts actions run) can run commands on this machine. **Not now** (the project is not added; back where the user was; on the very first project the page says "MyGame was not added. Nothing ran.") or **Trust and continue** (`05-config-and-extensions.md`, "Trust").
 2. **Git host.** GitHub, GitLab, Azure DevOps, **Not listed / local only**. The remote URL preselects one:

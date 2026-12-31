@@ -1,4 +1,5 @@
-"""Settings: All projects (General, AI) and Projects (the list, and each project's Project and Git and hosts pages).
+"""Settings: All projects (General, Notifications, AI) and Projects (the list, and each
+project's Project and Git and hosts pages).
 
 Every setting lives in one place: All projects saves in the user layer, a project's pages in its local layer.
 """
@@ -29,7 +30,8 @@ GENERAL = "general"
 AI = "ai"
 PROJECT_PAGE = "project"
 GIT_PAGE = "git"
-ALL_PROJECTS_GROUPS = (GENERAL, AI)
+NOTIFICATIONS = "notifications"
+ALL_PROJECTS_GROUPS = (GENERAL, NOTIFICATIONS, AI)
 PROJECT_GROUPS = (PROJECT_PAGE, GIT_PAGE)
 
 
@@ -43,6 +45,8 @@ def value_labels(key: str) -> dict[str, str]:
         return dict(AI_NAMES)
     if key == "host":
         return {**HOST_NAMES, NO_HOST: text("host.none")}
+    if key == "notifications":
+        return {config.NO_NOTIFICATIONS: text("notifications.noneHere")}
 
     raise ValueError(f"No labels for the setting {key!r}")
 
@@ -136,7 +140,7 @@ def _page(app: App, current: str, header: dict, body: list[dict], open_project: 
 
 
 def general_page(app: App) -> dict:
-    stop = shell.stop_button(icon_only=False)
+    stop = parts.live(shell.STOP_BUTTON_PART, shell.stop_button(icon_only=False))
     app_row = parts.setting_item(
         text("settings.version", version=__version__),
         text=text("settings.appDetail", port=app.server.server_port, folder=str(app.home)),
@@ -146,6 +150,39 @@ def general_page(app: App) -> dict:
     body = [parts.setting_list(look_rows(app)), parts.setting_list([app_row], title=text("settings.app"))]
 
     return _page(app, GENERAL, header, body)
+
+
+def permission_row() -> dict:
+    """Whether this browser lets wfm show notifications; also on the last setup page."""
+    return parts.setting_item(text("notifications.browser"), text=text("notifications.about"),
+                              control=parts.notification_permission())
+
+
+def _is_kind_on(app: App) -> list[bool]:
+    return [app.config.user_value(key) for key in config.ON_OFF_KEYS]
+
+
+def _notifications_summary(app: App) -> str:
+    """How many kinds are on, for a project's "Same as all projects (all)"."""
+    is_on = _is_kind_on(app)
+    if all(is_on):
+        return text("notifications.all")
+
+    return text("notifications.some") if any(is_on) else text("notifications.off")
+
+
+def notifications_page(app: App) -> dict:
+    kinds = [
+        parts.setting_item(text(f"notifications.{key}"),
+                           control=parts.switch(text(f"notifications.{key}"), is_on, SET_ACTION,
+                                                {"key": key, "value": not is_on}))
+        for key, is_on in zip(config.ON_OFF_KEYS, _is_kind_on(app))
+    ]
+    header = parts.page_header(text("settings.notifications"), eyebrow=text("settings.allProjects"),
+                               text=text("notifications.text"))
+    body = [parts.setting_list([permission_row()]), parts.setting_list(kinds, title=text("notifications.when"))]
+
+    return _page(app, NOTIFICATIONS, header, body)
 
 
 def ai_page(app: App) -> dict:
@@ -189,7 +226,12 @@ def project_page(app: App, project: Project) -> dict:
     local_ai = app.config.local_value(project.id, "ai")
     ai_row = parts.setting_item(text("settings.aiChoice"),
                                 control=setting_choice("ai", local_ai, project.id, app.config.user_value("ai")))
-    body = [parts.setting_list([ai_row], title=text("settings.differentHere"))]
+    local_notifications = app.config.local_value(project.id, "notifications")
+    notifications_row = parts.setting_item(
+        text("settings.notifications"),
+        control=setting_choice("notifications", local_notifications, project.id, _notifications_summary(app)),
+    )
+    body = [parts.setting_list([ai_row, notifications_row], title=text("settings.differentHere"))]
 
     return _page(app, PROJECT_PAGE, _project_header(project, PROJECT_PAGE), body, project)
 
@@ -206,6 +248,8 @@ def settings_page(app: App, path: str) -> dict | None:
     parts_of_path = [part for part in path[len(urls.SETTINGS):].split("/") if part]
     if not parts_of_path or parts_of_path == [GENERAL]:
         return general_page(app)
+    if parts_of_path == [NOTIFICATIONS]:
+        return notifications_page(app)
     if parts_of_path == [AI]:
         return ai_page(app)
     if parts_of_path == [urls.PROJECTS_GROUP]:

@@ -23,6 +23,7 @@
   const DIALOG_HOOKS = [CONFIRM_HOOK, CLOSE_HOOK, DIALOG_HOOK].map(function (name) {
     return "[data-hook='" + name + "']";
   }).join(", ");
+  const COPY_RESULT_SHOWN_MS = 1500;
   const TOOLTIP_DELAY_MS = 350;
   const TOOLTIP_GAP_PX = 6;
   const TOOLTIP_EDGE_PX = 8;
@@ -275,6 +276,29 @@
     return first;
   }
 
+  /** Copies the text and shows on the button whether it worked. tips: { copiedTip, copyFailedTip }. */
+  async function copyText(button, text, tips) {
+    const icon = button.querySelector("use");
+    const usualTip = button.dataset.tip;
+    let resultIcon = "check";
+    let resultTip = tips.copiedTip;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (error) {
+      console.error(error);
+      resultIcon = "xmark";
+      resultTip = tips.copyFailedTip;
+    }
+    button.disabled = true;
+    icon.setAttribute("href", ICON_PREFIX + resultIcon);
+    button.dataset.tip = resultTip;
+    window.setTimeout(function () {
+      button.disabled = false;
+      icon.setAttribute("href", ICON_PREFIX + "copy");
+      button.dataset.tip = usualTip;
+    }, COPY_RESULT_SHOWN_MS);
+  }
+
   function behavior(script, definition) {
     behaviors.set(script.dataset.block, definition);
   }
@@ -328,15 +352,15 @@
     }
   });
 
-  /** Sends an action to the server and shows its answer; throws an Error with a sentence for the user. */
-  async function sendAction(name, data) {
+  /** Asks the server; throws an Error with a sentence for the user when that fails. */
+  async function post(url, body) {
     let response;
     try {
-      response = await fetch(ACTION_URL, {
+      response = await fetch(url, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name, data: data || {} })
+        body: JSON.stringify(body)
       });
     } catch (error) {
       console.error(error);
@@ -350,12 +374,21 @@
     if (!response.ok) {
       throw new Error(answer.error || pageTexts.failed.replace("{status}", response.status));
     }
+
+    return answer;
+  }
+
+  /** Sends an action to the server and shows its answer. */
+  async function sendAction(name, data) {
+    const answer = await post(ACTION_URL, { name: name, data: data || {} });
     if (answer.go) {
       window.location.assign(answer.go);
     } else if (answer.reload) {
       window.location.reload();
     } else if (answer.page) {
       render(document.getElementById(APP_ID), answer.page);
+    } else {
+      wfm.refreshLiveParts();
     }
     if (answer.title) {
       document.title = answer.title;
@@ -464,6 +497,7 @@
       const pageData = JSON.parse(document.getElementById(PAGE_DATA_ID).textContent);
       pageTexts = pageData.texts;
       render(document.getElementById(APP_ID), pageData.page);
+      wfm.startLive(pageTexts);
     } catch (error) {
       console.error(error);
       document.getElementById(DRAW_FAILED_ID).hidden = false;
@@ -472,5 +506,17 @@
 
   document.addEventListener("DOMContentLoaded", start);
 
-  window.wfm = { behavior: behavior, sendAction: sendAction };
+  window.wfm = {
+    behavior: behavior,
+    sendAction: sendAction,
+    post: post,
+    render: render,
+    copyText: copyText,
+    closeDialog: function () {
+      closeDialog(false);
+    },
+    dataOf: function (element) {
+      return elementData.get(element);
+    }
+  };
 }());

@@ -12,7 +12,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from wfm.core import paths, storage, texts
+from wfm.core import events, paths, storage, texts
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
 
 log = logging.getLogger(__name__)
@@ -24,10 +24,16 @@ THEMES = ("dark", "light", "system")
 AIS = tuple(AI_NAMES)
 HOSTS = (*HOST_NAMES, NO_HOST)
 
-USER_KEYS = ("port", "theme", "language", "aiLanguage", "ai")
+NO_NOTIFICATIONS = "none"
+NOTICE_SETTINGS = {events.ASKS: "notifyAsks", events.FINISHED: "notifyFinished", events.FAILED: "notifyFailed"}
+"""The setting that turns each kind of browser notification on or off."""
+ON_OFF_KEYS = tuple(NOTICE_SETTINGS.values())
+
+USER_KEYS = ("port", "theme", "language", "aiLanguage", "ai", *ON_OFF_KEYS)
 """What the user layer may set."""
-PROJECT_KEYS = ("ai", "host")
-"""What a project's local layer may set: "ai" may differ from all projects, "host" exists only per project."""
+PROJECT_KEYS = ("ai", "host", "notifications")
+"""What a project's local layer may set: "ai" may differ from all projects, "host" exists only per project, and
+"notifications" turns them all off."""
 
 
 class SettingsError(Exception):
@@ -56,6 +62,8 @@ def _allowed_values(key: str) -> tuple | None:
         return AIS
     if key == "host":
         return HOSTS
+    if key == "notifications":
+        return (NO_NOTIFICATIONS,)
 
     return None
 
@@ -64,6 +72,8 @@ def allowed_text(key: str) -> str:
     """What a setting allows, for a problem line: "dark, light, system" or "1-65535"."""
     if key == "port":
         return f"{LOWEST_PORT}-{HIGHEST_PORT}"
+    if key in ON_OFF_KEYS:
+        return "true, false"
 
     return ", ".join(_allowed_values(key) or ())
 
@@ -72,6 +82,8 @@ def is_allowed(key: str, value) -> bool:
     if key == "port":
         is_number = isinstance(value, int) and not isinstance(value, bool)
         return is_number and LOWEST_PORT <= value <= HIGHEST_PORT
+    if key in ON_OFF_KEYS:
+        return isinstance(value, bool)
 
     allowed = _allowed_values(key)
 

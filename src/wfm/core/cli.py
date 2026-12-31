@@ -33,7 +33,6 @@ REQUEST_TIMEOUT_SECONDS = 2
 START_WAIT_SECONDS = 15
 START_POLL_SECONDS = 0.1
 BACKGROUND_MODULE = "wfm.core.background"
-LOG_FILE_NAME = "app.log"
 SHOWN_LOG_LINES = 100
 MAX_LOG_BYTES = 5 * 1024 * 1024
 OLD_LOG_SUFFIX = ".1"
@@ -45,12 +44,8 @@ def port_busy_message(port: int) -> str:
     return f"Port {port} is used by another program. Set another port in {paths.user_settings_file()}."
 
 
-def _log_path() -> Path:
-    return paths.logs_folder() / LOG_FILE_NAME
-
-
 def _hung_app_message(port: int) -> str:
-    return f"wfm already runs on port {port} but doesn't answer. Its log is {_log_path()}. End it, then run wfm again."
+    return f"wfm already runs on port {port} but doesn't answer. Its log is {paths.log_file()}. End it, then run wfm again."
 
 
 def _rotate_log(log_path: Path) -> None:
@@ -115,7 +110,7 @@ def _detach_options() -> dict:
 def start_in_background(port: int) -> run_file.RunInfo | None:
     """Starts the app without a console window and waits until it answers. Prints why when it doesn't. The app runs in
     its own folder: Windows looks for programs in the current one first, and a project may hold a fake one."""
-    log_path = _log_path()
+    log_path = paths.log_file()
     log_path.parent.mkdir(parents=True, exist_ok=True)
     _rotate_log(log_path)
     run_file.run_file_path(paths.run_folder()).unlink(missing_ok=True)
@@ -186,7 +181,7 @@ def open_folder(folder: Path) -> int:
 
 def show_logs() -> int:
     """Prints the latest lines of the app's log, and where the whole file is."""
-    log_path = _log_path()
+    log_path = paths.log_file()
     try:
         with open(log_path, encoding="utf-8", errors="replace") as log_file:
             latest_lines = deque(log_file, maxlen=SHOWN_LOG_LINES)

@@ -40,10 +40,13 @@ user input
 
 ## Task states
 
+Kept in `task.json` on the step the task is at, plus "closed" and "seen" on the task (decided on 2026-12-31):
+
 - **running**: an agent or action is working,
-- **waiting for you**: a question, an approval, a result to read, Finish,
+- **asks** and **answered**: a question, an approval, a result to read, Finish. An answer needs the user only until they have seen it, with the task's page in front; then the task is **open**: nothing waits, and it stays until the user closes or deletes it. **Why:** nobody closes chats in a terminal, so otherwise Needs you would fill with old chats,
+- **failed**: an error, with Try again,
 - **interrupted**: the user interrupted or stopped it, or the app restarted (see `02-agents-and-actions.md`); on the page it sits under Needs you with Continue,
-- **done**.
+- **closed**: the user pressed Close (this replaces "done" for a chat).
 
 **When a task ends.** Plain code decides, never the AI:
 
@@ -51,11 +54,11 @@ user input
 - **Only the user ends a task.** When the last step is finished, the task shows "waiting for you" with a **Done** button. The user can also end a task early at any time.
 - Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a task that changed files (in a worktree: open an MR, keep the branch, throw it away; in the project folder: commit, or leave the changes uncommitted; `03-git-and-hosts.md`).
 - **End the task now** (the task menu) skips the steps left, but the diff rule below still holds: if files changed and no diff was seen after the last change, the diff opens first.
-- A task the user never finishes stays in the list as "waiting for you". Nothing ends behind the user's back.
+- A task the user never finishes stays in the list, a chat under Open. Nothing ends behind the user's back.
 - **A task that changed files shows its diff before it ends**, the chat too: every project it changed on one page. Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
 - **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example a custom step) moves on by itself. Workflows need no separate "wait for OK" setting.
 
-**Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files, its worktree and its branch. If the branch has commits that were never pushed or merged, it asks first and says how many.
+**Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files (never the AI's own copy of the conversation: wfm doesn't touch the AI's files), its worktree and its branch. If the branch has commits that were never pushed or merged, it asks first and says how many.
 
 ## One app, projects and tabs
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Callable
 
-from wfm.core import settings_pages, setup, shell, urls
+from wfm.core import events, settings_pages, setup, shell, task_pages, urls
 from wfm.core.api import ApiError, text_value, trusted_project
 from wfm.core.health_parts import CHECK_AGAIN_ACTION
 from wfm.core.home import ADD_PROJECT_ACTION, home_page
@@ -30,7 +30,15 @@ class Page:
 def page(app: App, path: str) -> Page:
     if path == urls.HOME:
         checks = app.health.report()
-        return Page(HTTPStatus.OK, home_page(app.projects.all(), checks), text("page.title"))
+        return Page(HTTPStatus.OK, home_page(app.projects.all(), checks, task_pages.side_list(app)), text("page.title"))
+
+    if path == urls.CLOSED_TASKS:
+        return Page(HTTPStatus.OK, task_pages.closed_page(app), text("page.title"))
+
+    if path.startswith(urls.TASKS_PREFIX):
+        task = app.tasks.find(path[len(urls.TASKS_PREFIX):])
+        if task:
+            return Page(HTTPStatus.OK, task_pages.task_page(app, task), text("page.taskTitle", task=task.title))
 
     if f"{path}/".startswith(urls.SETTINGS):
         settings = settings_pages.settings_page(app, path)
@@ -75,6 +83,7 @@ def _add_project(app: App, data: dict) -> dict:
 
 def _stop_app(app: App, data: dict) -> dict:
     log.info("Stop wfm was pressed on the page")
+    app.events.publish(events.APP_STOPPED)
     app.server.stop_soon()
 
     return {"page": shell.message_page(shell.STOPPED), "title": text("page.stoppedTitle")}
@@ -97,4 +106,9 @@ ACTIONS: dict[str, Callable[[App, dict], dict]] = {
     setup.NOT_NOW_ACTION: setup.not_now,
     setup.CHOOSE_ACTION: setup.choose,
     setup.CONTINUE_ACTION: setup.go_on,
+    task_pages.CONTINUE_ACTION: task_pages.continue_task,
+    task_pages.STOP_ACTION: task_pages.stop_task,
+    task_pages.CLOSE_ACTION: task_pages.close_task,
+    task_pages.DELETE_ACTION: task_pages.delete_task,
+    task_pages.DELETE_CLOSED_ACTION: task_pages.delete_closed_tasks,
 }

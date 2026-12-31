@@ -4,5 +4,8 @@
   "theme": "dark",
   "language": "en",
   "aiLanguage": "en",
-  "ai": "claude"
+  "ai": "claude",
+  "notifyAsks": true,
+  "notifyFinished": true,
+  "notifyFailed": true
 }

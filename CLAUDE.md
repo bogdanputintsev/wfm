@@ -19,7 +19,7 @@ How we write code (less code, almost no comments, never silent, 80/20 tests): @d
 
 ## Status
 
-Building step 2 of the roadmap in `docs/vision.md`: the chat and the base it needs, in five parts. Parts 1 and 2 are in `src/wfm/`: the server, the `wfm` command, the page runtime, the frame, Home, the project list with trust and setup, the config layers, Settings, the page languages and the health check. Next is part 3, tasks and history. The first goal is a chat that behaves exactly like Claude Code and Codex, on one or more of the user's projects (decided on 2026-12-31); then the review replaces and deletes the old plugin (step 3).
+Building step 2 of the roadmap in `docs/vision.md`: the chat and the base it needs, in five parts. Parts 1 to 3 are in `src/wfm/`: the server, the `wfm` command, the page runtime, the frame, Home, the project list with trust and setup, the config layers, Settings, the page languages, the health check, tasks with one history, live updates and notifications. Next is part 4, the AI connector. The first goal is a chat that behaves exactly like Claude Code and Codex, on one or more of the user's projects (decided on 2026-12-31); then the review replaces and deletes the old plugin (step 3).
 
 - Code: `src/wfm/core/` (server, command, pages, config, projects, setup, settings, health; `connectors.py` lists the AIs and hosts, `background.py` is the app's own process), `src/wfm/builtin/settings.json` (the built-in layer's defaults), `src/wfm/builtin/extensions/wfm/` (the built-in package: shell, blocks, theme, language files).
 - Tests: `pip install -e ".[test]"`, then `python -m pytest -m "not slow"` (quick) or `python -m pytest` (all). GitHub Actions runs all of them on Windows, macOS and Linux.

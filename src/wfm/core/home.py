@@ -60,7 +60,7 @@ def _start_box() -> dict:
     )
 
 
-def home_page(projects: list[Project], checks: list[Check]) -> dict:
+def home_page(projects: list[Project], checks: list[Check], side_list: dict) -> dict:
     if projects:
         main = {"template": HOME, "title": text("home.title"), "start": _start_box()}
     else:
@@ -71,6 +71,5 @@ def home_page(projects: list[Project], checks: list[Check]) -> dict:
             "start": [parts.command(shell.START_COMMAND), add_project_form()],
         }
     main["problems"] = health_box(checks)
-    sidebar = parts.task_list([], empty=text("home.noTasks"))
 
-    return shell.frame(main, sidebar)
+    return shell.frame(main, side_list)

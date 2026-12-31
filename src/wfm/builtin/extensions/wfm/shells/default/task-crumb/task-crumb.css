@@ -1,0 +1,33 @@
+.task-crumb {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.task-crumb .button-label {
+  overflow: hidden;
+  max-width: 40ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-crumb .menu {
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+/* Another task needs the user: a small still dot, only while the side list, which shows it too, is hidden. */
+.task-crumb-dot {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.app-frame.is-sidebar-hidden .task-crumb-dot {
+  display: block;
+}

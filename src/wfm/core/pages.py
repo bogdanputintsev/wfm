@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 
+from wfm import __version__
 from wfm.core import texts
 from wfm.core.blocks import Block, find_blocks
 from wfm.core.paths import BUILTIN_PACKAGE_FOLDER, PAGE_RUNTIME_FOLDER
@@ -22,6 +23,8 @@ ICONS_FILE = "theme/icons.svg"
 CORE_STYLE = "base.css"
 THEME_SCRIPT = "theme.js"
 PAGE_SCRIPT = "wfm.js"
+LIVE_SCRIPT = "live.js"
+EVENTS_SCRIPT = "events.js"
 VERSION_BYTES = 4
 JSON_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029"}
 
@@ -85,6 +88,8 @@ def render_page(assets: PageAssets, title: str, page_data: dict, theme: str) -> 
         title=html.escape(title),
         theme_script=assets.url(CORE_STATIC_PREFIX + THEME_SCRIPT),
         page_script=assets.url(CORE_STATIC_PREFIX + PAGE_SCRIPT),
+        live_script=assets.url(CORE_STATIC_PREFIX + LIVE_SCRIPT),
+        events_script=html.escape(f"{CORE_STATIC_PREFIX}{EVENTS_SCRIPT}?v={__version__}"),
         styles="\n".join(styles),
         icons=assets.icons,
         templates="\n".join(templates),

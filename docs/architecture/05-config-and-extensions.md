@@ -32,10 +32,10 @@ Read from the top layer down; the first layer that says something wins.
 - **Settings: key by key**, as in VS Code. A layer changes only what it mentions:
 
 ```
-built-in:  port 7300,  theme dark,   notifications all
+built-in:  port 7300,  theme dark,   ai claude
 user:                  theme light
-local:                               notifications none
-result:    port 7300,  theme light,  notifications none
+local:                               ai codex
+result:    port 7300,  theme light,  ai codex
 ```
 
 - **Named items** (workflows, actions, blocks, prompts, packages) are **replaced whole, by name**; two halves are never mixed, because the result could not be predicted. This is for extension authors (a package may replace a `wfm.` block). **The Settings page never makes a replacing copy:** Make a copy gives a new workflow with its own name, and the original stays as it is.

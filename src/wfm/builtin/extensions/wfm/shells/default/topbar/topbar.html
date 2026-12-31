@@ -5,7 +5,8 @@
     <template data-each="crumbs">
       <span class="topbar-separator" aria-hidden="true"></span>
       <a class="topbar-crumb" data-if="href" data-attr="href: href" data-text="label"></a>
-      <span class="topbar-crumb is-current" data-if="!href" data-text="label"></span>
+      <template data-part="part"></template>
+      <span class="topbar-crumb is-current" data-if="isOpenPage" data-text="label"></span>
     </template>
   </span>
   <span class="topbar-actions">
