@@ -68,7 +68,7 @@ Opening someone else's repository must not run their code. Nothing of wfm's come
   - **Trust**: the project is added and everything works.
   - **Not now**: the project is not added; nothing runs. The user goes back where they were; on the very first project the setup page says the project was not added.
   - **What trust turns on** (decided on 2026-12-12, updated on 2026-12-31): before the user trusts a project, nothing of it runs or gets prepared: no chat can pick it, no agent starts in it, no action is made from its scripts, and no action runs. After Trust, all of these can. **The chat then loads the repository's own AI settings and hooks**, as the user's own chat does (Claude in machine mode skips its own trust question, so this one is the guard). The app's own jobs and workflow steps still run Claude with `--safe-mode`. Codex keeps a project's own config and hooks off until the user trusts it in Codex's own config (`02-agents-and-actions.md`).
-  - **The answer is saved in the local layer**, never in the repository: a repository cannot trust itself.
+  - **The answer is the project list itself**: only a trusted folder is saved in `~/.wfm/data/projects.json`, never anything in the repository, so a repository cannot trust itself. Before Trust the folder is only kept in memory.
 - **When an extension is added**: Add shows what the package holds and says plainly that it runs code on this machine (`06-modules-and-folders.md`, "Adding, turning off, removing, updating"). Nothing in a package runs before that. It is added where the page is: All projects › Extensions or a project's Extensions; both stay on the user's computer.
 - **Setup and both questions can't be replaced** by an extension, so no package can fake them.
 

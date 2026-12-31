@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from wfm.core import processes
 from wfm.core.app import App
-from wfm.core.server import BIND_HOST, COMMAND_KEY_HEADER, COMMAND_OPEN_PATH
+from wfm.core.server import API_ACTION_PATH, BIND_HOST, COMMAND_KEY_HEADER, COMMAND_OPEN_PATH
 
 SERVER_STOP_SECONDS = 5
 
@@ -27,7 +28,22 @@ def app_home(tmp_path, monkeypatch) -> Path:
 
 
 @pytest.fixture
-def running_app(app_home):
+def no_programs(monkeypatch):
+    """Every outside program is installed but answers nothing, so no test depends on this computer's git or logins."""
+    monkeypatch.setattr(processes, "run", lambda *arguments, **options: None)
+    monkeypatch.setattr(processes, "is_installed", lambda program: True)
+
+
+@pytest.fixture
+def app(app_home, no_programs):
+    """An app that isn't serving."""
+    app = App(port=0)
+    yield app
+    app.server.server_close()
+
+
+@pytest.fixture
+def running_app(app_home, no_programs):
     app = App(port=0)
     thread = threading.Thread(target=app.serve, daemon=True)
     thread.start()
@@ -90,3 +106,14 @@ def log_in(app: App, folder: Path) -> str:
     cookie = answer.headers["Set-Cookie"].split(";")[0]
 
     return cookie
+
+
+def origin_of(app: App) -> str:
+    return f"http://127.0.0.1:{app.server.server_port}"
+
+
+def send_action(app: App, cookie: str, name: str, data: dict) -> Response:
+    """What a button on the page sends."""
+    headers = {"Cookie": cookie, "Origin": origin_of(app)}
+
+    return request(app, "POST", API_ACTION_PATH, headers, {"name": name, "data": data})

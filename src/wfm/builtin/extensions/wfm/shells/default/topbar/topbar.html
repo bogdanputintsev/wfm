@@ -1,8 +1,12 @@
 <header class="topbar">
   <template data-part="sidebarToggle"></template>
-  <a class="topbar-wordmark" data-attr="href: home">wfm</a>
+  <a class="topbar-wordmark" data-attr="href: home" data-text="name"></a>
   <span class="topbar-crumbs">
-    <template data-part="switcher"></template>
+    <template data-each="crumbs">
+      <span class="topbar-separator" aria-hidden="true"></span>
+      <a class="topbar-crumb" data-if="href" data-attr="href: href" data-text="label"></a>
+      <span class="topbar-crumb is-current" data-if="!href" data-text="label"></span>
+    </template>
   </span>
   <span class="topbar-actions">
     <template data-part="settings"></template>

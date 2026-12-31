@@ -1,0 +1,100 @@
+"""Which page each address shows, and the actions the pages can send."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Callable
+
+from wfm.core import settings_pages, setup, shell, urls
+from wfm.core.api import ApiError, text_value, trusted_project
+from wfm.core.health_parts import CHECK_AGAIN_ACTION
+from wfm.core.home import ADD_PROJECT_ACTION, home_page
+from wfm.core.projects import Project
+from wfm.core.texts import text
+
+if TYPE_CHECKING:
+    from wfm.core.app import App
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Page:
+    status: int
+    data: dict
+    title: str
+
+
+def page(app: App, path: str) -> Page:
+    if path == urls.HOME:
+        checks = app.health.report()
+        return Page(HTTPStatus.OK, home_page(app.projects.all(), checks), text("page.title"))
+
+    if f"{path}/".startswith(urls.SETTINGS):
+        settings = settings_pages.settings_page(app, path)
+        if settings:
+            return Page(HTTPStatus.OK, settings, text("page.settingsTitle"))
+
+    if path.startswith(urls.SETUP_PREFIX):
+        project_id, _, page_text = path[len(urls.SETUP_PREFIX):].partition("/")
+        page_number = next((number for number in setup.PAGES if str(number) == page_text), None)
+        setup_page = setup.setup_page(app, project_id, page_number) if page_number else None
+        if setup_page:
+            return Page(HTTPStatus.OK, setup_page, text("page.setupTitle"))
+
+    return Page(HTTPStatus.NOT_FOUND, shell.message_page(shell.NOT_FOUND), text("page.title"))
+
+
+def _find_folder(app: App, path_text: str) -> tuple[Project, bool]:
+    try:
+        return app.projects.find_folder(path_text)
+    except NotADirectoryError:
+        raise ApiError(HTTPStatus.BAD_REQUEST, text("projects.notAFolder", path=path_text)) from None
+
+
+def open_folder(app: App, path_text: str) -> tuple[str, str]:
+    """What `wfm` in a folder does: the project's name, and the page to open (Home for a project the user has, the
+    trust question for a new folder). Raises ApiError when the path is not a folder."""
+    project, is_trusted = _find_folder(app, path_text)
+
+    return project.name, urls.HOME if is_trusted else urls.setup(project.id, setup.TRUST_PAGE)
+
+
+def _add_project(app: App, data: dict) -> dict:
+    path_text = text_value(data, "path").strip()
+    if not path_text:
+        raise ApiError(HTTPStatus.BAD_REQUEST, text("projects.pathMissing"))
+    project, is_trusted = _find_folder(app, path_text)
+    if is_trusted:
+        raise ApiError(HTTPStatus.CONFLICT, text("projects.alreadyAdded", project=project.name))
+
+    return {"go": urls.setup(project.id, setup.TRUST_PAGE)}
+
+
+def _stop_app(app: App, data: dict) -> dict:
+    log.info("Stop wfm was pressed on the page")
+    app.server.stop_soon()
+
+    return {"page": shell.message_page(shell.STOPPED), "title": text("page.stoppedTitle")}
+
+
+def _check_again(app: App, data: dict) -> dict:
+    app.health.recheck(trusted_project(app, data) if "project" in data else None)
+
+    return {"reload": True}
+
+
+ACTIONS: dict[str, Callable[[App, dict], dict]] = {
+    shell.STOP_APP_ACTION: _stop_app,
+    ADD_PROJECT_ACTION: _add_project,
+    CHECK_AGAIN_ACTION: _check_again,
+    settings_pages.SET_ACTION: settings_pages.set_setting,
+    settings_pages.REMOVE_PROJECT_ACTION: settings_pages.remove_project,
+    settings_pages.CREATE_REPOSITORY_ACTION: settings_pages.create_repository,
+    setup.TRUST_ACTION: setup.trust,
+    setup.NOT_NOW_ACTION: setup.not_now,
+    setup.CHOOSE_ACTION: setup.choose,
+    setup.CONTINUE_ACTION: setup.go_on,
+}

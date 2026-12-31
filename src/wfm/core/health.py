@@ -1,0 +1,252 @@
+"""The health check: is git there, is the AI installed and logged in, is each project's host CLI logged in,
+and can wfm read its own files. Every problem comes with the exact fix."""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from concurrent.futures import Future
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from wfm.core import git, processes, urls
+from wfm.core.config import Config
+from wfm.core.connectors import AI_NAMES, HOST_NAMES, HOST_PROGRAMS, NO_HOST
+from wfm.core.projects import Project, ProjectList
+
+log = logging.getLogger(__name__)
+
+CLI_TIMEOUT_SECONDS = 20
+ANSWER_MAX_AGE_SECONDS = 5 * 60
+OK = "ok"
+ERROR = "error"
+INFO = "info"
+
+AI_LOGIN_COMMANDS = {"claude": "claude auth login", "codex": "codex login"}
+AZURE_GIT_LOGIN_FIX = "git config --global credential.azreposCredentialType oauth"
+
+
+@dataclass(frozen=True)
+class Check:
+    """One line of the health check. subject is a product or project name; text_key and values make the sentence;
+    settings_url is the Settings page where it can be fixed."""
+
+    subject: str
+    state: str
+    text_key: str
+    values: dict = field(default_factory=dict)
+    command: str | None = None
+    settings_url: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.state == OK
+
+
+def check_git() -> Check:
+    if not processes.is_installed("git"):
+        return Check("git", ERROR, "health.git.missing")
+
+    return Check("git", OK, "health.git.ok")
+
+
+def _is_claude_logged_in(result: processes.Result) -> bool | None:
+    """Reads only "loggedIn" from `claude auth status`; the rest of its answer (the account) is never kept."""
+    try:
+        logged_in = json.loads(result.output).get("loggedIn")
+    except (ValueError, AttributeError):
+        return None
+
+    return logged_in if isinstance(logged_in, bool) else None
+
+
+def check_ai(ai: str) -> Check:
+    name = AI_NAMES[ai]
+    status_command = ["claude", "auth", "status"] if ai == "claude" else ["codex", "login", "status"]
+    result = processes.run(status_command, Path.home(), CLI_TIMEOUT_SECONDS)
+    if result is None:
+        return Check(name, ERROR, "health.ai.missing")
+    if result.timed_out or result.could_not_start:
+        return _no_answer(name, result, status_command)
+
+    logged_in = _is_claude_logged_in(result) if ai == "claude" else result.worked
+    if logged_in is None:
+        log.warning("%s didn't say whether it is logged in (exit code %s)", name, result.exit_code)
+        return Check(name, ERROR, "health.ai.unknown", command=" ".join(status_command))
+    if not logged_in:
+        return Check(name, ERROR, "health.ai.notLoggedIn", command=AI_LOGIN_COMMANDS[ai])
+
+    return Check(name, OK, "health.ai.ok")
+
+
+def _no_answer(subject: str, result: processes.Result, command: list[str]) -> Check:
+    if result.could_not_start:
+        return Check(subject, ERROR, "health.couldNotStart", command=" ".join(command))
+
+    return Check(subject, ERROR, "health.timedOut", {"seconds": CLI_TIMEOUT_SECONDS}, " ".join(command))
+
+
+def _host_login(host: str, server: str) -> tuple[list[str], str]:
+    """The command that checks the host CLI's login, and the one that logs it in."""
+    if host == "azure-devops":
+        return ["az", "account", "show"], "az login --allow-no-subscriptions"
+    program = HOST_PROGRAMS[host]
+
+    return [program, "auth", "status", "--hostname", server], f"{program} auth login --hostname {server}"
+
+
+def check_host(host: str, folder: Path) -> Check:
+    """The host CLI of a trusted project folder, and on Azure DevOps also real git access."""
+    subject = HOST_NAMES[host]
+    program = HOST_PROGRAMS[host]
+    guess = git.guess_host(git.remote_url(folder))
+    if not guess.server:
+        return Check(subject, INFO, "health.host.noRemote")
+
+    status_command, login_command = _host_login(host, guess.server)
+    values = {"program": program, "server": guess.server}
+    result = processes.run(status_command, folder, CLI_TIMEOUT_SECONDS)
+    if result is None:
+        return Check(subject, ERROR, "health.host.missing", {"program": program})
+    if result.timed_out or result.could_not_start:
+        return _no_answer(subject, result, status_command)
+    is_ssh_config_name = "." not in guess.server
+    if not result.worked and is_ssh_config_name:
+        return Check(subject, INFO, "health.host.unknownServer", values)
+    if not result.worked:
+        return Check(subject, ERROR, "health.host.notLoggedIn", values, login_command)
+    if host == "azure-devops" and not git.can_reach_remote(folder):
+        return Check(subject, ERROR, "health.host.noGitAccess", values, AZURE_GIT_LOGIN_FIX)
+
+    return Check(subject, OK, "health.host.ok", values)
+
+
+@dataclass
+class KeptAnswer:
+    """An answer of a check with its start time; previous is shown while a newer one is still running."""
+
+    started_at: float
+    answer: Future
+    previous: Future | None
+
+    @property
+    def is_old(self) -> bool:
+        return time.monotonic() - self.started_at > ANSWER_MAX_AGE_SECONDS
+
+    @property
+    def shown(self) -> Future:
+        return self.previous if self.previous and not self.answer.done() else self.answer
+
+
+class HealthCheck:
+    """The health check. Each check's answer is kept for a while and shared by every page that needs it. An old
+    answer is shown while a new one runs, so only the very first page waits. Check again forgets the answers."""
+
+    def __init__(self, config: Config, projects: ProjectList):
+        self._config = config
+        self._projects = projects
+        self._lock = threading.Lock()
+        self._answers: dict[tuple, KeptAnswer] = {}
+
+    def report(self) -> list[Check]:
+        """Every check of the whole app: git, each AI in use, each project's host, and wfm's own files."""
+        projects = self._projects.all()
+        ais = sorted({self._config.value("ai", project.id) for project in projects} | {self._config.user_value("ai")})
+        hosts = {project.id: self._config.local_value(project.id, "host") for project in projects}
+        for ai in ais:
+            self._start_ai(ai)
+        for project in projects:
+            if hosts[project.id] in HOST_PROGRAMS and not project.is_missing:
+                self._start_host(project, hosts[project.id])
+
+        checks = [self.git()] + [self.ai(ai) for ai in ais]
+        for project in projects:
+            subject = f"{project.name} · {HOST_NAMES.get(hosts[project.id], '')}".rstrip(" ·")
+            checks.append(self.host(project, hosts[project.id], subject))
+        checks += self._file_problems([project.id for project in projects])
+
+        return [check for check in checks if check is not None]
+
+    def start(self, project: Project, ai: str, host: str | None) -> None:
+        """Starts the checks a page will show soon, without waiting for them."""
+        self._start_ai(ai)
+        if host in HOST_PROGRAMS:
+            self._start_host(project, host)
+
+    def git(self) -> Check:
+        return self._answer(("git",), "git", check_git).result()
+
+    def ai(self, ai: str) -> Check:
+        return replace(self._start_ai(ai).result(), settings_url=urls.settings_group("ai"))
+
+    def host(self, project: Project, host: str | None, subject: str) -> Check | None:
+        """The project's host line: None when it has no host on purpose (local only or not supported)."""
+        git_page = urls.project_settings(project.id, "git")
+        if project.is_missing:
+            return Check(project.name, ERROR, "health.folderMissing", {"folder": str(project.folder)},
+                         settings_url=urls.settings_group(urls.PROJECTS_GROUP))
+        if host is None:
+            return Check(subject, INFO, "health.host.notSet", settings_url=git_page)
+        if host == NO_HOST:
+            return None
+
+        return replace(self._start_host(project, host).result(), subject=subject, settings_url=git_page)
+
+    def recheck(self, project: Project | None = None) -> None:
+        """Check again: the next page asks anew. With a project, only what its own page shows."""
+        with self._lock:
+            if project:
+                kept = {key: answer for key, answer in self._answers.items()
+                        if key[0] == "host" and key[2] != str(project.folder)}
+            else:
+                kept = {}
+            self._answers = kept
+        log.info("Check again%s", f" for {project.name}" if project else "")
+
+    def _start_ai(self, ai: str) -> Future:
+        return self._answer(("ai", ai), AI_NAMES[ai], lambda: check_ai(ai))
+
+    def _start_host(self, project: Project, host: str) -> Future:
+        key = ("host", host, str(project.folder))
+
+        return self._answer(key, HOST_NAMES[host], lambda: check_host(host, project.folder))
+
+    def _answer(self, key: tuple, subject: str, check) -> Future:
+        """The kept answer, or a new run in its own thread; until that is done, the old answer if there is one."""
+        with self._lock:
+            kept = self._answers.get(key)
+            if kept and not (kept.answer.done() and kept.is_old):
+                return kept.shown
+            answer = Future()
+            self._answers[key] = KeptAnswer(time.monotonic(), answer, kept.answer if kept else None)
+            shown = self._answers[key].shown
+
+        threading.Thread(target=self._run, args=(key, subject, check, answer), daemon=True, name="health").start()
+
+        return shown
+
+    def _run(self, key: tuple, subject: str, check, answer: Future) -> None:
+        """A check that fails is a red line on the page, never a broken page."""
+        try:
+            result = check()
+        except Exception:
+            log.exception("The health check %s failed", key)
+            result = Check(subject, ERROR, "health.checkFailed")
+        log.info("Health check %s: %s", " ".join(key), result.state)
+        answer.set_result(result)
+
+    def _file_problems(self, project_ids: list[str]) -> list[Check]:
+        checks = []
+        for problem in self._config.problems(project_ids):
+            if problem.setting is None:
+                checks.append(Check("settings.json", ERROR, "health.settingsBroken", {"file": str(problem.file)}))
+            else:
+                values = {"setting": problem.setting, "file": str(problem.file), "allowed": problem.allowed}
+                checks.append(Check("settings.json", ERROR, "health.settingBad", values))
+        problem = self._projects.load_problem
+        if problem:
+            checks.append(Check("projects.json", ERROR, f"health.projects.{problem.kind}", {"file": str(problem.file)}))
+
+        return checks

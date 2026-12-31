@@ -12,12 +12,12 @@ def test_a_login_code_expires_after_one_minute(tmp_path, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(login_module.time, "monotonic", lambda: now[0])
     login = Login(tmp_path / "login.json", PORT)
-    code = login.new_code()
+    code = login.new_code("/")
 
     now[0] += CODE_LIFETIME_SECONDS + 1
 
     assert CODE_LIFETIME_SECONDS == 60
-    assert not login.use_code(code)
+    assert login.use_code(code) is None
 
 
 def test_the_cookie_still_works_after_a_restart(tmp_path):

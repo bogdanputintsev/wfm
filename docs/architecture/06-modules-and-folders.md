@@ -498,7 +498,7 @@ acme changed. Restart wfm to use the new code.
 
 ## Setup
 
-The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages when it is added** (`wfm` in its folder, or Add project on the page), **prefilled with the earlier answers**, so a second project is mostly Continue.
+The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages when it is added** (`wfm` in its folder, or Add project on the page), **prefilled with the earlier answers**, so a second project is mostly Continue. Until actions are built (step 4 of the roadmap) there are five pages, without Actions, and notifications join the last one in step 2, part 3.
 
 1. **Introduction and trust.** What wfm is in two lines, then the warning that the project's own files (the AI's project settings, the scripts actions run) can run commands on this machine. **Not now** (the project is not added; back where the user was; on the very first project the page says "MyGame was not added. Nothing ran.") or **Trust and continue** (`05-config-and-extensions.md`, "Trust").
 2. **Git host.** GitHub, GitLab, Azure DevOps, **Not listed / local only**. The remote URL preselects one:
@@ -506,7 +506,7 @@ The setup pages belong to the core and can never be replaced (topic 5). **Every 
    - a known host we don't support (`bitbucket.org` and other big public hosts): "This project's remote is on Bitbucket. wfm doesn't support Bitbucket yet: reviews and MRs are off, everything else works." and "Not listed / local only" preselected,
    - a server we cannot recognize: nothing preselected; picking "Not listed" shows the same calm "not supported" text without a name,
    - an installed host connector extension adds its host to the list.
-   - **No git repository:** "This folder is not a git repository." and **Create a git repository here** (`git init`, as VS Code's Source Control offers). wfm needs git; it does not need a host.
+   - **No git repository:** "This folder is not a git repository." and **Create a git repository here** (`git init`, as VS Code's Source Control offers). wfm needs git; it does not need a host. The button shows only when git itself says so; when git isn't installed or can't open the folder, the page says that instead.
 3. **AI.** Claude Code or Codex: the one wfm uses, the same one Settings › AI shows. Each says whether it was found on this computer; one that was found is picked. A task picks only its level.
 4. **Health check.** Only what was chosen: git, the chosen AI and its login, the chosen host's CLI and login. Each missing thing has its exact fix. **Check again**, and it checks again by itself when the user comes back to the tab. Continue is possible only when git and the AI work; a missing host login only turns reviews and merge requests off.
 5. **Actions** (decided on 2026-12-12). When the health check passes, a `fast` AI job reads the project's CLAUDE.md and AGENTS.md and the list of its script files, and suggests actions: a title, the command and its parameters, in the action format of `05-config-and-extensions.md`. Our code keeps only those whose command exists. While the job runs, the page shows a skeleton. The page lists them with switches, all on; the ones left on are saved for this project (local layer), like actions the user made, and change later in This project › Actions. None found: one line says so, and Continue. Nothing is made before Trust (`05-config-and-extensions.md`, "Trust").

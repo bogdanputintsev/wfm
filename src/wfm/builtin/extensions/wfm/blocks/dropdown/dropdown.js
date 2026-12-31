@@ -1,4 +1,5 @@
-/* A drop-down's behavior: opens a menu under its button; a pick follows the row's link or shows on the button. */
+/* A drop-down's behavior: opens a menu under its button; a pick follows the row's link or shows on the button.
+ * A row with an action changes nothing here: the page shows the new value once the server has saved it. */
 (function () {
   "use strict";
 
@@ -74,7 +75,7 @@
 
       return;
     }
-    if (dropdown.dataset.choose !== undefined) {
+    if (dropdown.dataset.choose !== undefined && !item.dataset.action) {
       choose(dropdown, item);
     }
     setOpen(dropdown, false);

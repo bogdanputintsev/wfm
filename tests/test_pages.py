@@ -7,11 +7,10 @@ import logging
 
 import pytest
 
-from wfm.core import home, shell
+from wfm.core import health, home, settings_pages, setup, shell, storage, texts, urls
 from wfm.core.blocks import BlockError, check_template, find_blocks
 from wfm.core.pages import PageAssets, page_json, render_page
-from wfm.core.projects import ProjectList
-from wfm.core.texts import text
+from wfm.core.texts import PLACEHOLDER, text
 
 
 def test_block_names_come_from_their_folders(tmp_path):
@@ -53,25 +52,53 @@ def _templates_in(part) -> set[str]:
     return found
 
 
-def _every_page(folder) -> list[dict]:
-    projects = ProjectList()
-    project = projects.open(folder)
-    message_pages = [shell.message_page(name) for name in shell.MESSAGE_PAGES]
+def _every_page(app, folder) -> list[dict]:
+    pages = [home.home_page([], [])]
+    proposed, _ = app.projects.find_folder(str(folder))
+    pages.append(setup.setup_page(app, proposed.id, setup.TRUST_PAGE))
+    pages.append(setup.not_added_page(proposed))
+    project = app.projects.trust(proposed.id)
+    pages += [setup.setup_page(app, project.id, page) for page in setup.PAGES]
+    for path in ("/settings/", "/settings/ai", "/settings/projects", urls.project_settings(project.id, "project"),
+                 urls.project_settings(project.id, "git")):
+        pages.append(settings_pages.settings_page(app, path))
+    problems = [health.Check("Codex", health.ERROR, "health.ai.notLoggedIn", command="codex login"),
+                health.Check("MyGame", health.INFO, "health.host.notSet", settings_url=urls.HOME)]
+    problems += [health.Check("wfm", health.ERROR, key, {"file": "projects.json", "seconds": 20})
+                 for key in ("health.projects.movedAside", "health.projects.unreadable", "health.checkFailed",
+                             "health.couldNotStart", "health.timedOut")]
+    pages.append(home.home_page(app.projects.all(), problems))
+    pages += [shell.message_page(name) for name in shell.MESSAGE_PAGES]
 
-    return [home.home_page(project, projects.all()), shell.page_texts(), *message_pages]
+    return [*pages, shell.page_texts()]
 
 
-def test_every_page_uses_only_blocks_that_exist(tmp_path):
-    used = _templates_in(_every_page(tmp_path))
+def test_every_page_uses_only_blocks_that_exist(app, project_folder):
+    used = _templates_in(_every_page(app, project_folder))
 
     assert used <= PageAssets.load().block_names(), used - PageAssets.load().block_names()
 
 
-def test_every_text_on_a_page_is_in_the_language_file(tmp_path, caplog):
-    _every_page(tmp_path)
-    render_page(PageAssets.load(), text("page.title"), {})
+@pytest.mark.parametrize("language", sorted(texts.available_languages()))
+def test_every_text_on_a_page_is_in_every_language_file(app, project_folder, caplog, language):
+    texts.use_language(language)
+    try:
+        _every_page(app, project_folder)
+        render_page(PageAssets.load(), text("page.title"), {}, "dark")
+    finally:
+        texts.use_language(texts.DEFAULT_LANGUAGE)
 
     assert not [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+@pytest.mark.parametrize("language", sorted(set(texts.available_languages()) - {texts.DEFAULT_LANGUAGE}))
+def test_a_language_file_has_every_text_with_the_same_placeholders(language):
+    english = storage.read_json(texts.LOCALES_FOLDER / f"{texts.DEFAULT_LANGUAGE}.json")
+    translated = storage.read_json(texts.LOCALES_FOLDER / f"{language}.json")
+
+    assert set(translated) == set(english)
+    for key, english_text in english.items():
+        assert set(PLACEHOLDER.findall(translated[key])) == set(PLACEHOLDER.findall(english_text)), key
 
 
 @pytest.mark.parametrize("text", ["</script><script>alert(1)</script>", "<!--", "a\u2028b", "&amp;"])

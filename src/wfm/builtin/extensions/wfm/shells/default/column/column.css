@@ -1,0 +1,13 @@
+/* One calm column for setup and settings pages: the header, the content, the buttons at the bottom. */
+.column {
+  display: flex;
+  width: min(880px, 100% - 2 * var(--space-5));
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: var(--space-6) auto var(--space-7);
+}
+
+.column.is-narrow {
+  width: min(600px, 100% - 2 * var(--space-5));
+  margin-top: var(--space-7);
+}

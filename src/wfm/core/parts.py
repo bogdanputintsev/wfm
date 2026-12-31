@@ -12,6 +12,12 @@ TASK_LIST = "wfm.blocks.task-list"
 START_BOX = "wfm.blocks.start-box"
 PAGE_HEADER = "wfm.blocks.page-header"
 COMMAND = "wfm.blocks.command"
+NAV_LIST = "wfm.blocks.nav-list"
+SETTING_LIST = "wfm.blocks.setting-list"
+CHOICES = "wfm.blocks.choices"
+CALLOUT = "wfm.blocks.callout"
+PATH_FORM = "wfm.blocks.path-form"
+PROBLEMS = "wfm.blocks.problems"
 DIALOG = "wfm.shells.default.dialog"
 
 BUTTON_LOOKS = ("primary", "secondary", "ghost", "danger")
@@ -33,13 +39,15 @@ def button(
     tip: str | None = None,
     href: str | None = None,
     action: str | None = None,
+    send: dict | None = None,
     confirm: dict | None = None,
     disabled: bool = False,
     menu: bool = False,
     hook: str | None = None,
 ) -> dict:
-    """A button. href: a link that looks like a button. action: the name sent to the server on a click.
-    confirm: a dialog part asked first (its confirm button lets the action go). hook: a name for behaviors."""
+    """A button. href: a link that looks like a button. action: the name sent to the server on a click, with the
+    send values and the fields around it. confirm: a dialog part asked first (its confirm button lets the action go).
+    hook: a name for behaviors."""
     if look not in BUTTON_LOOKS:
         raise ValueError(f"Unknown button look {look!r}")
 
@@ -56,6 +64,7 @@ def button(
         "tip": tip or (label if icon_only else None),
         "href": href,
         "action": action,
+        "send": send,
         "confirm": confirm,
         "disabled": disabled,
         "menu": menu,
@@ -79,10 +88,12 @@ def menu_item(
     disabled: bool = False,
     tip: str | None = None,
     href: str | None = None,
+    action: str | None = None,
+    send: dict | None = None,
 ) -> dict:
-    """One row of a drop-down. value: what the button shows once this row is picked (default: the label)."""
+    """One row of a drop-down. value: what the button shows once this row is picked (default: the label).
+    action: sent to the server when the row is picked, with the send values."""
     return {
-        "isItem": True,
         "label": label,
         "value": value or label,
         "detail": detail,
@@ -92,15 +103,9 @@ def menu_item(
         "ariaDisabled": "true" if disabled else "false",
         "tip": tip,
         "href": href,
+        "action": action,
+        "send": send,
     }
-
-
-def menu_separator() -> dict:
-    return {"separator": True}
-
-
-def menu_heading(text: str) -> dict:
-    return {"heading": text}
 
 
 def dropdown(
@@ -139,8 +144,10 @@ def start_box(placeholder: str, label: str, choices: list[dict], start: dict) ->
     return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "start": start}
 
 
-def page_header(title: str, eyebrow: str | None = None, text: str | None = None) -> dict:
-    return {"template": PAGE_HEADER, "title": title, "eyebrow": eyebrow, "text": text}
+def page_header(title: str, eyebrow: str | None = None, text: str | None = None, meta: list[dict] | None = None) -> dict:
+    """The page's title with a small line above it, a muted text under it and a row of short facts:
+    meta [{icon, text}]."""
+    return {"template": PAGE_HEADER, "title": title, "eyebrow": eyebrow, "text": text, "meta": meta}
 
 
 def command(command_line: str) -> dict:
@@ -169,3 +176,81 @@ def confirm_dialog(title: str, message: str, yes: str, danger: bool = True) -> d
             button(yes, look="danger" if danger else "primary", hook=CONFIRM_HOOK),
         ],
     )
+
+
+def nav_list(groups: list[dict]) -> dict:
+    """Links in groups, for moving between the parts of one page: [{title, items: [{label, href, current, quiet}]}].
+    quiet: a link under the item above it."""
+    shown_groups = [
+        dict(group, items=[dict(item, ariaCurrent="page" if item.get("current") else None) for item in group["items"]])
+        for group in groups
+    ]
+
+    return {"template": NAV_LIST, "groups": shown_groups}
+
+
+def setting_item(
+    title: str,
+    text: str | None = None,
+    warning: str | None = None,
+    control: dict | list | None = None,
+    code: bool = False,
+    quiet: bool = False,
+    body: dict | None = None,
+) -> dict:
+    """One row of a setting list: the name and a muted line on the left, a control (parts) on the
+    right, a warning in amber, and a body under the row (for example the command that fixes it)."""
+    return {
+        "title": title,
+        "text": text,
+        "warning": warning,
+        "control": control,
+        "code": code,
+        "quiet": quiet,
+        "body": body,
+    }
+
+
+def setting_list(items: list[dict], title: str | None = None, control: dict | None = None) -> dict:
+    """Settings in a box, one per row, with a small heading and the list's own button above it."""
+    return {
+        "template": SETTING_LIST,
+        "items": items,
+        "title": title,
+        "control": control,
+        "hasHead": bool(title or control),
+    }
+
+
+def choice(title: str, text: str | None, selected: bool, action: str, send: dict) -> dict:
+    """One way to go on in a choices part; picking it sends the action."""
+    return {
+        "title": title,
+        "text": text,
+        "selected": selected,
+        "pressed": "true" if selected else "false",
+        "action": action,
+        "send": send,
+    }
+
+
+def choices(items: list[dict]) -> dict:
+    return {"template": CHOICES, "items": items}
+
+
+def callout(text: str) -> dict:
+    """The one sentence to take away, set apart from the text around it."""
+    return {"template": CALLOUT, "text": text}
+
+
+def path_form(label: str, placeholder: str, button_part: dict) -> dict:
+    """A field to paste a folder's path into, sent as "path" by the button next to it (Enter presses it)."""
+    return {"template": PATH_FORM, "label": label, "placeholder": placeholder, "button": button_part}
+
+
+def problems(title: str, summary: str, items: list[dict], check_again: dict, fold_label: str) -> dict:
+    """The health box: [{status, subject, text, command, action}], with Check again and a fold button."""
+    fold = button(fold_label, icon="chevron-down", icon_only=True, small=True, hook="toggle")
+
+    return {"template": PROBLEMS, "title": title, "summary": summary, "items": items, "checkAgain": check_again,
+            "fold": fold}

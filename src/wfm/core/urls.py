@@ -1,0 +1,20 @@
+"""The addresses of the app's pages."""
+
+from __future__ import annotations
+
+HOME = "/"
+SETTINGS = "/settings/"
+SETUP_PREFIX = "/setup/"
+PROJECTS_GROUP = "projects"
+
+
+def setup(project_id: str, page: int) -> str:
+    return f"{SETUP_PREFIX}{project_id}/{page}"
+
+
+def settings_group(group: str) -> str:
+    return f"{SETTINGS}{group}"
+
+
+def project_settings(project_id: str, group: str) -> str:
+    return f"{SETTINGS}{PROJECTS_GROUP}/{project_id}/{group}"

@@ -17,6 +17,7 @@ from wfm.core.app import App
 from wfm.core.server import BIND_HOST
 
 STOP_WAIT_SECONDS = 10
+HEALTH_CHECK_WAIT_SECONDS = 25
 CONSOLE_WINDOW_HANDLE_PROBE = "import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())"
 
 
@@ -61,8 +62,12 @@ def test_wfm_says_which_port_is_taken_and_where_to_change_it(app_home, project_f
 
 @pytest.mark.slow
 def test_wfm_starts_the_app_in_the_background_and_opens_a_login_link(app_home, project_folder, monkeypatch):
-    """Also when the project holds a package named like the app: project code must never run inside wfm."""
+    """Also when the project holds a package named like the app: project code must never run inside wfm.
+    The same for a program named like the AI, and WFM_HOME may be a relative path."""
     use_port(free_port())
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    monkeypatch.setenv(paths.HOME_VARIABLE, os.path.relpath(app_home, project_folder))
+    (project_folder / "claude.cmd").write_text("@echo ran > fake-program-ran", encoding="utf-8")
     (project_folder / "wfm").mkdir()
     (project_folder / "wfm" / "__init__.py").write_text("raise SystemExit('the project code ran')", encoding="utf-8")
     monkeypatch.chdir(project_folder)
@@ -79,6 +84,9 @@ def test_wfm_starts_the_app_in_the_background_and_opens_a_login_link(app_home, p
         assert len(opened) == 2
         assert all(url.startswith(f"http://127.0.0.1:{info.port}/login?code=") for url in opened)
         assert opened[0] != opened[1]
+        assert _wait_for_log("Health check ai claude")
+        assert not (project_folder / "fake-program-ran").exists()
+        assert not list(app_home.glob("**/fake-program-ran"))
     finally:
         _stop_app_from_run_file()
 
@@ -96,6 +104,28 @@ def test_the_background_app_opens_no_console_window():
     )
 
     assert probe.stdout.strip() == "0"
+
+
+def _wait_for_log(words: str) -> bool:
+    deadline = time.monotonic() + HEALTH_CHECK_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if words in cli._log_path().read_text(encoding="utf-8"):
+            return True
+        time.sleep(0.1)
+
+    return False
+
+
+def test_wfm_logs_shows_the_latest_lines_and_where_the_file_is(app_home, capsys):
+    assert cli.main(["logs"]) == cli.EXIT_FAILED
+
+    cli._log_path().parent.mkdir(parents=True)
+    cli._log_path().write_text("".join(f"line {number}\n" for number in range(500)), encoding="utf-8")
+
+    assert cli.main(["logs"]) == cli.EXIT_OK
+    shown = capsys.readouterr().out
+    assert "line 499" in shown and "line 1\n" not in shown
+    assert str(cli._log_path()) in shown
 
 
 def _stop_app_from_run_file() -> None:

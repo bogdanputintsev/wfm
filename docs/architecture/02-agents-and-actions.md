@@ -6,7 +6,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## The app process
 
-- The app runs **in the background**, not inside a terminal. `wfm` starts it if needed, opens a tab for the current folder's project and returns right away. It works the same from any folder.
+- The app runs **in the background**, not inside a terminal. `wfm` starts it if needed, opens a tab for the current folder's project and returns right away. It works the same from any folder. The app runs in its own folder (`~/.wfm`), never in the project's: Windows looks for programs in the current folder first, so a project could plant a fake `claude.exe`.
 - **Closing a tab or a terminal never stops anything.**
 - The app stops in three ways only: Stop wfm on the page (in the top bar, and in Settings › General next to Open the log), `wfm stop`, or the AI chat skill (which runs `wfm stop`).
 - When the app stops, everything it started stops too: agents, subagents and actions. If the app crashes, Windows ends them as well (job object, see `test-findings.md` section 2).
@@ -101,6 +101,7 @@ Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machi
 - **How an error reads.** One plain sentence: what went wrong and what to do. The raw error is folded under **Details**: the exit code, the last lines, the app's version and the path to the log. Never a stack trace in the open.
 - **Copy details** sits inside the open Details, so the user sees exactly what is copied before copying it (for a bug report). The app holds no logins, so there is none to leak; paths in it are the user's to share or not.
 - **The health check runs** on start, when the user comes back to the tab after a long break, and right before a workflow starts. A problem found before a step starts keeps the step from starting, so it never fails halfway for a reason known in advance.
+- **Each check's answer is kept for 5 minutes** and shared by all pages. An older answer still shows while a new check runs, so pages don't wait. Check again, and coming back to a tab that shows a check, always ask anew. A program that takes over 20 seconds is stopped together with everything it started.
 
 ## The `wfm` command for agents
 
@@ -116,6 +117,7 @@ Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machi
 | Command | Who | Does |
 |---|---|---|
 | `wfm` | the user | starts the app if needed and opens a tab for the current folder's project |
+| `wfm logs` (built) | the user | shows the latest lines of the app's log and where the whole file is |
 | `wfm stop`, `wfm status` | the user, the AI chat skill | stops the app; says whether it runs, on which port, and what the health check found |
 | `wfm action run <name> [--<parameter> <value>]` | agents | runs an action; prints the exit code, the important lines, the last lines and the path to the full log |
 | `wfm review <MR link or number>` | the AI chat skill `/wfm:review` | opens the review of an MR of this project |

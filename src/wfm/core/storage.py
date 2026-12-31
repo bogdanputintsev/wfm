@@ -6,16 +6,18 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Callable
 
 TEMP_FILE_SUFFIX = ".tmp"
-SAVE_ATTEMPTS = 5
-SAVE_RETRY_DELAY_SECONDS = 0.2
+HELD_FILE_ATTEMPTS = 5
+HELD_FILE_DELAY_SECONDS = 0.2
 PRIVATE_FILE_MODE = 0o600
 DEFAULT_FILE_MODE = 0o666
 
 
 def read_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    """The file's JSON; also from Windows editors that start a UTF-8 file with a mark."""
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def write_json_atomic(path: Path, data, private: bool = False) -> None:
@@ -27,12 +29,15 @@ def write_json_atomic(path: Path, data, private: bool = False) -> None:
     with open(descriptor, "w", encoding="utf-8") as temp_file:
         temp_file.write(json.dumps(data, ensure_ascii=False, indent=2))
 
-    # Workaround: on Windows an antivirus or the search indexer can hold the file for a moment.
-    for attempt in range(1, SAVE_ATTEMPTS + 1):
+    retry_while_held(lambda: os.replace(temp_path, path))
+
+
+def retry_while_held(operation: Callable):
+    """Tries again for a second: on Windows an antivirus or the search indexer can hold a file for a moment."""
+    for _ in range(HELD_FILE_ATTEMPTS - 1):
         try:
-            os.replace(temp_path, path)
-            return
+            return operation()
         except PermissionError:
-            if attempt == SAVE_ATTEMPTS:
-                raise
-            time.sleep(SAVE_RETRY_DELAY_SECONDS)
+            time.sleep(HELD_FILE_DELAY_SECONDS)
+
+    return operation()

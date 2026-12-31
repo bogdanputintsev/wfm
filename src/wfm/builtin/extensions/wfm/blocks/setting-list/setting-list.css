@@ -1,0 +1,102 @@
+/* The small heading on the left, the list's own button on the right. */
+.setting-list-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.setting-list-heading {
+  flex: 1;
+}
+
+.setting-list-head-control {
+  display: flex;
+  margin-left: auto;
+}
+
+.setting-list-items {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  list-style: none;
+}
+
+.setting-list-item + .setting-list-item {
+  border-top: 1px solid var(--panel-border);
+}
+
+.setting-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.setting-list-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setting-list-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setting-list-code {
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+
+.setting-list-detail {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.setting-list-detail code {
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.setting-list-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+.setting-list-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.setting-list-control .menu {
+  right: 0;
+  left: auto;
+}
+
+/* Turned off, or replaced by the user's own copy. */
+.setting-list-item.is-quiet .setting-list-text {
+  opacity: 0.55;
+}
+
+.setting-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}

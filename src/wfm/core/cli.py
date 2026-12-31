@@ -1,14 +1,13 @@
 """The `wfm` command.
 
-    wfm          opens the current folder as a project in the browser; starts the app in the background first
-                 when it isn't running
-    wfm serve    runs the app in this terminal until Ctrl+C or Stop wfm
+    wfm          opens wfm in the browser with the current folder: Home for a project you have, the trust question
+                 for a new folder; starts the app in the background first when it isn't running
+    wfm logs     shows the latest lines of the app's log
 """
 
 from __future__ import annotations
 
 import argparse
-import errno
 import http.client
 import json
 import logging
@@ -18,15 +17,14 @@ import subprocess
 import sys
 import time
 import webbrowser
+from collections import deque
 from http import HTTPStatus
 from pathlib import Path
 
 from wfm import __version__
-from wfm.core import logs, paths, run_file, settings
-from wfm.core.app import App
+from wfm.core import logs, paths, run_file
+from wfm.core.config import Config, SettingsError
 from wfm.core.server import BIND_HOST, COMMAND_KEY_HEADER, COMMAND_OPEN_PATH, COMMAND_PING_PATH
-
-log = logging.getLogger(__name__)
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -34,20 +32,16 @@ EXIT_PORT_BUSY = 3
 REQUEST_TIMEOUT_SECONDS = 2
 START_WAIT_SECONDS = 15
 START_POLL_SECONDS = 0.1
+BACKGROUND_MODULE = "wfm.core.background"
 LOG_FILE_NAME = "app.log"
+SHOWN_LOG_LINES = 100
 MAX_LOG_BYTES = 5 * 1024 * 1024
 OLD_LOG_SUFFIX = ".1"
-APP_LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 COMMAND_LOG_FORMAT = "%(message)s"
-PORT_UNAVAILABLE_ERRORS = {
-    code
-    for code in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", None), getattr(errno, "WSAEACCES", None))
-    if code is not None
-}
 WINDOWS_DETACH_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
 
-def _port_busy_message(port: int) -> str:
+def port_busy_message(port: int) -> str:
     return f"Port {port} is used by another program. Set another port in {paths.user_settings_file()}."
 
 
@@ -119,19 +113,21 @@ def _detach_options() -> dict:
 
 
 def start_in_background(port: int) -> run_file.RunInfo | None:
-    """Starts `wfm serve` without a console window and waits until it answers. Prints why when it doesn't."""
+    """Starts the app without a console window and waits until it answers. Prints why when it doesn't. The app runs in
+    its own folder: Windows looks for programs in the current one first, and a project may hold a fake one."""
     log_path = _log_path()
     log_path.parent.mkdir(parents=True, exist_ok=True)
     _rotate_log(log_path)
     run_file.run_file_path(paths.run_folder()).unlink(missing_ok=True)
     with open(log_path, "ab") as log_file:
         process = subprocess.Popen(
-            [sys.executable, "-u", "-m", "wfm", "serve"],
+            [sys.executable, "-u", "-X", "utf8", "-m", BACKGROUND_MODULE],
             stdin=subprocess.DEVNULL,
             stdout=log_file,
             stderr=log_file,
             close_fds=True,
             cwd=paths.app_home(),
+            env={**os.environ, paths.HOME_VARIABLE: str(paths.app_home())},
             **_detach_options(),
         )
 
@@ -143,7 +139,7 @@ def start_in_background(port: int) -> run_file.RunInfo | None:
 
         exit_code = process.poll()
         if exit_code == EXIT_PORT_BUSY:
-            print(_port_busy_message(port), file=sys.stderr)
+            print(port_busy_message(port), file=sys.stderr)
             return None
         if exit_code is not None:
             print(f"wfm stopped right after it started. The reason is in {log_path}", file=sys.stderr)
@@ -158,8 +154,8 @@ def start_in_background(port: int) -> run_file.RunInfo | None:
 
 def open_folder(folder: Path) -> int:
     try:
-        port = settings.read_port(paths.user_settings_file())
-    except settings.SettingsError as error:
+        port = Config().port()
+    except SettingsError as error:
         print(error, file=sys.stderr)
         return EXIT_FAILED
 
@@ -168,7 +164,7 @@ def open_folder(folder: Path) -> int:
         if is_port_taken(port):
             stale_info = run_file.read(paths.run_folder())
             is_own_app = stale_info is not None and stale_info.port == port
-            print(_hung_app_message(port) if is_own_app else _port_busy_message(port), file=sys.stderr)
+            print(_hung_app_message(port) if is_own_app else port_busy_message(port), file=sys.stderr)
             return EXIT_PORT_BUSY
         info = start_in_background(port)
         if not info:
@@ -181,35 +177,29 @@ def open_folder(folder: Path) -> int:
         return EXIT_FAILED
 
     if webbrowser.open(opened["url"]):
-        print(f"Opened {opened['project']} in the browser.")
+        print(f"Opened wfm with {opened['project']} in the browser.")
     else:
-        print(f"Open this link within a minute to see {opened['project']}: {opened['url']}")
+        print(f"Open this link within a minute to see wfm with {opened['project']}: {opened['url']}")
 
     return EXIT_OK
 
 
-def serve() -> int:
-    """Runs the app until it stops; everything it does goes to the log on stderr."""
+def show_logs() -> int:
+    """Prints the latest lines of the app's log, and where the whole file is."""
+    log_path = _log_path()
     try:
-        port = settings.read_port(paths.user_settings_file())
-    except settings.SettingsError as error:
-        log.error("%s", error)
+        with open(log_path, encoding="utf-8", errors="replace") as log_file:
+            latest_lines = deque(log_file, maxlen=SHOWN_LOG_LINES)
+    except FileNotFoundError:
+        print(f"There is no log yet. It will be in {log_path}", file=sys.stderr)
         return EXIT_FAILED
-
-    if find_running_app():
-        log.error("wfm already runs. Run wfm in a project folder to open it.")
-        return EXIT_FAILED
-
-    try:
-        app = App(port)
     except OSError as error:
-        if error.errno in PORT_UNAVAILABLE_ERRORS:
-            log.error("%s", _port_busy_message(port))
-            return EXIT_PORT_BUSY
-        log.exception("wfm couldn't start")
+        print(f"The log can't be read: {error}", file=sys.stderr)
         return EXIT_FAILED
 
-    app.serve()
+    sys.stdout.reconfigure(errors="replace")
+    sys.stdout.writelines(latest_lines)
+    print(f"\nThe whole log is in {log_path}")
 
     return EXIT_OK
 
@@ -218,13 +208,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wfm", description="One local app for AI-assisted development.")
     parser.add_argument("--version", action="version", version=f"wfm {__version__}")
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("serve", help="run the app in this terminal until Ctrl+C or Stop wfm")
+    commands.add_parser("logs", help="show the latest lines of the app's log")
     arguments = parser.parse_args(argv)
 
-    if arguments.command == "serve":
-        logs.setup(logging.INFO, APP_LOG_FORMAT)
-        return serve()
-
     logs.setup(logging.WARNING, COMMAND_LOG_FORMAT)
+    if arguments.command == "logs":
+        return show_logs()
 
     return open_folder(Path.cwd())

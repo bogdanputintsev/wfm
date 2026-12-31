@@ -2,49 +2,39 @@
 
 from __future__ import annotations
 
-from wfm.core import parts
-from wfm.core.projects import Project
+from wfm.core import parts, urls
+from wfm.core.health_parts import CHECK_AGAIN_ACTION
 from wfm.core.texts import text
 
 FRAME = "wfm.shells.default.frame"
 TOPBAR = "wfm.shells.default.topbar"
 TOOL_STRIP = "wfm.shells.default.tool-strip"
+COLUMN = "wfm.shells.default.column"
 MESSAGE_PAGE = "wfm.shells.default.message-page"
 STOP_APP_ACTION = "wfm.app.stop"
 START_COMMAND = "wfm"
-MENU_WIDTH_PX = 320
 
 STOPPED = "stopped"
 NOT_LOGGED_IN = "notLoggedIn"
 LINK_USED = "linkUsed"
-PROJECT_NOT_OPEN = "projectNotOpen"
-NO_PROJECT = "noProject"
 NOT_FOUND = "notFound"
-MESSAGE_PAGES = (STOPPED, NOT_LOGGED_IN, LINK_USED, PROJECT_NOT_OPEN, NO_PROJECT, NOT_FOUND)
+FAILED = "failed"
+MESSAGE_PAGES = (STOPPED, NOT_LOGGED_IN, LINK_USED, NOT_FOUND, FAILED)
 
 
-def project_url(project: Project) -> str:
-    return f"/projects/{project.id}/"
+def crumb(label: str, href: str | None = None) -> dict:
+    """One step of where the page is, in the top bar; the last one is the open page and has no link."""
+    return {"label": label, "href": href}
 
 
-def project_switcher(current: Project, projects: list[Project]) -> dict:
-    items = [
-        parts.menu_item(project.name, detail=str(project.folder), current=project.id == current.id,
-                        href=project_url(project))
-        for project in projects
-    ]
-    opener = parts.button(current.name, look="ghost", tip=text("topbar.switchProject"))
-
-    return parts.dropdown(opener, items, width=MENU_WIDTH_PX)
-
-
-def stop_button() -> dict:
+def stop_button(icon_only: bool = True) -> dict:
     confirm = parts.confirm_dialog(text("topbar.stopQuestion"), text("topbar.stopWarning"), text("topbar.stop"))
 
-    return parts.button(text("topbar.stop"), icon="power-off", icon_only=True, action=STOP_APP_ACTION, confirm=confirm)
+    return parts.button(text("topbar.stop"), icon="power-off", icon_only=icon_only, small=not icon_only,
+                        action=STOP_APP_ACTION, confirm=confirm)
 
 
-def topbar(current: Project, projects: list[Project], has_sidebar: bool) -> dict:
+def topbar(crumbs: list[dict], has_sidebar: bool) -> dict:
     sidebar_toggle = (
         parts.button(text("frame.toggleSidebar"), icon="bars", icon_only=True, hook="sidebar-toggle")
         if has_sidebar
@@ -54,19 +44,19 @@ def topbar(current: Project, projects: list[Project], has_sidebar: bool) -> dict
     return {
         "template": TOPBAR,
         "sidebarToggle": sidebar_toggle,
-        "home": project_url(current),
-        "switcher": project_switcher(current, projects),
-        "settings": parts.button(text("topbar.settings"), icon="gear", icon_only=True, disabled=True,
-                                 tip=text("topbar.settingsLater")),
+        "name": text("app.name"),
+        "home": urls.HOME,
+        "crumbs": crumbs,
+        "settings": parts.button(text("topbar.settings"), icon="gear", icon_only=True, href=urls.SETTINGS),
         "stop": stop_button(),
     }
 
 
-def frame(current: Project, projects: list[Project], main: dict, sidebar: dict | None) -> dict:
+def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None) -> dict:
     """The frame: the top bar, the side list (None: no side list), the page and the tool strip."""
     return {
         "template": FRAME,
-        "topbar": topbar(current, projects, has_sidebar=sidebar is not None),
+        "topbar": topbar(crumbs or [], has_sidebar=sidebar is not None),
         "sidebar": sidebar,
         "noSidebar": sidebar is None,
         "resizeLabel": text("frame.resizeSidebar"),
@@ -75,9 +65,24 @@ def frame(current: Project, projects: list[Project], main: dict, sidebar: dict |
     }
 
 
+def column(header: dict, body: list[dict], buttons: dict | None = None, narrow: bool = False,
+           recheck: dict | None = None) -> dict:
+    """A calm column of a setup or settings page. recheck: what Check again sends by itself when the user comes back
+    to the tab, so a login done in a terminal shows at once; None on a page without a health check."""
+    return {
+        "template": COLUMN,
+        "header": header,
+        "body": body,
+        "buttons": buttons,
+        "narrow": narrow,
+        "recheckAction": CHECK_AGAIN_ACTION if recheck is not None else None,
+        "recheckData": recheck,
+    }
+
+
 def message_page(name: str) -> dict:
     """A small page with no frame: what happened and the command that helps, for example after Stop wfm."""
-    header = parts.page_header(text(f"message.{name}.title"), eyebrow=text("message.eyebrow"),
+    header = parts.page_header(text(f"message.{name}.title"), eyebrow=text("app.name"),
                                text=text(f"message.{name}.text"))
 
     return {

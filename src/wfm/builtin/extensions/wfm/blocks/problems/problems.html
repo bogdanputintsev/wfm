@@ -1,0 +1,22 @@
+<section class="problems" data-behavior data-attr="aria-label: title">
+  <div class="problems-title-row">
+    <button class="problems-toggle" type="button" aria-expanded="true" data-hook="toggle">
+      <span class="problems-title" data-text="title"></span>
+      <span class="problems-summary" data-text="summary"></span>
+    </button>
+    <template data-part="checkAgain"></template>
+    <template data-part="fold"></template>
+  </div>
+  <div class="problems-content">
+    <ul class="problems-list">
+      <li class="problems-item" data-each="items">
+        <template data-part="status"></template>
+        <div class="problems-body">
+          <p><span class="problems-subject" data-text="subject"></span> <span data-text="text"></span></p>
+          <template data-part="command"></template>
+          <span data-if="action" data-part="action"></span>
+        </div>
+      </li>
+    </ul>
+  </div>
+</section>

@@ -5,6 +5,7 @@ Pages need the login cookie, /api/ calls the cookie and the page's own origin, /
 
 from __future__ import annotations
 
+import errno
 import hmac
 import json
 import logging
@@ -15,13 +16,12 @@ import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from wfm import __version__
-from wfm.core import pages, shell
-from wfm.core.home import home_page
+from wfm.core import pages, routes, shell, texts
+from wfm.core.api import ApiError
 from wfm.core.paths import BUILTIN_PACKAGE_FOLDER, PAGE_RUNTIME_FOLDER
-from wfm.core.projects import Project
 from wfm.core.texts import text
 
 if TYPE_CHECKING:
@@ -37,13 +37,19 @@ COMMAND_KEY_HEADER = "X-Wfm-Key"
 COOKIE_SEPARATOR = ";"
 
 LOGIN_PATH = "/login"
-PROJECTS_PREFIX = "/projects/"
 CORE_STATIC_PREFIX = pages.CORE_STATIC_PREFIX
 BUILTIN_STATIC_PREFIX = pages.BUILTIN_STATIC_PREFIX
+NO_CACHE = "no-store"
+KEEP_A_DAY = "private, max-age=86400"
+KEEP_UNTIL_RESTART = "private, max-age=31536000, immutable"
+STATIC_PREFIX = "/static/"
+API_PREFIX = "/api/"
+COMMAND_PREFIX = "/command/"
 API_ACTION_PATH = "/api/action"
 COMMAND_PING_PATH = "/command/ping"
 COMMAND_OPEN_PATH = "/command/open"
 
+NOT_PAGE_PREFIXES = (STATIC_PREFIX, API_PREFIX, COMMAND_PREFIX)
 FORBIDDEN_PATH_PARTS = ("", ".", "..")
 FORBIDDEN_PATH_CHARACTERS = ("\\", ":", "\x00")
 CONTENT_TYPES = {
@@ -55,6 +61,7 @@ CONTENT_TYPES = {
     ".ttf": "font/ttf",
     ".txt": "text/plain; charset=utf-8",
 }
+FONT_SUFFIX = ".ttf"
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 JSON_CONTENT_TYPE = "application/json"
 HTML_CONTENT_TYPE = "text/html; charset=utf-8"
@@ -73,12 +80,15 @@ CONTENT_SECURITY_POLICY = "; ".join(
 )
 
 
-class ApiError(Exception):
-    """A refused call; the message is a sentence for the user."""
+PORT_BUSY_ERRORS = {
+    code
+    for code in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", None), getattr(errno, "WSAEACCES", None))
+    if code is not None
+}
 
-    def __init__(self, status: int, message: str):
-        super().__init__(message)
-        self.status = status
+
+class PortBusyError(OSError):
+    """Another program uses the port."""
 
 
 class AppServer(ThreadingHTTPServer):
@@ -88,12 +98,14 @@ class AppServer(ThreadingHTTPServer):
 
     def __init__(self, app: App, port: int):
         self.app = app
-        super().__init__((BIND_HOST, port), RequestHandler)
+        try:
+            super().__init__((BIND_HOST, port), RequestHandler)
+        except OSError as error:
+            if error.errno in PORT_BUSY_ERRORS:
+                raise PortBusyError(*error.args) from error
+            raise
         self.origin = f"http://{BIND_HOST}:{self.server_port}"
         self.allowed_hosts = {f"{name}:{self.server_port}" for name in LOCAL_HOST_NAMES}
-        self.actions: dict[str, Callable[[Project | None, dict], dict]] = {
-            shell.STOP_APP_ACTION: self._stop_app,
-        }
 
     def server_bind(self):
         if os.name == "nt":
@@ -105,12 +117,6 @@ class AppServer(ThreadingHTTPServer):
         timer = threading.Timer(STOP_AFTER_ANSWER_SECONDS, self.shutdown)
         timer.daemon = True
         timer.start()
-
-    def _stop_app(self, project: Project | None, data: dict) -> dict:
-        log.info("Stop wfm was pressed on the page")
-        self.stop_soon()
-
-        return {"page": shell.message_page(shell.STOPPED), "title": text("page.stoppedTitle")}
 
 
 def _static_file(root: Path, relative_path: str) -> Path | None:
@@ -158,68 +164,57 @@ class RequestHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path, query = parsed.path, parsed.query
         try:
+            if not path.startswith(STATIC_PREFIX):
+                texts.use_language(self.server.app.config.user_value("language"))
             if not self._is_own_host():
                 log.warning("Refused %s %s: Host %r is not this server", method, path, self.headers.get("Host"))
-                self._refuse(HTTPStatus.FORBIDDEN, "Forbidden.")
-            elif path.startswith("/api/"):
+                self._refuse(HTTPStatus.FORBIDDEN, text("error.otherHost"))
+            elif path.startswith(API_PREFIX):
                 self._handle_api(method, path)
-            elif path.startswith("/command/"):
+            elif path.startswith(COMMAND_PREFIX):
                 self._handle_command(method, path)
             elif method == "GET":
                 self._handle_get(path, query)
             else:
-                self._refuse(HTTPStatus.NOT_FOUND, "Not found.")
+                self._refuse(HTTPStatus.NOT_FOUND, text("error.noAddress"))
         except ConnectionError:
             return
         except Exception:
             log.exception("%s %s failed", method, path)
+            self._send_failure(is_page=method == "GET" and not path.startswith(NOT_PAGE_PREFIXES))
+
+    def _send_failure(self, is_page: bool) -> None:
+        if is_page:
+            self._send_page(HTTPStatus.INTERNAL_SERVER_ERROR, shell.message_page(shell.FAILED), text("page.title"))
+        else:
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": text("error.internal")})
 
     def _handle_get(self, path: str, query: str) -> None:
         if path.startswith(CORE_STATIC_PREFIX):
             relative = urllib.parse.unquote(path[len(CORE_STATIC_PREFIX):])
-            self._send_file(_static_file(PAGE_RUNTIME_FOLDER, relative))
+            self._send_file(_static_file(PAGE_RUNTIME_FOLDER, relative), query)
         elif path.startswith(BUILTIN_STATIC_PREFIX):
             relative = urllib.parse.unquote(path[len(BUILTIN_STATIC_PREFIX):])
-            self._send_file(_static_file(BUILTIN_PACKAGE_FOLDER, relative))
+            self._send_file(_static_file(BUILTIN_PACKAGE_FOLDER, relative), query)
         elif path == LOGIN_PATH:
             self._handle_login(query)
         elif not self._has_login():
             log.info("Asked a browser that isn't logged in to run wfm in a terminal")
-            self._send_page(HTTPStatus.UNAUTHORIZED, shell.message_page(shell.NOT_LOGGED_IN))
-        elif path == "/":
-            self._handle_root()
-        elif path.startswith(PROJECTS_PREFIX):
-            self._handle_project_page(path)
+            self._send_page(HTTPStatus.UNAUTHORIZED, shell.message_page(shell.NOT_LOGGED_IN), text("page.title"))
         else:
-            self._send_page(HTTPStatus.NOT_FOUND, shell.message_page(shell.NOT_FOUND))
+            page = routes.page(self.server.app, path)
+            self._send_page(page.status, page.data, page.title)
 
     def _handle_login(self, query: str) -> None:
         parameters = urllib.parse.parse_qs(query)
-        if not self.server.app.login.use_code(parameters.get("code", [""])[0]):
+        target = self.server.app.login.use_code(parameters.get("code", [""])[0])
+        if not target:
             log.info("A login link was opened twice or too late")
-            self._send_page(HTTPStatus.FORBIDDEN, shell.message_page(shell.LINK_USED))
+            self._send_page(HTTPStatus.FORBIDDEN, shell.message_page(shell.LINK_USED), text("page.title"))
             return
 
         log.info("A browser logged in")
-        project = self.server.app.projects.find(parameters.get("project", [""])[0])
-        location = shell.project_url(project) if project else "/"
-        self._redirect(location, {"Set-Cookie": self.server.app.login.cookie_header()})
-
-    def _handle_root(self) -> None:
-        projects = self.server.app.projects.all()
-        if projects:
-            self._redirect(shell.project_url(projects[0]))
-        else:
-            self._send_page(HTTPStatus.OK, shell.message_page(shell.NO_PROJECT))
-
-    def _handle_project_page(self, path: str) -> None:
-        project = self.server.app.projects.find(path[len(PROJECTS_PREFIX):].rstrip("/"))
-        if not project:
-            self._send_page(HTTPStatus.NOT_FOUND, shell.message_page(shell.PROJECT_NOT_OPEN))
-            return
-
-        self._send_page(HTTPStatus.OK, home_page(project, self.server.app.projects.all()), project)
+        self._redirect(target, {"Set-Cookie": self.server.app.login.cookie_header()})
 
     def _handle_api(self, method: str, path: str) -> None:
         if not self._has_login() or self.headers.get("Origin") != self.server.origin:
@@ -227,7 +222,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._refuse(HTTPStatus.FORBIDDEN, text("error.notLoggedIn"))
             return
         if method != "POST" or path != API_ACTION_PATH:
-            self._refuse(HTTPStatus.NOT_FOUND, "Not found.")
+            self._refuse(HTTPStatus.NOT_FOUND, text("error.noAddress"))
             return
 
         try:
@@ -240,19 +235,16 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def _run_action(self, body: dict) -> dict:
         name = body.get("name")
-        handler = self.server.actions.get(name) if isinstance(name, str) else None
+        handler = routes.ACTIONS.get(name) if isinstance(name, str) else None
         if not handler:
             raise ApiError(HTTPStatus.NOT_FOUND, text("error.unknownAction", name=name))
 
         data = body.get("data") or {}
         if not isinstance(data, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, text("error.brokenRequest"))
-
-        project_id = body.get("project")
-        project = self.server.app.projects.find(project_id) if isinstance(project_id, str) else None
         log.info("Action %s", name)
 
-        return handler(project, data)
+        return handler(self.server.app, data)
 
     def _handle_command(self, method: str, path: str) -> None:
         if not self._has_command_key():
@@ -278,15 +270,11 @@ class RequestHandler(BaseHTTPRequestHandler):
         folder = body.get("folder")
         if not isinstance(folder, str) or not folder:
             raise ApiError(HTTPStatus.BAD_REQUEST, "The folder is missing.")
-        try:
-            project = self.server.app.projects.open(Path(folder))
-        except OSError as error:
-            raise ApiError(HTTPStatus.BAD_REQUEST, str(error)) from None
+        name, target = routes.open_folder(self.server.app, folder)
+        log.info("The wfm command opened %s for %s", target, folder)
+        query = urllib.parse.urlencode({"code": self.server.app.login.new_code(target)})
 
-        log.info("Opened project %s in %s", project.name, project.folder)
-        query = urllib.parse.urlencode({"code": self.server.app.login.new_code(), "project": project.id})
-
-        return {"project": project.name, "url": f"{self.server.origin}{LOGIN_PATH}?{query}"}
+        return {"project": name, "url": f"{self.server.origin}{LOGIN_PATH}?{query}"}
 
     def _is_own_host(self) -> bool:
         return self.headers.get("Host", "") in self.server.allowed_hosts
@@ -303,11 +291,12 @@ class RequestHandler(BaseHTTPRequestHandler):
 
         return not is_from_browser and hmac.compare_digest(key.encode("utf-8"), self.server.app.command_key.encode("utf-8"))
 
-    def _send(self, status: int, body: bytes, content_type: str, extra_headers: dict[str, str] | None = None) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, extra_headers: dict[str, str] | None = None,
+              cache_control: str = NO_CACHE) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
@@ -324,22 +313,29 @@ class RequestHandler(BaseHTTPRequestHandler):
         self._discard_body()
         self._send_json(status, {"error": message})
 
-    def _send_page(self, status: int, page_data: dict, project: Project | None = None) -> None:
-        title = text("page.projectTitle", project=project.name) if project else text("page.title")
-        data = {"project": project.id if project else None, "page": page_data, "texts": shell.page_texts()}
-        body = pages.render_page(self.server.app.assets, title, data)
+    def _send_page(self, status: int, page_data: dict, title: str) -> None:
+        data = {"page": page_data, "texts": shell.page_texts()}
+        theme = self.server.app.config.user_value("theme")
+        body = pages.render_page(self.server.app.assets, title, data, theme)
         self._send(status, body.encode("utf-8"), HTML_CONTENT_TYPE)
 
     def _redirect(self, location: str, extra_headers: dict[str, str] | None = None) -> None:
         self._send(HTTPStatus.SEE_OTHER, b"", HTML_CONTENT_TYPE, {"Location": location, **(extra_headers or {})})
 
-    def _send_file(self, file_path: Path | None) -> None:
+    def _send_file(self, file_path: Path | None, query: str) -> None:
         if not file_path:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": text("error.noAddress")})
             return
 
         content_type = CONTENT_TYPES.get(file_path.suffix.lower(), DEFAULT_CONTENT_TYPE)
-        self._send(HTTPStatus.OK, file_path.read_bytes(), content_type)
+        self._send(HTTPStatus.OK, file_path.read_bytes(), content_type, cache_control=self._cache_control(file_path, query))
+
+    def _cache_control(self, file_path: Path, query: str) -> str:
+        """How long the browser keeps a static file. The styles link to the fonts without this start's version."""
+        if query == self.server.app.assets.version_query():
+            return KEEP_UNTIL_RESTART
+
+        return KEEP_A_DAY if file_path.suffix.lower() == FONT_SUFFIX else NO_CACHE
 
     def _body_length(self) -> int:
         try:

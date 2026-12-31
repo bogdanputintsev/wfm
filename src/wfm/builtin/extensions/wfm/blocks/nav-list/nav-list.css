@@ -1,0 +1,40 @@
+.nav-list-group + .nav-list-group {
+  margin-top: var(--space-5);
+}
+
+/* The small heading (core/base.css), lined up with the links. */
+.nav-list-heading {
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-2);
+  line-height: 28px;
+}
+
+.nav-list-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-list-link {
+  display: block;
+  padding: var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.nav-list-link:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.nav-list-link.is-current {
+  background: var(--selected-bg);
+  font-weight: 600;
+}
+
+/* A link under a group's item, such as a project's own pages. */
+.nav-list-link.is-quiet {
+  padding-left: var(--space-5);
+  color: var(--text-muted);
+}

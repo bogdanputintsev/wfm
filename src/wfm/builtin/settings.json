@@ -1,0 +1,8 @@
+{
+  "_about": "wfm's defaults. Replaced on every update: change your own settings in Settings or in ~/.wfm/config/settings.json.",
+  "port": 7300,
+  "theme": "dark",
+  "language": "en",
+  "aiLanguage": "en",
+  "ai": "claude"
+}

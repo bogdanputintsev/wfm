@@ -2,4 +2,10 @@
   <p class="page-header-eyebrow" data-if="eyebrow" data-text="eyebrow"></p>
   <h1 data-text="title"></h1>
   <p class="page-header-text" data-if="text" data-text="text"></p>
+  <p class="page-header-meta" data-if="meta">
+    <span class="page-header-meta-item" data-each="meta">
+      <svg class="icon" aria-hidden="true" data-if="icon"><use data-icon="icon"></use></svg>
+      <span data-text="text"></span>
+    </span>
+  </p>
 </header>

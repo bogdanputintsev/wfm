@@ -1,0 +1,25 @@
+<section class="setting-list">
+  <div class="setting-list-head" data-if="hasHead">
+    <h2 class="setting-list-heading small-heading" data-if="title" data-text="title"></h2>
+    <div class="setting-list-head-control" data-if="control" data-part="control"></div>
+  </div>
+  <ul class="setting-list-items">
+    <li class="setting-list-item" data-each="items" data-class="is-quiet: quiet">
+      <div class="setting-list-row">
+        <div class="setting-list-text">
+          <span class="setting-list-title">
+            <code class="setting-list-code" data-if="code" data-text="title"></code>
+            <template data-if="!code"><span data-text="title"></span></template>
+          </span>
+          <span class="setting-list-detail" data-if="text" data-text="text"></span>
+          <span class="setting-list-warning" data-if="warning">
+            <svg class="icon" aria-hidden="true"><use href="#fa-circle-exclamation"></use></svg>
+            <span data-text="warning"></span>
+          </span>
+        </div>
+        <div class="setting-list-control" data-if="control" data-part="control"></div>
+      </div>
+      <div class="setting-list-body" data-if="body" data-part="body"></div>
+    </li>
+  </ul>
+</section>

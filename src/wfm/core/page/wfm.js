@@ -13,7 +13,9 @@
   const CLASS_FIELD = /\{([A-Za-z0-9_.]+)\}/;
   const FORBIDDEN_ATTRIBUTE = /^(on|style$|srcdoc$)/i;
   const LINK_ATTRIBUTE = /(href|src|action)$/i;
-  const SAFE_LINK = /^(\/(?!\/)|#|\?|https?:|mailto:)/i;
+  const SAFE_LINK = /^(https?:|mailto:)/i;
+  const OTHER_SITE_PREFIX = "//";
+  const IGNORED_IN_LINKS = /[\u0000-\u0020]/g;
   const SCHEME = /^[^/?#]*:/;
   const CONFIRM_HOOK = "confirm";
   const CLOSE_HOOK = "close";
@@ -28,7 +30,8 @@
   const templates = new Map();
   const behaviors = new Map();
   const elementData = new WeakMap();
-  let projectId = null;
+  const FIELDS_SELECTOR = "[data-fields]";
+  const FIELD_SELECTOR = "input[name], textarea[name], select[name]";
   let pageTexts = {};
   let openDialog = null;
 
@@ -69,7 +72,10 @@
   }
 
   function isSafeLink(text) {
-    const trimmed = text.trim().replace(/\\/g, "/");
+    const trimmed = text.replace(IGNORED_IN_LINKS, "").replace(/\\/g, "/");
+    if (trimmed.startsWith(OTHER_SITE_PREFIX)) {
+      return false;
+    }
 
     return SAFE_LINK.test(trimmed) || !SCHEME.test(trimmed);
   }
@@ -277,9 +283,10 @@
   function showDialog(part) {
     closeDialog(false);
     const dialog = append(document.body, part);
-    const buttons = dialog.querySelectorAll("button");
-    if (buttons.length) {
-      buttons[buttons.length - 1].focus();
+    dialog.showModal();
+    const closeButton = dialog.querySelector("[data-hook='" + CLOSE_HOOK + "']");
+    if (closeButton) {
+      closeButton.focus();
     }
 
     return new Promise(function (resolve) {
@@ -294,6 +301,7 @@
     const closing = openDialog;
     openDialog = null;
     removeAll(closing.element);
+    closing.element.close();
     closing.element.remove();
     closing.resolve(confirmed);
   }
@@ -328,7 +336,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project: projectId, name: name, data: data || {} })
+        body: JSON.stringify({ name: name, data: data || {} })
       });
     } catch (error) {
       console.error(error);
@@ -342,7 +350,11 @@
     if (!response.ok) {
       throw new Error(answer.error || pageTexts.failed.replace("{status}", response.status));
     }
-    if (answer.page) {
+    if (answer.go) {
+      window.location.assign(answer.go);
+    } else if (answer.reload) {
+      window.location.reload();
+    } else if (answer.page) {
       render(document.getElementById(APP_ID), answer.page);
     }
     if (answer.title) {
@@ -352,22 +364,43 @@
     return answer;
   }
 
+  /** What an action sends: the values of the named fields around the button, then the button's own "send" values. */
+  function actionData(button, data) {
+    const values = {};
+    const fields = button.closest(FIELDS_SELECTOR);
+    if (fields) {
+      fields.querySelectorAll(FIELD_SELECTOR).forEach(function (field) {
+        values[field.name] = field.value;
+      });
+    }
+
+    return Object.assign(values, data.send || {});
+  }
+
   document.addEventListener("click", async function (event) {
     const button = event.target.closest("[data-action]");
-    if (!button || button.disabled) {
+    if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") {
       return;
     }
-    button.disabled = true;
+    let isLeaving = false;
     try {
       const data = elementData.get(button) || {};
       if (!data.confirm || await showDialog(data.confirm)) {
-        await sendAction(button.dataset.action);
+        button.disabled = true;
+        const answer = await sendAction(button.dataset.action, actionData(button, data));
+        isLeaving = Boolean(answer.go || answer.reload);
       }
     } catch (error) {
       console.error(error);
       showDialog(Object.assign({}, pageTexts.errorDialog, { text: error.message }));
     } finally {
-      button.disabled = false;
+      button.disabled = isLeaving;
+    }
+  });
+
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) {
+      window.location.reload();
     }
   });
 
@@ -429,7 +462,6 @@
     document.body.append(tooltip);
     try {
       const pageData = JSON.parse(document.getElementById(PAGE_DATA_ID).textContent);
-      projectId = pageData.project;
       pageTexts = pageData.texts;
       render(document.getElementById(APP_ID), pageData.page);
     } catch (error) {
@@ -440,5 +472,5 @@
 
   document.addEventListener("DOMContentLoaded", start);
 
-  window.wfm = { behavior: behavior };
+  window.wfm = { behavior: behavior, sendAction: sendAction };
 }());
