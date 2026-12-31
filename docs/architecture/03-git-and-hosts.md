@@ -93,7 +93,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 - The app preselects its best guess, and the user confirms with one click:
   - the server name says it (`github.com`, `gitlab.com`, `dev.azure.com`, `*.visualstudio.com`, or a name containing `gitlab`, `github` or `azure`),
   - otherwise, the host CLI that is logged in to that server (`glab auth status --hostname <server>`, `gh auth status --hostname <server>`).
-- No company servers are built in (product rule).
+- No servers are built in (product rule).
 
 ## The host connector
 

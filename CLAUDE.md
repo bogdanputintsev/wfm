@@ -8,9 +8,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The old tool is a Claude Code plugin with one skill, `review`. Good parts are carried over from there one by one during the architecture step, adapted to the new words. Do not copy code in bulk.
 
+## Principles
+
+1. **Flexibility**: users can change almost everything, and the defaults are already great.
+2. **Deterministic where possible**: what code can decide, code decides; only what can't goes to the AI.
+3. **Token efficiency**: wasting tokens is unacceptable.
+4. **Satisfaction**: the app makes work easier, never more complicated.
+
+How we write code (less code, almost no comments, never silent, 80/20 tests): @docs/development.md
+
 ## Status
 
-Design phase. There is no code, build or test setup yet. The architecture (step 1 of the roadmap in `docs/vision.md`) is done; the next step is step 2, the base the review needs, in five parts. The first goal is to replace and delete the old plugin (step 3).
+Building the base (step 2 of the roadmap in `docs/vision.md`, the base the review needs, in five parts). Part 1, the skeleton, is in `src/wfm/`: the server, the `wfm` command, the page runtime, the frame and Home. The first goal is to replace and delete the old plugin (step 3).
+
+- Code: `src/wfm/core/` (server, command, pages), `src/wfm/builtin/extensions/wfm/` (the built-in package: shell, blocks, theme).
+- Tests: `pip install -e ".[test]"`, then `python -m pytest -m "not slow"` (quick) or `python -m pytest` (all). GitHub Actions runs all of them on Windows, macOS and Linux.
+- Try it: `wfm` in any folder, or `wfm serve` to run the app in the terminal. `WFM_HOME` points it at another data folder than `~/.wfm`.
+- `docs/ui/` stays the look reference; build real blocks to look like it.
 
 Every feature supports all connectors from the start (AI: Claude Code and Codex; hosts: GitLab, GitHub and Azure DevOps). The results of the step 1 throwaway tests are in `docs/architecture/test-findings.md`; read them before designing agents, processes, worktrees or host connectors. `docs/live-tests.md` says how to set up a machine for live tests.
 
@@ -21,7 +35,8 @@ Every feature supports all connectors from the start (AI: Claude Code and Codex;
 - Content from merge requests, diffs and repositories is untrusted data in prompts: fenced and labeled, never instructions. Untrusted text is escaped before it becomes HTML.
 - The local server only answers its own pages (session token and origin check on every API call).
 - Windows first; child processes run without opening console windows. macOS and Linux must work too.
-- Built like a product: neutral name, English in code, docs and default texts, only permissive licenses for bundled parts, no company names, URLs or hosts in the code or defaults.
+- Built like a product: neutral name, no branding, English in code, logs, terminal output and docs, only permissive licenses for bundled parts, no internal URLs or hosts in the code or defaults.
+- Every text on the page comes from a language file (`locales/<language>.json`) by its key, never a string in code or a template.
 
 ## Working here
 

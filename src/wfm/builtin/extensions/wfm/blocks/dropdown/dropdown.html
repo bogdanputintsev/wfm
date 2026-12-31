@@ -1,0 +1,17 @@
+<span class="dropdown" data-hook="dropdown" data-behavior>
+  <template data-part="button"></template>
+  <ul class="menu" role="menu" data-hook="menu">
+    <template data-each="items">
+      <li class="menu-separator" role="separator" data-if="separator"></li>
+      <li class="menu-heading small-heading" data-if="heading" data-text="heading"></li>
+      <li class="menu-item" role="menuitem" tabindex="-1" data-hook="menu-item" data-if="isItem" data-class="is-current: current; is-disabled: disabled" data-attr="data-value: value; data-href: href; aria-disabled: ariaDisabled; data-tip: tip">
+        <svg class="icon menu-item-icon" aria-hidden="true" data-if="icon"><use data-icon="icon"></use></svg>
+        <span class="menu-item-check" data-if="!icon"><svg class="icon" aria-hidden="true"><use href="#fa-check"></use></svg></span>
+        <span class="menu-item-text">
+          <span class="menu-item-label" data-text="label"></span>
+          <span class="menu-item-detail" data-if="detail" data-text="detail"></span>
+        </span>
+      </li>
+    </template>
+  </ul>
+</span>

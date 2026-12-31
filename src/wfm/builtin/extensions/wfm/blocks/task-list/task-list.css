@@ -1,0 +1,71 @@
+.task-list-group + .task-list-group {
+  margin-top: var(--space-5);
+}
+
+.task-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+}
+
+.task-list-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--text);
+}
+
+.task-list-row:hover {
+  background: var(--text-soft);
+  text-decoration: none;
+}
+
+.task-list-row.is-current {
+  background: var(--selected-bg);
+}
+
+.task-list-row.is-current .task-list-title {
+  font-weight: 600;
+}
+
+.task-list-row .status {
+  margin-top: 3px;
+}
+
+.task-list-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-list-title {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-list-detail {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-list-empty {
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-size: 14px;
+}

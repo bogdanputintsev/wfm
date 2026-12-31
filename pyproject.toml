@@ -5,15 +5,30 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wfm-app"
 version = "0.0.1"
-description = "WFM (works for me): one local app for AI-assisted development. Placeholder release, the app is not built yet."
+description = "WFM (works for me): one local app for AI-assisted development. Early skeleton, not ready for use yet."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Bogdan Putintsev" }]
 
+[project.optional-dependencies]
+# Only for development: the app itself needs nothing outside the standard library.
+test = ["pytest>=8"]
+
+[project.scripts]
+wfm = "wfm.core.cli:main"
+
 [project.urls]
 Repository = "https://github.com/bogdanputintsev/wfm"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# The page files of the built-in layer and the page runtime: templates, styles, scripts, icons, fonts.
+"*" = ["*.html", "*.css", "*.js", "*.json", "*.svg", "*.ttf", "*.txt", "*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: starts real processes; run before a merge"]

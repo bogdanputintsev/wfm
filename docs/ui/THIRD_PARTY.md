@@ -6,4 +6,4 @@
 | Montserrat (variable TTF) | google/fonts `main`, the same file as the old review tool | SIL OFL 1.1 | `theme/fonts/` (`Montserrat-OFL.txt`) |
 | Albert Sans (variable TTF) | google/fonts `main`, the same file as the old review tool | SIL OFL 1.1 | `theme/fonts/` (`AlbertSans-OFL.txt`) |
 
-Both fonts are copied from the old review tool; the icons come from the Font Awesome Free 6.7.2 package. No company logos are included; a theme adds its own.
+Both fonts are copied from the old review tool; the icons come from the Font Awesome Free 6.7.2 package.

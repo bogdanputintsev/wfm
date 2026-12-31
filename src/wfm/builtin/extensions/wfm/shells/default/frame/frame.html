@@ -1,0 +1,11 @@
+<div class="app-frame" data-class="has-no-sidebar: noSidebar" data-behavior>
+  <template data-part="topbar"></template>
+  <div class="app-body">
+    <template data-if="sidebar">
+      <aside class="app-sidebar" data-hook="sidebar" data-part="sidebar"></aside>
+      <div class="app-sidebar-edge" data-hook="sidebar-edge" role="separator" aria-orientation="vertical" data-attr="aria-label: resizeLabel"></div>
+    </template>
+    <main class="app-main" data-part="main"></main>
+    <template data-part="strip"></template>
+  </div>
+</div>

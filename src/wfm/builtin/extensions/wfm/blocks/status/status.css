@@ -1,0 +1,92 @@
+.status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 9px;
+}
+
+/* Waiting for the user: a still amber dot, the one color that asks for attention. */
+.status.is-needs-you::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+/* Finished: a still grey dot, fainter than a running one, so the two differ even without the motion. */
+.status.is-done::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.status.is-failed::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.status.is-info::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+/* Current: the one open on the page now, a still ring with a dot inside. */
+.status.is-current {
+  border: 2px solid var(--progress-mark);
+  background: radial-gradient(circle, var(--progress-mark) 0 3px, transparent 3.5px);
+}
+
+/* Running: a grey dot that slowly grows and shrinks, like breathing. Everything that runs looks the same. */
+.status.is-running::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: status-breathe 1.6s ease-in-out infinite;
+}
+
+/* Read: a filled check in the quiet mark color, as in the old review tool. */
+.status.is-read {
+  color: var(--progress-mark);
+  font-size: 16px;
+}
+
+.status.is-stopped::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.status.is-todo {
+  border: 2px solid var(--text-muted);
+}
+
+@keyframes status-breathe {
+  0%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.6;
+  }
+
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}

@@ -82,7 +82,7 @@ user input
   - the port is free: the app takes it,
   - the port is held by the app itself: `wfm` opens a new tab on it,
   - the port is held by another program: one clear line with the fix ("Port N is used by another program. Set another port in `~/.wfm/config/settings.json`."). Never a quiet switch to a random port.
-- Because of bookmarks, the page login is a **cookie**, not a token in the URL. `wfm` opens the browser with a one-time link that sets the cookie. Every API call still checks the cookie and the origin.
+- Because of bookmarks, the page login is a **cookie**, not a token in the URL. `wfm` opens the browser with a one-time link that sets the cookie (it works once, for one minute). The command gets that link from the running app with a key from the `run/` file, which only the user can read. The cookie's secret is kept in `~/.wfm/data/`, so a bookmark still works after a restart. Every API call still checks the cookie and the origin, and every request the Host header.
 
 ## Layers and where things live
 

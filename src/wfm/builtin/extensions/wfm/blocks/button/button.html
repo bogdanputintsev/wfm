@@ -1,0 +1,15 @@
+<template data-if="href">
+  <a class="button" data-class="is-{look}; is-small: small; is-icon-only: iconOnly" data-attr="href: href; aria-label: ariaLabel; data-tip: tip; data-hook: hook">
+    <svg class="icon" aria-hidden="true" data-if="iconBefore"><use data-icon="iconBefore"></use></svg>
+    <span class="button-label" data-hook="label" data-if="!iconOnly" data-text="label"></span>
+    <svg class="icon" aria-hidden="true" data-if="iconAfter"><use data-icon="iconAfter"></use></svg>
+  </a>
+</template>
+<template data-if="!href">
+  <button class="button" type="button" data-class="is-{look}; is-small: small; is-icon-only: iconOnly" data-attr="aria-label: ariaLabel; data-tip: tip; data-hook: hook; data-action: action; disabled: disabled; aria-haspopup: menuPopup; aria-expanded: menuExpanded">
+    <svg class="icon" aria-hidden="true" data-if="iconBefore"><use data-icon="iconBefore"></use></svg>
+    <span class="button-label" data-hook="label" data-if="!iconOnly" data-text="label"></span>
+    <svg class="icon" aria-hidden="true" data-if="iconAfter"><use data-icon="iconAfter"></use></svg>
+    <svg class="icon button-arrow" aria-hidden="true" data-if="menu"><use href="#fa-chevron-down"></use></svg>
+  </button>
+</template>

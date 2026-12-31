@@ -6,7 +6,7 @@ Where the project is going, in full. It is the base for the architecture design 
 
 Today the project is one Claude Code skill, `review`, that turns a GitLab merge request or a local diff into a guided review page. The goal is much bigger.
 
-**The app** is called **wfm** ("works for me"; a neutral name, not the company's). It is the place where a developer spends the working day in an AI-first world. Most developers today spend most of their time in an AI chat and then check what the AI did. The app makes that work easier, faster and more pleasant. It connects three things:
+**The app** is called **wfm** ("works for me"; a neutral name). It is the place where a developer spends the working day in an AI-first world. Most developers today spend most of their time in an AI chat and then check what the AI did. The app makes that work easier, faster and more pleasant. It connects three things:
 
 - **AI** (Claude Code, Codex, …) through their own CLI and the user's own login,
 - **git hosts** (GitLab, Azure DevOps, GitHub, …) through their own CLI,
@@ -16,7 +16,7 @@ It is tool agnostic: no part may depend on one AI, one git host or one operating
 
 **It does not rebuild the editor or the debugger.** The IDE stays as one more outside program the app can call (for example "open this file at line 42"). Whatever can be run as a command (start the application, automated tests, sanitizers) the project registers as an **action**, and workflows use it.
 
-**Why now:** the current tool works but is one skill, has hardcoded parts (the company logo and name in about 390 places), starts a new server for every review, cannot run more than one thing at a time, and its architecture does not reflect this goal.
+**Why now:** the current tool works but is one skill, has hardcoded branding (in about 390 places), starts a new server for every review, cannot run more than one thing at a time, and its architecture does not reflect this goal.
 
 ## 2. Principles
 
@@ -113,7 +113,7 @@ Most steps only read (review, explain, questions, spec, the Auto chat; review re
 
 Our updates never touch the user's layers. Defaults and user settings never live in the same place.
 
-**Config covers:** which modules are on, connectors and models, workflows, actions, prompts and writing styles, rules, preferences, look (colors, logo, favicon; company branding is just a theme), and **language** (the UI language and the AI's writing language are separate settings). Workflows can be edited on the page with blocks, not only in files.
+**Config covers:** which modules are on, connectors and models, workflows, actions, prompts and writing styles, rules, preferences, look (colors, logo, favicon), and **language** (the UI language and the AI's writing language are separate settings). Workflows can be edited on the page with blocks, not only in files.
 
 **What is shared:**
 
@@ -258,21 +258,21 @@ The app has failed, even if it technically works, when:
 ## 13. Product and install
 
 - **Built like a product and open from the start.** The repository is public. Building as a product costs little now:
-  - a neutral name, no company branding in the code (any company can get its own theme in config),
-  - English in code, docs and default texts; other languages through the language setting,
+  - a neutral name, no branding in the code (any look is a theme in config),
+  - English in code, logs, terminal output and docs; every text on the page comes from a language file by its key, so the page can be translated,
   - only permissive licenses for bundled parts (MIT, Apache, BSD; SIL OFL for fonts, CC BY for icons), no GPL/AGPL in the app,
-  - no internal URLs, hosts or company assumptions in defaults.
+  - no internal URLs or hosts in defaults.
 - **Install:**
   1. main: one terminal line, as a Python command-line tool (`pipx install <package>` or `uv tool install <package>`), then `wfm` starts the app. The package is called `wfm-app` (the name `wfm` is already taken on PyPI) while the command stays `wfm`; the same on Windows, macOS and Linux,
   2. AI plugins (Claude Code, Codex): thin entry points that call the installed app,
   3. later: a downloadable installer.
 - **License and money (decided on 2026-12-12).**
-  - **The core is Apache-2.0** (`LICENSE`), owned by Bogdan Putintsev. Everyone may use, change and share it, companies included. Who shares a copy keeps the license and the `NOTICE` file (the copyright line); nobody may present a copy as the official wfm.
+  - **The core is Apache-2.0** (`LICENSE`), owned by Bogdan Putintsev. Everyone may use, change and share it, also for paid work. Who shares a copy keeps the license and the `NOTICE` file (the copyright line); nobody may present a copy as the official wfm.
   - **Donations:** GitHub Sponsors on the repository, and one quiet "Support wfm" link in Settings › General, next to the app's version. Never a popup or a reminder.
   - **Paid extensions:** ordinary extension packages, in their own private repositories, sold through a shop that handles VAT (a merchant of record), under their own license. The buyer adds the zip in Settings › Extensions like any other extension.
   - **One direction only.** Paid extensions use the free core through the same extension contract as everyone else. The core never needs a paid part to work. If we cannot build a paid extension with the contract, it is not good enough for anyone.
   - **Free and paid code never share a folder or a repository**, so license, history and releases stay apart.
-  - **No license keys and no locked modules.** Python can be read and changed, so a key check is easy to remove; it would only annoy honest buyers. Companies pay to stay legal and to get updates and support.
+  - **No license keys and no locked modules.** Python can be read and changed, so a key check is easy to remove; it would only annoy honest buyers. Buyers pay to stay legal and to get updates and support.
   - **What is free stays free.** What the core does is decided before the first real release and never moved into a paid extension later.
 
 ## 14. Constraints carried over
@@ -306,16 +306,16 @@ Updated on 2026-12-12, after the architecture. **Every step supports all connect
 0. **Project preparation.** Done: the name (wfm), the repository, the docs, the `wfm-app` name on PyPI, the license (Apache-2.0).
 1. **Architecture.** Done: `docs/architecture/` (the base, agents and actions, git and hosts, the page, config and extensions, modules and folders), the results of the throwaway tests (`docs/architecture/test-findings.md`), and the look of every designed page (`docs/ui/`). The tests still open there (macOS and Linux, Git LFS on each host, Firefox, a few Codex details) run when their part is built.
 2. **The base the review needs.** In this order:
-   1. **Skeleton.** The local server with its session token and origin check, the design pages turned into the app's real page files (`architecture/04-page.md`), the app frame, Home and the side list. No AI yet. The package folder is renamed from `src/wfm_app/` to `src/wfm/`.
-   2. **Projects, settings and setup.** The config layers, the Settings pages the review needs, setup and the health check, trust on the first open of a project.
-   3. **Tasks, steps and sessions.** Saved on disk; the task page, notifications, and what happens when something breaks or wfm restarts.
+   1. **Skeleton.** Done on 2026-12-13: the local server with its login cookie and origin check, the `wfm` command, the page runtime (templates, behaviors, actions that can't be sent twice, and a dialog when an action fails), the page texts in a language file (English only for now), the app log (the same warning at most once a minute), the app frame, Home with an empty side list, Stop wfm, and the tests in GitHub Actions. The package folder is `src/wfm/`. Only the blocks these pages use became real page files; every other design block is converted when the page that uses it is built. Start, Settings and the tool strip are there but do nothing yet.
+   2. **Projects, settings and setup.** The config layers (replacing the skeleton's port-only settings), the Settings pages the review needs (the Settings button turns on), the page language setting (more language files, picked in Settings), setup and the health check, trust on the first open of a project, the recent projects saved for the project switcher.
+   3. **Tasks, steps and sessions.** Saved on disk; the task page with its crumbs, Start on Home, the side list's tasks, notifications, and what happens when something breaks or wfm restarts. Live updates come here (the shared stream, asking every second as the fallback, the banner while wfm can't be reached, the stopped page after a crash).
    4. **Host connector.** GitLab, GitHub and Azure DevOps through their CLIs: the login check, an MR's details, diff and comments, the side list's merge requests, publishing a review.
    5. **AI connector.** Claude Code and Codex: start an agent, its log, Ask, Stop, its questions, the usage limit and an expired login. Tried with one read-only step.
 3. **Review, then the old plugin is deleted.**
    1. **Review a merge request**, on all three hosts, everything the old review does: the review's own copy of the code, the brief, watch-outs and the walk-through, Ask about a line, comments and drafts, publishing, chapters for new code.
    2. **Look at my changes**: the project folder's uncommitted changes, read with an explanation like the old local review (no comments, no host). Comments for the agent come with workflows (step 5).
    3. **Delete the old plugin** once both run on real work and nothing the old tool did is missing. Known problems of the old tool (`known-problems.md`) are fixed here when they belong to the review.
-4. **The rest of the base.** The git layer with worktrees and the endings of a task (commit, merge request, leave the changes, throw them away); actions and the `wfm` command for agents; the extension contract v1 and the registry.
+4. **The rest of the base.** The git layer with worktrees and the endings of a task (commit, merge request, leave the changes, throw them away); actions with the Actions panel on the tool strip, and the `wfm` command for agents; the extension contract v1 and the registry.
 5. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends, with comments for the agent, Finish, fix rounds and handing comments back to the AI chat that started it. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
 6. **Explain.**
 7. **Spec.**

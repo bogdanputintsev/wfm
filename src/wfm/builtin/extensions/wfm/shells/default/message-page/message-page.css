@@ -1,0 +1,15 @@
+/* A small page with no frame: what happened and what to do (wfm stopped, not logged in, an old link). */
+.message-page {
+  display: flex;
+  width: min(560px, 100% - 48px);
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0 auto;
+  padding: 18vh 0 var(--space-7);
+}
+
+.message-page-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}

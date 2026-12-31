@@ -582,7 +582,7 @@ Nothing is written into the project's own folder. A project layer (`<Project>/.w
 
 ## The mapping
 
-Where each part of the old tool (`greencode-claude-plugin`) goes. Code moves over one piece at a time, never in bulk.
+Where each part of the old tool (the review plugin) goes. Code moves over one piece at a time, never in bulk.
 
 **Core:**
 
@@ -595,7 +595,7 @@ Where each part of the old tool (`greencode-claude-plugin`) goes. Code moves ove
 | `ai/chat.py`, `agents/claude.py` | `wfm.services.ai`, `wfm.connectors.ai.claude` | plus `wfm.connectors.ai.codex` |
 | `markdown.py` (safe markdown for untrusted text) | `core/` page data | the same |
 | `page.py`, `page_state.py` | the page data a module returns; `session.state` | |
-| `theme.py`, the colors in `settings.json`, logos | `wfm` package `theme/` | |
+| `theme.py`, the colors in `settings.json` | `wfm` package `theme/` | |
 
 **Page:**
 

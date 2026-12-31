@@ -114,7 +114,7 @@ extensions/     packages, one folder each
 | Approach | Trade-off | Decision |
 |---|---|---|
 | Single files plus packages | small things stay one file; bigger things travel as one piece | **chosen** |
-| Single files only | simplest, but a module or a company kit cannot be shared as one thing | rejected |
+| Single files only | simplest, but a module or a team's kit cannot be shared as one thing | rejected |
 | Packages only | one shape for everything, but a manifest for every small action | rejected |
 
 ## Workflows

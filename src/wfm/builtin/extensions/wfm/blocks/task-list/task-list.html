@@ -1,0 +1,15 @@
+<p class="task-list-empty" data-if="isEmpty" data-text="empty"></p>
+<section class="task-list-group" data-each="groups">
+  <h2 class="task-list-heading small-heading"><span data-text="title"></span></h2>
+  <ul class="task-list-items">
+    <li data-each="items">
+      <a class="task-list-row" data-class="is-current: current" data-attr="href: href; aria-current: ariaCurrent">
+        <template data-part="status"></template>
+        <span class="task-list-text">
+          <span class="task-list-title" data-tip-if-cut data-text="title"></span>
+          <span class="task-list-detail" data-tip-if-cut data-if="detail" data-text="detail"></span>
+        </span>
+      </a>
+    </li>
+  </ul>
+</section>

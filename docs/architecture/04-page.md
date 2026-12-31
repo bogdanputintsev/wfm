@@ -78,7 +78,7 @@ Calm by default: the app never pulls the user away from what they are doing.
 - **Built close to the way the app will build pages**, but still look-only mocks (JavaScript templates: `ui.define` and `ui.use`; the app uses HTML templates and full names such as `wfm.blocks.code-view`, see below and `06-modules-and-folders.md`):
   - `theme/` (colors, fonts, sizes, icons), `core/` (safe templates, base styles, the design bar), `blocks/<name>/` (one block per folder: its script and its styles), `pages/` (one file per screen).
   - **Templates** escape all text; HTML comes only from templates.
-  - **Ways to customize:** a theme (colors, fonts, logo; a company look is just a theme), a module's own blocks, or replacing one block by defining it under the same name. Which layer may replace what is part of the extension contract (topic 5).
+  - **Ways to customize:** a theme (colors, fonts, logo), a module's own blocks, or replacing one block by defining it under the same name. Which layer may replace what is part of the extension contract (topic 5).
 - **The first job of step 2 (the new base):** turn the design pages into the app's real page files: HTML template files, `wfm.` names and behaviors, as decided below. Until then they only show the look; nobody copies their way of building pages into the app.
 - **The pages are redone one at a time with the project owner**, and each is confirmed before the next starts. Agents do not redesign a confirmed page on their own.
 - **What is designed now:** Home with the health box, a task's overview, Implement, Diff, Review, Settings (with the workflow editor), the setup pages, the Actions and Memory panels, the page shown when wfm has stopped, notices and dialogs. Later modules get their design right before they are built (vision section 9).
@@ -124,7 +124,7 @@ A task page has two layers.
 Templates only draw. Anything a part does after it is drawn is a **behavior**, the way Phoenix LiveView hooks and Stimulus work.
 
 - A template marks the behavior a part needs (`data-behavior="review.comment-box"`). The behavior is registered under the same kind of name and has up to three functions: `mounted` (start Monaco, listen to keys), `update` (take new data without redrawing) and `removed` (clean up).
-- **Simple buttons need no script**: `data-action="task.finish"` is enough. The app sends the action to the server with the session token.
+- **Simple buttons need no script**: `data-action="task.finish"` is enough. The app sends the action to the server with the login cookie, which the server checks with the page's origin.
 - **Live updates go to one part.** An event says "part X has new data". By default the app redraws only that part. If its behavior has `update`, the behavior gets the data instead, so the agent's text is added at the end and Monaco is not rebuilt.
 - **Behaviors are replaced by name**, the same way as templates.
 
@@ -137,7 +137,9 @@ Templates only draw. Anything a part does after it is drawn is a **behavior**, t
 
 ## Templates, page data and a module's files
 
-- **Templates are HTML files**, the way Knockout, Alpine and Vue do it: real HTML in a `<template name="...">` with a few `data-` attributes for the data: `data-text`, `data-if`, `data-each`, `data-part` (a child part) and `data-attr`.
+- **Templates are HTML files**, the way Knockout, Alpine and Vue do it: real HTML in a `<template name="...">` with a few `data-` attributes for the data: `data-text`, `data-if`, `data-each`, `data-part` (a child part), `data-attr`, `data-class` (a class from a field) and `data-icon` (an icon from the sprite). On a `<template>` element, `data-if`, `data-each` and `data-part` leave no element of their own around what they draw.
+- **Texts come from language files.** No text the user sees is written in a template, a script or the Python that builds page data: it is looked up by key in the package's `locales/<language>.json`, so the page can be translated. The outer page (`src/wfm/core/page/page.html`) is a file too.
+  - Behaviors find elements by `data-hook` names, never by a block's CSS classes.
   - The browser parses the HTML; the app only fills in plain text, so untrusted text can never become markup. Links starting with `javascript:` and `on...` attributes are refused.
   - Templates hold no logic. Anything decided ("done shows a check icon") comes already decided in the data.
   - A JavaScript template stays allowed for the rare part that really needs logic.

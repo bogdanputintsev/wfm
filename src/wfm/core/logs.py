@@ -1,0 +1,46 @@
+"""Logging for the app and the command; the same warning or error shows at most once a minute."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+REPEAT_WINDOW_SECONDS = 60
+
+
+class RepeatFilter(logging.Filter):
+    """Lets a warning or an error through once a minute, and counts the ones it held back."""
+
+    def __init__(self):
+        super().__init__()
+        self._lock = threading.Lock()
+        self._last_shown: dict[tuple, float] = {}
+        self._held_back: dict[tuple, int] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno < logging.WARNING:
+            return True
+
+        key = (record.name, record.levelno, str(record.msg))
+        now = time.monotonic()
+        with self._lock:
+            last_shown = self._last_shown.get(key)
+            if last_shown is not None and now - last_shown < REPEAT_WINDOW_SECONDS:
+                self._held_back[key] = self._held_back.get(key, 0) + 1
+                return False
+            self._last_shown[key] = now
+            held_back = self._held_back.pop(key, 0)
+
+        if held_back:
+            record.msg = f"{record.msg} ({held_back} more like this were left out)"
+
+        return True
+
+
+def setup(level: int, log_format: str) -> None:
+    """Sends the log to stderr."""
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(log_format))
+    handler.addFilter(RepeatFilter())
+    logging.basicConfig(level=level, handlers=[handler], force=True)
