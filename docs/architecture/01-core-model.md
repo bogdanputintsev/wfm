@@ -6,7 +6,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 - **Everything the user does is a task.** A quick review of MR !123 is a task, and so is "fix the importer bug". There is no session outside a task.
 - **A task has 1 to N sessions.**
-- **Even a plain chat is a task.** **Auto** on Home starts a chat: a task whose first step is a read-only custom step that ends when the user closes it (`"endsWhen": "user"`). When the user asks for a change, the chat starts the workflow that fits by itself: its steps are added after the chat, in the same task, and the first one gets a summary of the chat (`06-modules-and-folders.md`, "The Auto chat").
+- **Even a plain chat is a task.** Writing in Home's box starts a chat: a task with one custom step that ends when the user closes it (`"endsWhen": "user"`). **The chat writes**, like Claude Code (decided on 2026-12-31): it is the user's own AI with everything they have (`02-agents-and-actions.md`, "The chat"). Later, with workflows, the chat can start the workflow that fits when the user asks for one: its steps are added after the chat, in the same task, and the first one gets a summary of the chat (`06-modules-and-folders.md`, "The Auto chat").
 - The screen does not have to show the word "task". A task with one session shows as one item, for example "Review MR !123".
 
 | Approach | Trade-off | Decision |
@@ -52,7 +52,7 @@ user input
 - Steps the user works in end only on the user's click: publishing a review, Finish on a diff, closing a chat, Done or "still broken" on a "try it yourself" step, or the choice at the end of a task that changed files (in a worktree: open an MR, keep the branch, throw it away; in the project folder: commit, or leave the changes uncommitted; `03-git-and-hosts.md`).
 - **End the task now** (the task menu) skips the steps left, but the diff rule below still holds: if files changed and no diff was seen after the last change, the diff opens first.
 - A task the user never finishes stays in the list as "waiting for you". Nothing ends behind the user's back.
-- **A task that changed files shows its diff before it ends.** Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
+- **A task that changed files shows its diff before it ends**, the chat too: every project it changed on one page. Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
 - **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example a custom step) moves on by itself. Workflows need no separate "wait for OK" setting.
 
 **Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files, its worktree and its branch. If the branch has commits that were never pushed or merged, it asks first and says how many.
@@ -64,16 +64,26 @@ user input
   - one update, one restart, one health check; only one app can know which agents are running before a restart,
   - one address, so `wfm` in any folder opens a tab on the same app,
   - the old tool started a new server per review, and that was a reason for the rewrite.
-- A **project** is one repository folder of the user's own. **A branch is not a project**; reviewing another branch is a task in the same project.
+- A **project** is one repository folder the user added to wfm (decided on 2026-12-31). **A branch is not a project**; reviewing another branch is a task in the same project.
 - A project is known by its **folder path**, so two clones of one repository are two projects.
-- **Every task belongs to exactly one project.** Each project's tasks, config, memory and trust are separate. An agent of one project never sees another project's files, notes or settings.
-- **Each browser tab shows one project. Nothing crosses between tabs.**
-  - `wfm` in folder A starts the app, or uses the running one, and opens a tab for A. `wfm` in folder B opens a second tab on the same app.
-  - The same project may be open in two tabs; both show the same live data.
-  - A tab tells about its own project only: the task moves to Needs you in the side list, a small still dot shows on the task crumb when the list is hidden, and, if the user turns it on, a browser notification (`04-page.md`). The project switcher marks another project where a task waits, so the user knows to look there; it never shows what waits.
-- **Switching projects:** an arrow next to the project name in the top bar opens the recently opened projects; picking one opens it in the same tab. There is no Browse button: a browser can't give the app a folder's path. A new project is opened by running `wfm` in its folder or by using the skill inside it.
-- **There is always a project**: the app only starts from `wfm` in a folder or from the skill. The one exception, Not now on the very first project, is a closed state of the setup page (`06-modules-and-folders.md`, "Setup"). A recent project whose folder is gone shows greyed in the list with Remove.
-- **Merge requests:** a project shows only MRs of its own repository. The app asks the host only for projects that have an open tab, and checks right away when a tab opens ("2 MRs waiting for your review"). Missing an MR of a project that is not open is fine. **Only MRs of the project's own repository can be reviewed** (decided on 2026-12-12): the app keeps no clones of other repositories, and a pasted link to an MR of another repository gets one plain line saying so.
+- **Only projects the user added exist in wfm.** A project is added in two ways:
+  - `wfm` in its folder: a new folder is added (with trust and setup, `06-modules-and-folders.md`, "Setup"), and Home opens with it picked,
+  - **Add project** on the page, by pasting the folder's path. A browser can't give the app a folder's path, so there is no Browse button. The app checks the path exists and is a folder.
+- A project is removed in Settings. Removing it deletes nothing on disk; its chats stay in the history, with the project's tag greyed. A project whose folder is gone shows greyed in Projects ▾ with Remove.
+- **A task works on one or more projects** (decided on 2026-12-31), picked in the chat's **Projects ▾** (a list of all the user's projects with a checkbox each). The first one picked is where the agent starts; the others are extra folders it can read and write (Claude `--add-dir`, Codex `runtimeWorkspaceRoots`; `02-agents-and-actions.md`). The rules files of every picked project reach the agent. The projects can change between messages. A chat can pick only trusted projects.
+- **What stays per project:** its config (the local layer), trust, memory, its git host and its merge requests. **What is shared:** one history of chats and tasks for all projects. An agent sees only the projects its task picked.
+- **Settings that a project may change** (for example the AI or the permission mode) come from the task's first project when its projects disagree.
+- **Every browser tab shows the whole app** (decided on 2026-12-31). There is no project switcher and no project per tab.
+  - `wfm` in any folder starts the app, or uses the running one, and opens a tab. In a project folder, Home opens with that project picked.
+  - Two tabs show the same live data.
+  - A task that waits for the user moves to Needs you in the side list; a small still dot shows on the task crumb when the list is hidden, and, if the user turns it on, a browser notification (`04-page.md`).
+- **There is always at least one project** for a chat: on the very first start, Home asks to add one (with `wfm` in its folder, or by pasting its path).
+- **Merge requests:** the side list shows the open MRs of all the user's projects that have a host. The app asks the hosts while a wfm tab is open, and checks right away when a tab opens ("2 MRs waiting for your review"). **Only MRs of the user's projects can be reviewed** (decided on 2026-12-12): the app keeps no clones of other repositories, and a pasted link to an MR of another repository gets one plain line saying so.
+
+| Approach | Trade-off | Decision |
+|---|---|---|
+| The user's project list; a task picks one or more; one shared history; every tab shows the whole app | work across repositories in one chat, like Devin; nothing to switch; settings a project may change need a rule when projects disagree | **chosen** (2026-12-31) |
+| One project per task and per tab, with a project switcher (the earlier design) | each project fully separate; work across repositories needs several chats, and the history is split by project | replaced |
 
 ## Port and page login
 
@@ -97,20 +107,20 @@ user input
 
 - **Everything about a project is local**, in the user's data folder. Nothing can be committed by accident, and all app data stays in one folder (vision section 3).
 - **Teams share through extensions**: a package with workflows, actions and more, added by each person (`05-config-and-extensions.md`).
-- **Room for a project layer.** Every layer has the same folders, and things are found by name with the later layer winning. A project layer between user and local can be added later without changing that code; project trust is already asked when a project first opens.
+- **Room for a project layer.** Every layer has the same folders, and things are found by name with the later layer winning. A project layer between user and local can be added later without changing that code; project trust is already asked when a project is added.
 - **Memory notes** are the user's own, in the local layer. Memory as a whole is to be rethought (vision section 8).
   - **A new note has a small yellow dot** until the user has seen it once (it was on screen in the panel or on the page). The dot is still and sits on the note only, not on the Memory icon: notes never call for attention.
 - Other app data:
-  - tasks and history: `~/.wfm/data/projects/<project id>/tasks/`,
+  - tasks and history: `~/.wfm/data/tasks/<task id>/`, one history for all projects; each task lists its projects,
+  - the user's project list: `~/.wfm/data/projects.json`,
   - the generated memory map: in the local layer, never committed,
-  - worktrees: `~/.wfm/wt/<short task id>` (a short path because of the Windows long-path problem in `test-findings.md`).
+  - worktrees: where each AI makes them (`03-git-and-hosts.md`, "Worktrees").
 - The project ID is the folder name plus a short hash of the full path.
 
 ## Saving and cleanup
 
 - Task state is saved after every step. Every write goes to a temporary file first and is then renamed into place, so a crash or a full disk never leaves a half-written file.
-- A task's worktree is removed when the task ends (an MR opened, the branch kept, thrown away). "Keep the branch" keeps the branch but still removes the folder.
-- On every start the app removes leftover worktrees whose task is gone (after a crash), using the "file still open" handling from `test-findings.md`.
+- A worktree is kept or removed when its task ends, as the AI's own chat does it (`03-git-and-hosts.md`, "Worktrees"). The app never removes a worktree it did not make, and never one with work that is not committed without asking.
 
 ## Left for later topics
 

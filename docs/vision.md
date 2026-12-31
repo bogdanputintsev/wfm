@@ -14,6 +14,8 @@ Today the project is one Claude Code skill, `review`, that turns a GitLab merge 
 
 It is tool agnostic: no part may depend on one AI, one git host or one operating system.
 
+**The center is the chat** (decided on 2026-12-31). The user talks to Claude Code or Codex on a page, and the chat behaves exactly like their own Claude Code or Codex: the same skills, commands, plugins, hooks, MCP servers, plan mode, subagents and worktrees, with nothing new to learn and nothing missing. Only the look is ours. A chat works on one or more of the user's projects at once, picked in the chat, like Devin. **Why:** in web development one task often needs changes in several repositories (one per microservice). The chat changes them together, the user reviews all the changes on one page before anything is committed, and the end opens one merge request per repository. Workflows, review and the other modules are built around the chat, and workflows come later.
+
 **It does not rebuild the editor or the debugger.** The IDE stays as one more outside program the app can call (for example "open this file at line 42"). Whatever can be run as a command (start the application, automated tests, sanitizers) the project registers as an **action**, and workflows use it.
 
 **Why now:** the current tool works but is one skill, has hardcoded branding (in about 390 places), starts a new server for every review, cannot run more than one thing at a time, and its architecture does not reflect this goal.
@@ -40,7 +42,7 @@ Rules that follow from them:
 
 There is always **one app**. Every entry point starts it if it is not running, or uses the one that is.
 
-- **Terminal command:** `wfm` starts the app (or opens the running one) in the browser.
+- **Terminal command:** `wfm` starts the app (or opens the running one) in the browser. Run in a project folder, it adds that folder to the user's projects if it is new (with the trust question) and opens Home with that project picked for the next chat.
 - **Skills / commands inside an AI chat** (Claude Code plugin, Codex plugin): thin entry points that call the installed app and open a new session in it. They never contain the app. The app works without any of them.
 - **Hosted:** today this means **one long-running app per developer**, on their machine or their own dev box. A shared team server installed once on a host is possible later, but not built now. To keep it possible, three rules hold from day one:
   - never assume the browser and the app run on the same machine,
@@ -54,7 +56,8 @@ Agreed terminology. Code, docs and talks use these words.
 | Word | Meaning | Examples |
 |---|---|---|
 | **App** | the whole product | wfm |
-| **Project** | one folder the app is opened in, like a Claude Code project; a subfolder is a different project | `C:\Projects\MyGame` |
+| **Project** | one repository folder the user added to wfm; a chat or task works on one or more of them; a subfolder is a different project | `C:\Projects\MyGame` |
+| **Chat** | a conversation with Claude Code or Codex on the page, behaving like the user's own; the simplest task | "why does the importer crash?" on MyGame and Tools |
 | **Module** | one developer job with its own page | review, diff, explain, spec, questions, try it yourself |
 | **Service** | a shared part with no job of its own, used by modules and agents | memory, config |
 | **Shell** | the app's own frame around the modules | hub, the task list |
@@ -76,7 +79,8 @@ We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI to
 
 ## 5. Agents
 
-- **An agent always runs in the background** for a task, through the AI connector the user picked (Claude, Codex, …), for all projects or for one project. A task picks only its level (`fast`, `balanced`, `strong`), never a model.
+- **The chat is the user's own AI, on a page** (decided on 2026-12-31). It starts the real CLI with everything the user has (no safe mode), so skills, commands, plugins, hooks, MCP servers, plan mode, subagents and worktrees work as in their terminal. It changes files itself, like Claude Code. The user picks the model and the mode as they would there. It costs what their own chat costs; wfm adds nothing on top. Details: `architecture/02-agents-and-actions.md`, "The chat".
+- **An agent always runs in the background** for a task, through the AI connector the user picked (Claude, Codex, …), for all projects or for one project. A workflow step picks only its level (`fast`, `balanced`, `strong`), never a model; only the chat names a model, because the user picks it there as in their own chat.
 - **One agent per task, not per project.** Tasks running in parallel must not share one conversation.
 - **A fresh agent for each heavy step,** handed a small file (for example the approved spec and plan) instead of a long chat history. This saves tokens, makes results steadier and lets steps use different models (cheap for routing, strong for implementing). **(proposal)**
 - **Subagents:** Claude and Codex start their own; the app watches them, shows them, counts their tokens and stops them (`architecture/02-agents-and-actions.md`, "Subagents").
@@ -86,20 +90,20 @@ We avoid "skill" for our own things (it is a Claude Code word) and "tool" (AI to
 - **Tasks survive restarts, crashes and updates.** State is saved to files after every step. After a restart, a step that was running shows as "interrupted"; resume either continues the AI's own conversation through its CLI's resume feature (when the connector supports it, to save tokens) or runs the step again from the saved files. **Updating the app while agents work:** a new version needs the app to restart. The app never restarts by itself; the user always starts the restart. If steps are running, the button says so ("Stop 2 tasks and restart"): the running steps are interrupted and can continue after the restart.
 - **Stop works everywhere.** The user can stop a whole task or one step at any moment, also when the agent is stuck: the app ends the agent process and all its subagents itself. What was done so far is kept; the user can resume or throw it away (throwing away also removes the task's worktree).
 - **Health check** when the app starts and before a task begins: AI CLI installed and logged in, host CLI logged in, the agent's folder really holds the code. Problems show as one clear line with the fix (for example "Codex is not logged in, run `codex login`").
-- **Agents see the project rules** from the files the project already has (CLAUDE.md, AGENTS.md, …) plus the memory notes that matter for the step. We do not invent a new rules file. Our own config only adds what is ours (for example "this step must run the `tests` action").
+- **Agents see the project rules** from the files the project already has (CLAUDE.md, AGENTS.md, …), of every project the task works on, plus the memory notes that matter for the step. We do not invent a new rules file. Our own config only adds what is ours (for example "this step must run the `tests` action").
 
 ## 6. Parallel work on one project
 
-Most steps only read (review, explain, questions, spec, the Auto chat; review reads from its own `git archive` copy). Only custom steps that change files write.
+Most workflow steps only read (review, explain, questions, spec; review reads from its own `git archive` copy). The chat and custom steps that change files write.
 
-- **By default a task works in the project folder**, like an AI chat does today.
-- **A worktree is optional**: a task can work in its own git worktree on its own branch (the user chooses per task; a project can make it its default). **Writing in parallel means worktrees.**
-- If a task wants to write in the project folder while another task is already writing there, the app says so and offers: start it in a worktree, or wait. Two tasks never write into the same folder silently.
+- **By default a task works in the project folders**, like an AI chat does today.
+- **A worktree is optional**: a task can work in its own git worktree on its own branch. **Writing in parallel means worktrees.** **The chat makes and uses worktrees exactly the way its CLI does** (decided on 2026-12-31): Claude Code's `--worktree` and its own worktree tool, Codex's managed worktree. A task with several projects gets a worktree in each of them, on the same branch name (`architecture/03-git-and-hosts.md`, "Worktrees").
+- If a chat starts writing in a folder where another chat or task is already writing, the page says so in one calm line, and nothing is blocked, as with two terminal chats in one folder. A workflow that is about to write there (later) asks first: start it in a worktree, or wait. Two tasks never write into the same folder without the user knowing.
 - **The diff always shows exactly what git shows**: all uncommitted changes of the task's folder, as today. No filtering by "who changed what", so what the user sees is what a commit contains.
 
-**How a writing task ends.** In the project folder the user chooses: commit (with a suggested message the user can edit), or leave the changes uncommitted (decided on 2026-12-12). In a worktree the user chooses at the end: open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
+**How a writing task ends.** All projects the task changed are shown together on one diff page, before anything is committed. Then the end applies to every changed project at once; **open merge requests** opens one MR per changed repository, each linking to the others. In the project folder the user chooses: commit (with a suggested message the user can edit), or leave the changes uncommitted (decided on 2026-12-12). In a worktree the user chooses at the end: open an MR, keep the branch, or throw it away. The app never commits or pushes without that choice. Build and run actions execute inside the task's folder.
 
-**Only the project's own repository.** A review is always of an MR in the project's own repository, from its git host. The app keeps no clones of other repositories (decided on 2026-12-12).
+**Only the user's own projects.** A review is always of an MR in the repository of one of the user's projects, from its git host. The app keeps no clones of other repositories (decided on 2026-12-12).
 
 ## 7. Config, layers, sharing and trust
 
@@ -130,7 +134,7 @@ Our updates never touch the user's layers. Defaults and user settings never live
 | Token and time stats | private |
 | Secrets | never in config; only references like "use `glab`'s login" |
 
-**Trust.** Opening a colleague's or a client's repository must not run their code, also not through the AI (Claude's background mode runs a repository's own hooks without asking). So wfm asks **when a project first opens** (like VS Code's "Do you trust this folder?") and **when an extension is added**, where the user sees what it holds and that it runs code. Whether a package runs code:
+**Trust.** Opening a colleague's or a client's repository must not run their code, also not through the AI (Claude's background mode runs a repository's own hooks without asking). The chat starts the AI with everything, the repository's own AI settings and hooks included, as the user's own chat does, so this question is the only guard. So wfm asks **when a project is added** (like VS Code's "Do you trust this folder?"; a chat can pick only trusted projects) and **when an extension is added**, where the user sees what it holds and that it runs code. Whether a package runs code:
 
 | Extension | Made of | Runs code on your machine? |
 |---|---|---|
@@ -200,9 +204,10 @@ See section 8.
 
 ### Hub (shell)
 
-- The home page: a calm, good-looking page with one input box, like Claude Code's input.
-- The user either picks a workflow or uses **Auto**: a chat with an agent that reads the project and answers. When the user asks for a change ("fix this bug", "build this feature"), the chat starts the workflow that fits by itself, in the same task, and says so in one message. So there is always a way with **no workflow** too: just talk, keeping all the app's parts (memory, diff, actions) without ceremony.
-- Merge requests from colleagues (for review, and comments on the user's own) appear in the side list's Merge requests group, so the user can open and review them directly. The app asks the host for them while a tab of the project is open (no webhooks on a local machine).
+- The home page: a calm, good-looking page with one input box, like Claude Code's input. **Writing in it starts a chat** (decided on 2026-12-31). Under the box: **Projects ▾**, a list of all the user's projects with a checkbox each (the chat works on the checked ones), and the AI with its model. The projects can change between messages.
+- **No project switcher.** Every tab shows the whole app: one history of chats and tasks for all projects, each with its projects as small tags.
+- **Later, with workflows:** the user can also pick a workflow, and the chat can start the workflow that fits when the user asks for one. A plain chat stays the default.
+- Merge requests from colleagues (for review, and comments on the user's own) appear in the side list's Merge requests group, so the user can open and review them directly. The app asks the hosts of the user's projects for them while a wfm tab is open (no webhooks on a local machine).
 
 ### Git (no page of its own)
 
@@ -216,7 +221,7 @@ See section 8.
 - A step can say **when it is skipped**, in plain words, checked by code when possible (example: skip the spec when the task touches one file). The user can always press **Skip**. There is no separate "quick path" idea.
 - The workflow decides when heavy actions run (for example a fast targeted test after a change, the full suite once at the end).
 
-### Orchestrator: the Auto lead (decided on 2026-12-12)
+### Orchestrator: the Auto lead (decided on 2026-12-12; comes with workflows)
 
 - **Switching between tasks** is the shell's task list: the side list with Needs you, the task menu, notifications.
 - **The orchestrator is the Auto chat leading a task** (a dynamic workflow): the steps are not known in advance; the lead decides the next one while the task runs. Auto either starts one fixed workflow or, when the work doesn't fit one, leads the task itself; both without asking first. It starts only from the Auto chat.
@@ -299,24 +304,25 @@ Parts worth carrying over (the architecture step maps each to the new words): th
 
 ## 16. Roadmap
 
-Updated on 2026-12-12, after the architecture. **Every step supports all connectors from the start**: Claude Code and Codex, GitLab, GitHub and Azure DevOps. There are no separate connector steps.
+Updated on 2026-12-31. **Every step supports all connectors from the start**: Claude Code and Codex, GitLab, GitHub and Azure DevOps. There are no separate connector steps.
 
-**The first goal is to delete the old plugin** (decided on 2026-12-12). So the base is built only as far as the review needs it (step 2), then the review and Look at my changes come (step 3), and the rest of the base after that (step 4). Each part ends with something that runs and can be tried.
+**The first goal is the chat** (decided on 2026-12-31): a web app where the user works with Claude Code or Codex exactly as in their own terminal, on one or more projects at once. Then the review replaces the old plugin (step 3), and the rest of the base comes after that (step 4). Each part ends with something that runs and can be tried.
 
 0. **Project preparation.** Done: the name (wfm), the repository, the docs, the `wfm-app` name on PyPI, the license (Apache-2.0).
 1. **Architecture.** Done: `docs/architecture/` (the base, agents and actions, git and hosts, the page, config and extensions, modules and folders), the results of the throwaway tests (`docs/architecture/test-findings.md`), and the look of every designed page (`docs/ui/`). The tests still open there (macOS and Linux, Git LFS on each host, Firefox, a few Codex details) run when their part is built.
-2. **The base the review needs.** In this order:
-   1. **Skeleton.** Done on 2026-12-13: the local server with its login cookie and origin check, the `wfm` command, the page runtime (templates, behaviors, actions that can't be sent twice, and a dialog when an action fails), the page texts in a language file (English only for now), the app log (the same warning at most once a minute), the app frame, Home with an empty side list, Stop wfm, and the tests in GitHub Actions. The package folder is `src/wfm/`. Only the blocks these pages use became real page files; every other design block is converted when the page that uses it is built. Start, Settings and the tool strip are there but do nothing yet.
-   2. **Projects, settings and setup.** The config layers (replacing the skeleton's port-only settings), the Settings pages the review needs (the Settings button turns on), the page language setting (more language files, picked in Settings), setup and the health check, trust on the first open of a project, the recent projects saved for the project switcher.
-   3. **Tasks, steps and sessions.** Saved on disk; the task page with its crumbs, Start on Home, the side list's tasks, notifications, and what happens when something breaks or wfm restarts. Live updates come here (the shared stream, asking every second as the fallback, the banner while wfm can't be reached, the stopped page after a crash).
-   4. **Host connector.** GitLab, GitHub and Azure DevOps through their CLIs: the login check, an MR's details, diff and comments, the side list's merge requests, publishing a review.
-   5. **AI connector.** Claude Code and Codex: start an agent, its log, Ask, Stop, its questions, the usage limit and an expired login. Tried with one read-only step.
+2. **The chat and the base it needs.** In this order:
+   1. **Skeleton.** Done on 2026-12-13: the local server with its login cookie and origin check, the `wfm` command, the page runtime (templates, behaviors, actions that can't be sent twice, and a dialog when an action fails), the page texts in a language file (English only for now), the app log (the same warning at most once a minute), the app frame, Home with an empty side list, Stop wfm, and the tests in GitHub Actions. The package folder is `src/wfm/`. Only the blocks these pages use became real page files; every other design block is converted when the page that uses it is built. Start, Settings and the tool strip are there but do nothing yet. Built for one project per tab with a project switcher; part 2 changes that.
+   2. **Projects, settings and setup.** The user's project list: adding a project with `wfm` in its folder or by pasting its path on the page, trust and setup when a project is added, removing one. Every tab shows the whole app; the top bar's project switcher goes. The config layers (replacing the skeleton's port-only settings), the Settings pages the chat needs (the Settings button turns on), the page language setting (more language files, picked in Settings), the health check.
+   3. **Tasks and history.** Saved on disk; one history for all projects in the side list, each item with its projects as tags; the task page with its crumbs, notifications, and what happens when something breaks or wfm restarts. Live updates come here (the shared stream, asking every second as the fallback, the banner while wfm can't be reached, the stopped page after a crash).
+   4. **AI connector.** Claude Code and Codex in their machine modes behind our connector interface (`architecture/02-agents-and-actions.md`): every event the chat shows, permission questions, the agent's own questions, plan mode, modes and models, the commands each AI offers, Stop, resume, the usage limit and an expired login.
+   5. **The chat.** Home's box with Projects ▾ and the AI and model; the chat page: messages, tool calls, subagents, the to-do list, the plan to approve, questions, the `/` menu, the `@` file picker, Esc, the mode switch, context and usage; worktrees the way each CLI makes them; when a chat that changed files is closed, the files it changed, per project. The design pages for Home and the chat are redone with the owner first.
 3. **Review, then the old plugin is deleted.**
-   1. **Review a merge request**, on all three hosts, everything the old review does: the review's own copy of the code, the brief, watch-outs and the walk-through, Ask about a line, comments and drafts, publishing, chapters for new code.
-   2. **Look at my changes**: the project folder's uncommitted changes, read with an explanation like the old local review (no comments, no host). Comments for the agent come with workflows (step 5).
-   3. **Delete the old plugin** once both run on real work and nothing the old tool did is missing. Known problems of the old tool (`known-problems.md`) are fixed here when they belong to the review.
-4. **The rest of the base.** The git layer with worktrees and the endings of a task (commit, merge request, leave the changes, throw them away); actions with the Actions panel on the tool strip, and the `wfm` command for agents; the extension contract v1 and the registry.
-5. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; the Auto chat, which starts the workflow that fits; the diff before a task ends, with comments for the agent, Finish, fix rounds and handing comments back to the AI chat that started it. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
+   1. **Host connector.** GitLab, GitHub and Azure DevOps through their CLIs: the login check, an MR's details, diff and comments, the side list's merge requests of all the user's projects, publishing a review.
+   2. **Review a merge request**, on all three hosts, everything the old review does: the review's own copy of the code, the brief, watch-outs and the walk-through, Ask about a line, comments and drafts, publishing, chapters for new code.
+   3. **Look at my changes**: the uncommitted changes of one or more project folders on one page, read with an explanation like the old local review (no comments, no host). The same diff page shows everything a chat changed, in all its projects, before it is closed. Comments for the agent come with workflows (step 5).
+   4. **Delete the old plugin** once both run on real work and nothing the old tool did is missing. Known problems of the old tool (`known-problems.md`) are fixed here when they belong to the review.
+4. **The rest of the base.** The git layer with the endings of a task, for all its projects at once (commit, one merge request per repository, leave the changes, keep or throw away the worktrees); actions with the Actions panel on the tool strip, and the `wfm` command for agents; the extension contract v1 and the registry.
+5. **Workflows.** The custom step and its page (Implement), with questions and "do this by hand" at any time; Questions and Try it yourself; the workflow editor and skip conditions; picking a workflow on Home, and the chat starting the workflow that fits when the user asks for one; the diff before a task ends, with comments for the agent, Finish, fix rounds and handing comments back to the AI chat that started it. Debug is a built-in workflow here (Fix, Try it yourself, Diff), not a module.
 6. **Explain.**
 7. **Spec.**
 8. **Memory**, if it stays (section 8). Memory makes every other module cheaper, so it may move earlier once token numbers are known.

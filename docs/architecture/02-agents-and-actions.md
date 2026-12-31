@@ -2,7 +2,7 @@
 
 Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with the project owner on 2026-12-01. Builds on `01-core-model.md` and relies on `test-findings.md`.
 
-**Main idea: an agent in the app behaves like the same AI in the user's own chat.** The app adds a page, git hosts and our own parts around it. It does not add new rules on top of the AI. The one difference: Claude agents start without the user's plugins, skills, hooks and MCP servers (`--safe-mode`, below), to save tokens; the user's permissions and rules stay.
+**Main idea: an agent in the app behaves like the same AI in the user's own chat.** The app adds a page, git hosts and our own parts around it. It does not add new rules on top of the AI. **The chat is exactly the user's own AI** (decided on 2026-12-31): everything they have loads (below, "The chat"). Only the app's own small jobs (a review's brief, Ask from a log, setup's action suggestions) and, later, workflow steps start without the user's plugins, skills, hooks and MCP servers (`--safe-mode`), to save tokens; the user's permissions and rules stay.
 
 ## The app process
 
@@ -12,9 +12,38 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - When the app stops, everything it started stops too: agents, subagents and actions. If the app crashes, Windows ends them as well (job object, see `test-findings.md` section 2).
 - The app's own output goes to a log file in the data folder; the page links to it. The page and `wfm status` always show that the app is running.
 
+## The chat
+
+Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machine mode".
+
+- **The real CLI in its machine mode, our own page around it.** Claude Code runs as one long-running `claude -p --input-format stream-json --output-format stream-json` process per chat; Codex as `codex app-server`. The CLI does all the work (the model, its tools, skills, rules files, hooks, MCP servers, subagents, compaction); the page only shows it and sends what the user does. That is why it behaves the same as the user's terminal.
+- **Everything loads**: no `--safe-mode`. A chat costs what the user's own chat costs; wfm adds nothing on top.
+- **Claude always starts with `--permission-prompt-tool stdio`**, or no question ever reaches the page. The other projects of the task come in as `--add-dir`, with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` so their CLAUDE.md loads. Codex gets them as `runtimeWorkspaceRoots`; it does not load their AGENTS.md, so our code hands those over in the instructions.
+- **Commands.** The `/` menu is ours, filled from what the connector reports: Claude's `initialize` answer (every command and skill, with its description and source) and Codex's `skills/list`. A Claude command goes as plain text, except the ones Claude says exist only in its terminal screen, which become our own buttons or are left out with one line. Codex runs no slash command sent as text (its model only pretends), so the Codex connector maps each built-in command to its own request (`thread/compact/start`, `review/start`, `thread/fork`, …); a command it can't map is refused on the page and never sent to the model.
+- **What the terminal screen does, the page does:** the `@` file picker over the task's projects (Codex: `fuzzyFileSearch`; Claude reads `@path` in the text itself), Esc to stop, the mode switch (normal, accept edits, plan; Claude's `set_permission_mode`, Codex's `collaborationMode`), the model (Claude's `set_model`, Codex's `model` on the next turn), context and usage, a new chat instead of `/clear`, the history instead of `/resume`.
+- **A process per chat.** A chat that has been idle for a while has its process stopped; the next message resumes the same conversation (Claude `--resume`, Codex `thread/resume`). Changing the task's projects does the same with the new folders.
+
+| Approach | Trade-off | Decision |
+|---|---|---|
+| Our own page on top of each CLI's machine mode, through our connector | our look, many chats at once, one history, the review builds on it; we follow the CLIs' changes, and a few terminal-only commands need our own version | **chosen** |
+| The real CLI in a terminal inside the page | identical for free, but not our design: no review, approvals or notifications on top; on Windows it needs a pseudo-console, hard with the standard library | rejected |
+| The vendors' agent SDKs | a nicer interface, but the Claude SDK wraps the same CLI, there is no Python Codex SDK, and it is a dependency to watch for security fixes | rejected |
+
 ## The AI connector
 
-- One connector interface with one small adapter per AI (Claude Code, Codex). The adapter turns the AI's messages into our own events: message, tool started, approval needed, subagent started or finished, usage, done.
+- One connector interface with one small adapter per AI (Claude Code, Codex). **The rest of the app never sees which AI runs.** The adapter turns the AI's messages into our own events (extended on 2026-12-31, from the tests):
+  - the agent's text (streamed) and its thinking, when shown,
+  - a tool started, its output, and its end,
+  - a permission question, with the choices the AI itself offers (Claude's `permission_suggestions`, Codex's `acceptForSession`),
+  - the agent asks the user (Claude `AskUserQuestion`, Codex `requestUserInput`),
+  - a plan to approve (Claude `ExitPlanMode`, Codex's `plan` item),
+  - the to-do list (Claude's `TaskCreate` and `TaskUpdate`, Codex's `turn/plan/updated`),
+  - a subagent started, its work, and its end, also when it keeps running in the background after the turn ends,
+  - the mode or the model changed, the conversation compacted or cleared, a worktree entered,
+  - usage, the plan limit, a refused action, an error, and the turn done.
+- **What the app sends through it:** start or resume a conversation (folders, extra folders, model, mode, instructions), a message (text, files, images), the answer to a question, stop the turn, change the mode or the model, run a command, and end the process tree.
+- **What it reports about itself:** its commands, models and modes, and what it can't do (the page hides what an AI lacks and says so in one line).
+- An unknown message from the AI is shown as a plain line and logged, never dropped. Recorded real messages of both AIs are the connectors' tests.
 - **Our code decides when a step is finished:** the AI's turn has ended (Claude `result`, Codex `turn/completed`), no subagent is still running, and for a module step the result file passes our checks.
 - **The fixed-form answer** at the end of a turn (done, needs another round, needs you; the Auto chat's and the lead's answers) uses each AI's own structured output: Claude `--json-schema` (the answer comes in `structured_output`), Codex `outputSchema` on every `turn/start`. One **strict** schema serves both: every field is listed as required, and an optional field allows `null`; Codex refuses anything else (`test-findings.md` section 8).
 - Hooks of the AI are used only where its events miss something. Known case: getting Codex's session ID for the Finish handback (`test-findings.md` section 4).
@@ -25,15 +54,17 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 - Every question the AI would ask in the user's own chat appears on the page, and only the user answers it. While nobody answers, the task waits ("waiting for you"). How the page shows it, calmly: `04-page.md`.
 - **The AI's own mode applies.** By default agents use the permission mode the user set in Claude or Codex (for Claude: manual, auto and so on). The user may override it for the app in the user layer, or for one project in the local layer: "follow the AI's setting" (default), "always ask" or "auto". **The app never changes Claude's or Codex's own files.**
-- Claude's plan mode is not used: planning is a workflow step, and a read-only step gets only read tools.
+- **Plan mode works in the chat** as in the user's own chat (decided on 2026-12-31). Workflow steps don't use it: planning is a step, and a read-only step gets only read tools.
 - **Workflow steps can only limit.** A step may give its agent fewer tools (a review step gets only read tools, so there is nothing to approve). A step can never let an agent do more than the user's own AI settings allow. In the workflow file this is the step's `uses` (`05-config-and-extensions.md`, "Workflows"); on the page it is "What it can use", switches that only take away.
 - **Codex on Windows without its sandbox asks before every command, even reading a file** (`test-findings.md` section 8). The health check warns plainly ("Codex will ask you before every command, even reading files, until its sandbox is set up") with the fix; the user may go on (decided on 2026-12-12). It is the same in the user's own Codex chat.
-- The user's allow-list reaches background agents without loading all their plugins: **Claude agents start with `--safe-mode`**, which keeps the user's permission rules and default mode and turns off plugins' skills, hooks, MCP servers and CLAUDE.md (about 13k tokens for a small task instead of 99k). Safe mode also drops the user's own `~/.claude/CLAUDE.md`, so our code hands the agent both the user's own rules and the project's (`--append-system-prompt`; `test-findings.md`, section 8).
+- **Permission questions in the chat offer exactly the choices the AI's own terminal offers**, "don't ask again" included; when the user picks one that saves a rule, the AI saves it in its own settings, as in the terminal. wfm itself still never writes to Claude's or Codex's files.
+- For the app's own jobs and workflow steps, the user's allow-list reaches the agent without loading all their plugins: **those Claude agents start with `--safe-mode`**, which keeps the user's permission rules and default mode and turns off plugins' skills, hooks, MCP servers and CLAUDE.md (about 13k tokens for a small task instead of 99k). Safe mode also drops the user's own `~/.claude/CLAUDE.md`, so our code hands the agent both the user's own rules and the project's (`--append-system-prompt`; `test-findings.md`, section 8).
 - **In Claude's auto mode nothing reaches our approval handling.** A refused action arrives as a `permission_denied` event and in the result's list of refused calls; the page shows it as one line on the step. Codex has no such mode of its own; its `auto_review` reviewer is not used by default.
 - **Auto modes trust what the prompt asks for.** Codex's reviewer approved a risky command because the prompt asked for it. A step that reads untrusted content (an MR, a diff) gets its limits from its tools, never from an auto mode.
 
 ## Models
 
+- **The chat names a model**, picked by the user as in their own chat, from the list the AI reports (Claude's `initialize`, Codex's `model/list`). The rest of this section is for workflows and the app's own jobs.
 - **Workflows never name a model. They name a level:** `fast`, `balanced` or `strong`.
 - Each AI connector maps a level to a real model. The maps ship in the built-in layer and change with app updates; the user may change them in the user layer.
 - Where the AI has short names that always point to its newest model (Claude: `opus`, `sonnet`, `haiku`), the map uses them, so new versions need no update.

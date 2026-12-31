@@ -47,34 +47,34 @@ The user changes a setting; they never have to think about layers.
 
 - **Every setting lives in exactly one place.** The groups on the left are in two sections:
   - **All projects**: General, Notifications, AI, Tools, Workflows, Actions, Extensions, saved in the user layer,
-  - **This project · its name**: Project, Git and hosts, Workflows, Actions, Extensions, saved in the local layer.
-- **Each page shows only its own section's items.** All projects › Workflows lists the user's workflows for every project and the built-in ones; This project › Workflows lists only the ones for this project. A task can follow both. Actions and extensions work the same way. **New workflow**, **New action** and **Add extension** save where the page is, so they never ask.
-- **A few settings may differ for one project** (for example the AI, the permission mode or notifications). In the project's section the choice reads "Same as all projects (Auto)"; picking another value applies to this project only, picking "Same as all projects" goes back.
+  - **Projects**: the user's project list with Add project and Remove, and under each project its own pages: Project, Git and hosts, Workflows, Actions, Extensions, saved in that project's local layer (decided on 2026-12-31: there is no current project any more, so each project has its own place).
+- **Each page shows only its own section's items.** All projects › Workflows lists the user's workflows for every project and the built-in ones; a project's Workflows lists only the ones for that project. A task can follow both. Actions and extensions work the same way. **New workflow**, **New action** and **Add extension** save where the page is, so they never ask.
+- **A few settings may differ for one project** (for example the AI, the permission mode or notifications). In the project's section the choice reads "Same as all projects (Auto)"; picking another value applies to that project only, picking "Same as all projects" goes back. When a task's projects disagree, its first project's value wins (`01-core-model.md`).
 - **All projects › Workflows** has two small headings, Yours and Built-in (no tags on the rows). Only the user's own can be edited; a built-in one can be copied or turned off.
 - **Workflows and actions that came with an extension** sit with the user's own, on the page of the section the extension was added in; they show no label of where they came from. They stay linked to the extension: they update with it and go away when it is removed. They can be copied or turned off, not edited; a copy is the user's own.
-- **Actions** are listed in Settings like workflows (title, command, the `...` menu) and run from the Actions panel. The panel keeps **New action** and Edit as a shortcut; a new action made there is saved for the open project only. **Memory notes** have no group in Settings: they are added and changed in their panel.
+- **Actions** are listed in Settings like workflows (title, command, the `...` menu) and run from the Actions panel. The panel keeps **New action** and Edit as a shortcut; a new action made there is saved for the project it runs in. **Memory notes** have no group in Settings: they are added and changed in their panel.
 - The look: `../ui/pages/settings.html`, one state per group; the list of pages and states is in `../ui/README.md`.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Two sections, All projects and This project; every setting in one place | nothing to learn; the words say where a setting applies | **chosen** |
+| Two sections, All projects and Projects (one place per project); every setting in one place | nothing to learn; the words say where a setting applies | **chosen** |
 | A switch for who a change is for, with "from:" on every setting (VS Code) | every setting can be set in every layer, but the user has to understand layers | rejected: confusing |
 
 ## Trust
 
 Opening someone else's repository must not run their code. Nothing of wfm's comes from a repository, but the repository can still run code through the AI: in background mode Claude skips its own "do you trust this folder?" question and runs the repository's `.claude/settings.json` hooks (`test-findings.md` section 1). So trust is asked at two moments:
 
-- **The first time a project opens**, its setup page asks for trust (`06-modules-and-folders.md`, "Setup"). It warns plainly that the project's own files, such as the AI's project settings and the scripts actions run, can run commands on this machine.
-  - **Trust**: the project opens and everything works.
-  - **Not now**: the project does not open; nothing runs. The user goes back to the project they came from; on the very first project the setup page says the project was not opened.
-  - **What trust turns on** (decided on 2026-12-12): before the user trusts a project, nothing of it runs or gets prepared: no agent starts, no action is made from its scripts, and no action runs. After Trust, all of these can. The repository's own AI settings and hooks never load either way: Claude agents run with `--safe-mode`, and Codex keeps them off until the user trusts the project in Codex's own config (`02-agents-and-actions.md`).
+- **When a project is added**, its setup page asks for trust (`06-modules-and-folders.md`, "Setup"). It warns plainly that the project's own files, such as the AI's project settings and hooks and the scripts actions run, can run commands on this machine, and that the chat loads them as the user's own chat does.
+  - **Trust**: the project is added and everything works.
+  - **Not now**: the project is not added; nothing runs. The user goes back where they were; on the very first project the setup page says the project was not added.
+  - **What trust turns on** (decided on 2026-12-12, updated on 2026-12-31): before the user trusts a project, nothing of it runs or gets prepared: no chat can pick it, no agent starts in it, no action is made from its scripts, and no action runs. After Trust, all of these can. **The chat then loads the repository's own AI settings and hooks**, as the user's own chat does (Claude in machine mode skips its own trust question, so this one is the guard). The app's own jobs and workflow steps still run Claude with `--safe-mode`. Codex keeps a project's own config and hooks off until the user trusts it in Codex's own config (`02-agents-and-actions.md`).
   - **The answer is saved in the local layer**, never in the repository: a repository cannot trust itself.
-- **When an extension is added**: Add shows what the package holds and says plainly that it runs code on this machine (`06-modules-and-folders.md`, "Adding, turning off, removing, updating"). Nothing in a package runs before that. It is added where the page is: All projects › Extensions or This project › Extensions; both stay on the user's computer.
+- **When an extension is added**: Add shows what the package holds and says plainly that it runs code on this machine (`06-modules-and-folders.md`, "Adding, turning off, removing, updating"). Nothing in a package runs before that. It is added where the page is: All projects › Extensions or a project's Extensions; both stay on the user's computer.
 - **Setup and both questions can't be replaced** by an extension, so no package can fake them.
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| Ask once when a project first opens, and when an extension is added | two clear moments; covers the AI's own folder trust that background mode skips | **chosen** |
+| Ask once when a project is added, and when an extension is added | two clear moments; covers the AI's own folder trust that background mode skips | **chosen** |
 | Ask only when an extension is added | one question less, but a repository's AI hooks could run without anyone asking | rejected |
 | A restricted mode: the project opens, its AI settings stay off | opens at once, but some things quietly work differently | rejected |
 
@@ -160,9 +160,9 @@ Any custom step can also ask the user to do something by hand, or ask questions,
 | Small tweak (`wfm.workflows.small-tweak`) | **Implement** (custom, `balanced`) → **Diff** |
 | Review a merge request (`wfm.workflows.review`) | **Review** |
 | Look at my changes (`wfm.workflows.my-changes`) | **Diff** of the project folder's uncommitted changes (the old tool's local review) |
-| Auto (`wfm.workflows.chat`) | the Auto chat: a read-only custom step that ends when the user closes it (`06-modules-and-folders.md`, "The Auto chat"); shown on Home as Auto, not in the workflow list |
+| Chat (`wfm.workflows.chat`) | the chat: one custom step with everything the user's own AI has, which ends when the user closes it (`06-modules-and-folders.md`, "The Auto chat"); what Home starts, not in the workflow list |
 
-- **`about`**: one line; the Auto chat reads it to pick the workflow that fits what the user asks for.
+- **`about`**: one line; the chat reads it to pick the workflow that fits when the user asks for one (with workflows, later).
 - **`run`**: the module the step runs, always by its full name (`wfm.modules.diff`; `06-modules-and-folders.md`, "Names").
 - **`with`**: the module's options (`06-modules-and-folders.md`), for example `{ "endsWhen": "user" }` for a chat that ends when the user closes it.
 - **`id`** is only a label inside the file, used to jump back. One workflow may use the same module twice.

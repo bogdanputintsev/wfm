@@ -116,8 +116,9 @@ Live agent-to-agent messages (AutoGen's group chat) are rejected: the user canno
 | `wfm.modules.explain` | explain a hard part of the project | ai |
 
 - **Every custom step is one module, `wfm.modules.agent`**: implement, a chat, a plan, running the tests or a security check differ only in their instructions and what they can use. Its page is the conversation with the agent, what it does now and its questions. Only the end differs: in a workflow the step ends when the agent finishes and our checks pass; as a plain chat, `"with": { "endsWhen": "user" }` and it ends when the user closes it. `01-core-model.md`'s chat module is this one.
-- **The Auto chat** is such a chat, started by Auto on Home, at the level picked there. It only reads: changes always go through a workflow with its checks. It has one more fixed-form answer: *start a workflow* (which one, from the workflows' `about` lines, and the task in a few lines). Our code checks that the workflow exists and can run, and it **starts without asking**: the chat says in one message what it starts ("I'll run Fix a bug: fix, then you check the diff"), like the Auto lead below. The user can say "stop" or "do it differently" in the box at any time, and nothing ends without the diff. The workflow's steps are added after the chat in the same task, each at its own level, and the first one gets a summary of the chat as input.
-- **The Auto lead (a dynamic workflow).** When the user asks for work that no single workflow fits (the next step depends on what an earlier one finds), the Auto chat leads the task itself, **without asking first**: it says in one message that it leads and how it starts, and goes. A question stays a chat; only a request for work starts the lead. It is the same agent as the chat, not a new one. The user can talk to it at any time to change the plan, or Stop. It never edits code itself; each turn it gives one fixed-form answer that our code checks:
+- **The chat** is such a step, started by Home's box (decided on 2026-12-31): the user's own AI with everything they have, changing files itself, at the model the user picked (`02-agents-and-actions.md`, "The chat"). It replaces the read-only Auto chat for now.
+- **The Auto chat (with workflows, later)** adds to the chat one more fixed-form answer: *start a workflow* (which one, from the workflows' `about` lines, and the task in a few lines). Our code checks that the workflow exists and can run, and it **starts without asking**: the chat says in one message what it starts ("I'll run Fix a bug: fix, then you check the diff"), like the Auto lead below. The user can say "stop" or "do it differently" in the box at any time, and nothing ends without the diff. The workflow's steps are added after the chat in the same task, each at its own level, and the first one gets a summary of the chat as input.
+- **The Auto lead (a dynamic workflow; roadmap step 9).** When the user asks for work that no single workflow fits (the next step depends on what an earlier one finds), the Auto chat leads the task itself, **without asking first**: it says in one message that it leads and how it starts, and goes. A question stays a chat; only a request for work starts the lead. It is the same agent as the chat, not a new one. The user can talk to it at any time to change the plan, or Stop. It never edits code itself; each turn it gives one fixed-form answer that our code checks:
   - *run steps*: one or more steps of the seven kinds (a custom step with its instructions and level, Questions, Spec, Explain, Diff, Try, Review), each with one line on why. Several at once run at the same time,
   - *ask the user*: a question between steps, shown as its own item on the overview ("Go further?"), or *needs you* like any custom step,
   - *done*, with a short summary.
@@ -371,7 +372,7 @@ acme/
 | Put it in | Who gets it |
 |---|---|
 | `~/.wfm/config/extensions/` | the user, in all projects (Add on All projects › Extensions) |
-| `~/.wfm/data/projects/<id>/extensions/` | the user, in this project only (Add on This project › Extensions) |
+| `~/.wfm/data/projects/<id>/extensions/` | the user, in that project only (Add on the project's Extensions page in Settings › Projects) |
 | installed with pip | everyone who installs it, in all projects (found through entry points, topic 5) |
 
 - Found by name; the later layer wins: built-in → user → local. A team shares a package by handing out the zip or the pip package; each person adds it.
@@ -387,7 +388,7 @@ acme/
 | pip | `pipx inject wfm-app acme-wfm` | no, only afterwards; the user chose to run pip |
 
 - **Add** shows what the package holds, that it runs code (so add it only if you trust where it comes from), and what it replaces or removes if an older version is there. Then it copies the folder into the user layer or the project's local layer, by the page Add was clicked on.
-- **Settings** has an Extensions page in each section: All projects › Extensions and This project › Extensions. Each lists only its own packages, with their version, what they hold and their state. A pip package (always all projects) says how to remove it with pip.
+- **Settings** has an Extensions page in each section: All projects › Extensions and each project's Extensions. Each lists only its own packages, with their version, what they hold and their state. A pip package (always all projects) says how to remove it with pip.
 - **Two states, never mixed:**
 
 | State | Set by | Saved | Ends |
@@ -497,9 +498,9 @@ acme changed. Restart wfm to use the new code.
 
 ## Setup
 
-The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages, prefilled with the earlier answers**, so a second project is mostly Continue.
+The setup pages belong to the core and can never be replaced (topic 5). **Every project goes through the same six pages when it is added** (`wfm` in its folder, or Add project on the page), **prefilled with the earlier answers**, so a second project is mostly Continue.
 
-1. **Introduction and trust.** What wfm is in two lines, then the warning that the project's own files (the AI's project settings, the scripts actions run) can run commands on this machine. **Not now** (the project does not open; back to the project the user came from; on the very first project the page says "MyGame was not opened. Nothing ran. You can close this tab.") or **Trust and continue** (`05-config-and-extensions.md`, "Trust").
+1. **Introduction and trust.** What wfm is in two lines, then the warning that the project's own files (the AI's project settings, the scripts actions run) can run commands on this machine. **Not now** (the project is not added; back where the user was; on the very first project the page says "MyGame was not added. Nothing ran.") or **Trust and continue** (`05-config-and-extensions.md`, "Trust").
 2. **Git host.** GitHub, GitLab, Azure DevOps, **Not listed / local only**. The remote URL preselects one:
    - a known host we support: preselected,
    - a known host we don't support (`bitbucket.org` and other big public hosts): "This project's remote is on Bitbucket. wfm doesn't support Bitbucket yet: reviews and MRs are off, everything else works." and "Not listed / local only" preselected,
@@ -562,8 +563,10 @@ src/wfm/
 ~/.wfm/
   config/                      user layer: settings.json, workflows/, actions/, prompts/, blocks/, extensions/
   data/
-    projects/<project id>/     local layer (the same subfolders) + tasks/ + memory/
-  wt/<short task id>/          worktrees (short path, for Windows)
+    projects.json              the user's project list
+    projects/<project id>/     local layer (the same subfolders) + memory/
+    tasks/<task id>/           one history for all projects; each task lists its projects
+  wt/<short id>/<repo>/        Codex chat worktrees that wfm makes (short path, for Windows; Claude makes its own)
   logs/                        the app's log
   run/                         which port and process the running app uses
 ```

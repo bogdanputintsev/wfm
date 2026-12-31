@@ -10,7 +10,7 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 - `az` is slow (about 4 seconds per call): its calls are grouped, cached and run in parallel, never one per file.
 - `glab` always gets the host passed explicitly.
 - The health check tests real git access on Azure DevOps, not only the `az` login.
-- The app uses its own worktrees, never the AI's `--worktree` option, so worktrees behave the same with every AI.
+- The chat uses worktrees the way its AI does (below, "Worktrees"). This replaced, on 2026-12-31, the earlier rule that the app makes all worktrees itself.
 
 ## The git layer
 
@@ -42,21 +42,31 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## The end of a task in the project folder
 
-Decided on 2026-12-12. When a task that worked in the project folder changed files, its end offers two choices:
+Decided on 2026-12-12. When a task that worked in the project folder changed files, its end offers two choices (with several projects, for all changed projects at once, after one diff of all of them; the commit message can differ per project):
 
 - **Commit**: the app commits what the task's diff showed (all uncommitted changes of the folder, vision section 6) on the folder's current branch, with a suggested message the user can edit. Nothing is pushed.
 - **Leave the changes uncommitted**: nothing happens in git; the user commits later with their own tool.
 
-## Worktree tasks
+## Worktrees
 
-A task runs in the project folder by default. It runs in a worktree when the user chooses it for the task or the project makes it the default (vision section 6).
+Decided on 2026-12-31: **the chat makes and uses worktrees exactly the way its CLI does** (tests: `test-findings.md`, "The chat in machine mode").
 
-- **Only writing counts.** When a workflow that changes files is about to start in the project folder while another task writes there, the app asks: start it in a worktree, or wait (vision section 6). The Auto chat only reads, so starting a chat never asks; the question comes when the chat's workflow starts, or, when the Auto lead leads the task, before its first step that writes. Then the task waits for the answer, shown in the step that is about to write. The folder picked on Home is for that workflow: a worktree is made only when it starts. Review never asks: it works in its own copy.
+- **Claude Code:** the chat box has **New worktree**, which starts Claude with `-w <name>`; the agent can also enter one itself with its own worktree tool, as in the terminal. Claude puts it in `<project>/.claude/worktrees/<name>` on the branch `worktree-<name>`. The page shows that the chat now works there.
+- **Codex:** its CLI has `--worktree`, but its machine mode has no request for it, so our code makes the worktree the same way (from the current commit, detached, like Codex's managed worktrees) and starts the thread in it. It lives in `~/.wfm/wt/<short id>/<repo>` (a short path, because of the Windows long-path problem in `test-findings.md`), not in Codex's own folder, because wfm never writes to Codex's files.
+- **With several projects, every picked project gets a worktree**, all on the same branch name, because each repository needs its own branch for its own merge request (one task across several microservices). Claude's `-w` covers only the folder it starts in, so our code makes the others the way Claude makes its own (`<project>/.claude/worktrees/<name>`, branch `worktree-<name>`) and passes them as extra folders; for Codex all of them are made as above.
+- **When the chat is closed**, after the diff of all its projects, the page offers what the AI's own chat offers, for all its worktrees at once: keep them or remove them. Removing asks first when there is work that is not committed. Opening merge requests from them, one per repository, comes with the endings of a task (roadmap step 4).
+- The diff of a chat in a worktree shows everything since the worktree started, committed and uncommitted.
+
+## Worktree tasks of workflows (later)
+
+A workflow task runs in the project folder by default. It runs in a worktree when the user chooses it for the task or the project makes it the default (vision section 6).
+
+- **Only writing counts.** When a workflow that changes files is about to start in the project folder while another task writes there, the app asks: start it in a worktree, or wait (vision section 6). A plain chat never asks: it gets one calm line instead, as two terminal chats in one folder would; the question comes when a workflow the chat starts begins, or, when the Auto lead leads the task, before its first step that writes. Then the task waits for the answer, shown in the step that is about to write. The folder picked on Home is for that workflow: a worktree is made only when it starts. Review never asks: it works in its own copy.
 
 - **Start.** The worktree starts from the last commit of the user's current branch, on a new branch. Uncommitted changes in the project folder are not in it, and the app says so ("3 files you have not committed are not in the worktree").
 - **During the task**, the diff of a worktree task shows everything since the worktree started, committed and uncommitted, because some AI setups commit as they go.
 - **End: the same as a normal AI chat with a worktree.** The app does not bring the changes back into the project folder. The user chooses:
-  - **open an MR**: the app commits what is not committed yet (with a suggested message the user can edit), pushes the branch and opens the MR,
+  - **open an MR**: the app commits what is not committed yet (with a suggested message the user can edit), pushes the branch and opens the MR; with several projects, one MR per repository, each linking to the others,
   - **keep the branch**: the app commits what is not committed yet the same way, then removes the folder,
   - **throw it away**: the folder and the branch are removed (with the question from `01-core-model.md` if there are commits that were never pushed).
 - Bringing the work into the user's branch is the user's job with plain git, as in a normal chat.
@@ -73,7 +83,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 
 - The MR's head commit is fetched into the project's repository, into `FETCH_HEAD` only. No branch, ref or file of the user changes.
 - The code at that commit is copied with `git archive` into the task's own folder. Only text files are copied: no binary files, no files over 2 MB, no Git LFS pointers. This keeps the copy small, so it also works for big projects like Unreal.
-- Only MRs of the project's own repository are reviewed; the app keeps no clones of other repositories (`01-core-model.md`).
+- Only MRs of the user's projects are reviewed; the app keeps no clones of other repositories (`01-core-model.md`).
 
 ## New code during a review
 
@@ -99,7 +109,7 @@ A task runs in the project folder by default. It runs in a worktree when the use
 
 One interface, one adapter each for GitLab, GitHub and Azure DevOps. It covers:
 
-- **who am I**, and **the list of open MRs** (asked only while a tab of the project is open, `01-core-model.md`),
+- **who am I**, and **the list of open MRs** (asked only while a wfm tab is open, `01-core-model.md`),
 - **one MR**: its details, head and base commits, its pushes, and the ref to fetch,
 - **comments**: read the existing threads, post a comment, resolve a thread, delete a comment,
 - **the verdict**: approve, request changes or comment only, as each host allows (a host without one: the rule below), and **open an MR** (for the "open an MR" ending).

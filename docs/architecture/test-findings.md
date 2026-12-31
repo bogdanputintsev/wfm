@@ -231,6 +231,38 @@ One strict schema works for both.
 
 With the Codex sandbox not set up on Windows, **every command asks first, reading included**; without asking, nothing runs. With the sandbox set up, reading inside it should run without asking: not tested, because setting it up changes the user's machine.
 
+### The chat in machine mode, run on 2026-12-31
+
+Can a chat on our page behave like the user's own Claude Code or Codex? Claude Code 2.1.358 (`claude -p --input-format stream-json --output-format stream-json --verbose`, one long-running process, messages in on stdin) and Codex CLI 0.172.0 (`codex app-server`, `experimentalApi: true` at `initialize`). Two throwaway git projects, each with its own CLAUDE.md and AGENTS.md; the first also had a custom command and a skill.
+
+| | Claude Code | Codex |
+|---|---|---|
+| List of commands and skills for the `/` menu | the `initialize` control request answers with every command and skill (name, description, argument hint, source), the models, agents and output styles; the `init` event lists `slash_commands`, `skills`, `plugins`, `mcp_servers`, `tools` and `terminal_slash_commands` (the ones only the terminal screen has: `doctor`, `color`, `focus`, `reload-plugins`) | `skills/list` gives the skills of the user and of the repository (name, description, path, scope) |
+| Custom commands and skills | `/ping` and `/hello` sent as plain messages both worked | `$hello` as text worked, and so did a `skill` input item |
+| Built-in commands as plain messages | work: `/context`, `/cost`, `/usage`, `/model` (shows the list; changing it is `set_model`), `/mcp` (a short summary), `/compact`, `/clear` (a `conversation_reset` event). Answer "isn't available in this environment": `/help`, `/status`, `/memory` | **not run: the model only pretends** ("/compact" got the answer "Compacted." and nothing happened). Built-in commands are separate requests: `thread/compact/start`, `review/start`, `thread/shellCommand`, `thread/fork`, `thread/revert`, `model/list` |
+| Plugins, hooks, MCP servers, the user's CLAUDE.md | all load without `--safe-mode` (the user's 11 MCP servers, plugins, a `SessionStart` hook) | the user's skills and plugins load |
+| The project's rules file | loads, **but not in a folder under the system temp folder**: Claude skips CLAUDE.md there (a test fixture must live in a normal folder) | AGENTS.md of the working folder loads |
+| A second project | `--add-dir`: read and write work; its CLAUDE.md loads only with the environment variable `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `runtimeWorkspaceRoots` on `turn/start`: read and write work (with approval); **its AGENTS.md does not load**, so our code hands it over (`developerInstructions`) |
+| Permission questions | reach us only with `--permission-prompt-tool stdio`; without it, a write that needs a question is refused (`permission_denied`). A question is a `can_use_tool` control request with the tool, its input, a description and `permission_suggestions` (the terminal's "don't ask again" choices: add a rule, switch to `acceptEdits`). Allow and deny both work | `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` with the command, its folder and the AI's reason; `accept`, `acceptForSession` and `decline` work. Without the Windows sandbox, writing inside the project asked too |
+| The agent asks the user a question | `AskUserQuestion` arrives as a `can_use_tool` request; the answers go back in `updatedInput.answers` | `item/tool/requestUserInput` (questions with options and "other"); the answers go back by question ID |
+| Plan mode | `set_permission_mode` to `plan` while running; the plan arrives as an `ExitPlanMode` permission request with the plan text and the plan file's path; approving it switches the mode back | a `collaborationMode` of `plan` on `turn/start` (`collaborationMode/list` gives Plan and Default); the plan arrives as a `plan` item |
+| To-do list | Claude Code now uses `TaskCreate` and `TaskUpdate` (no `TodoWrite`); the page draws the list from those tool calls | `turn/plan/updated` exists; the model did not use it in this test |
+| Subagents | the `Agent` tool; the subagent runs in the background: `task_started`, `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`; its tool calls carry `parent_tool_use_id`. The main turn's `result` can come before a background subagent ends | `subAgentActivity` items (started, completed) and `collabAgentToolCall`; a subagent has its own thread ID, and its approval questions carry that ID |
+| Worktrees | `-w <name>` at start and the agent's own `EnterWorktree` tool both work: `<project>/.claude/worktrees/<name>`, branch `worktree-<name>` | the CLI has `--worktree` (`~/.codex/worktrees/<4 hex>/<repo>`, detached HEAD), but **`app-server` has no worktree request**: our code creates it the same way and starts the thread in it |
+| `@file` | `@file-a.txt` in the text is read by Claude itself | `fuzzyFileSearch` over several roots gives the matches for our own picker; the chosen file goes in as a `mention` item |
+| Stop (Esc) | the `interrupt` control request: the running command ends and the turn ends with `error_during_execution` | `turn/interrupt`: the turn ends as `interrupted` |
+| Change the model while running | the `set_model` control request | `model` on the next `turn/start` |
+| Resume in a new process | `--resume <session id>` remembered the earlier turn | `thread/resume` worked, but only after the old process tree was gone: killing only the `codex` process left a child that still held the thread ("already has an active writer"). Stop must always end the whole tree |
+| Usage | `result` has usage and cost; `rate_limit_event` | `thread/tokenUsage/updated` |
+
+Conclusions for the design:
+
+- **No `--safe-mode` in the chat.** Everything the user has loads, as in their own terminal. A chat costs what their own chat costs.
+- **Claude always starts with `--permission-prompt-tool stdio`**, or no question ever reaches the page.
+- **The `/` menu is ours**, filled from Claude's `initialize` and Codex's `skills/list`. For Claude a command goes as text, except those it says are terminal-only, which become our own buttons. For Codex the connector maps a built-in command to its request; a command it has no request for is refused on the page and never sent to the model.
+- **Our code hands the agent the rules of every extra project** (Claude: the environment variable; Codex: the instructions).
+- **The connector events need more kinds** than message, tool, approval, subagent, usage and done: a question for the user, the plan to approve, the to-do list, a mode change, a compaction, a reset, a worktree entered, and a background subagent still running.
+
 ## 9. Still open
 
 - macOS and Linux: process groups instead of job objects, and the same tests in general.

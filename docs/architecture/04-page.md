@@ -4,18 +4,19 @@ Part of the architecture (step 1 of the roadmap in `../vision.md`). Agreed with 
 
 ## Layout
 
-Each browser tab shows one project (`01-core-model.md`). Every page sits in the same frame (`../ui/blocks/app-frame/`):
+Every browser tab shows the whole app, all projects (`01-core-model.md`, decided on 2026-12-31). Every page sits in the same frame (`../ui/blocks/app-frame/`):
 
-- **The top bar**: the button that hides the side list, the wordmark (it leads home), the project switcher, then where the page is as crumbs. The task crumb is a menu that switches to another task; a step's crumb goes to the task's overview or to another step. On the right: the page's own buttons, **Settings**, then **Stop wfm**, which asks first. Light or dark is a setting, not a button.
-- **The side list** on the left, which the user can hide and resize. On Home and on a task's overview it lists the project's tasks in groups: **Needs you** (a question, a result to read, a failed step, a task stopped when wfm restarted), **Running**, **Merge requests**, **Done**. A step page puts its own list there: the review's sections, the implement page's agents.
+- **The top bar**: the button that hides the side list, the wordmark (it leads home), then where the page is as crumbs. There is no project switcher: a chat picks its projects itself. The task crumb is a menu that switches to another task; a step's crumb goes to the task's overview or to another step. On the right: the page's own buttons, **Settings**, then **Stop wfm**, which asks first. Light or dark is a setting, not a button.
+- **The side list** on the left, which the user can hide and resize. On Home and on a task's overview it lists all chats and tasks, of every project, each with its projects as small tags, in groups: **Needs you** (a question, a result to read, a failed step, a task stopped when wfm restarted), **Running**, **Merge requests**, **Done**. A step page puts its own list there: the review's sections, the implement page's agents.
 - **The page** in the middle, and **the tool strip** on the right edge (below).
 
 The pages:
 
-- **Home**: "What do you want to do?" and the start box: what the user wants, in their own words, and three choices under it: the workflow (Auto by default, a chat that starts a workflow when asked; each workflow's line shows its steps and their levels; one that can't run is greyed with its reason), the chat's AI level (only with Auto: a workflow's steps have their own levels), and where the task works (the project folder or a new worktree). Under it, the health box, only when there is a problem.
+- **Home**: "What do you want to do?" and the start box, like Claude Code's input (decided on 2026-12-31). Writing in it starts a chat. Under it: **Projects ▾** (all the user's projects, a checkbox each, and Add project), the AI and its model, the mode (normal, accept edits, plan) and **New worktree**. Later, with workflows, a workflow choice joins them. Under the box, the health box, only when there is a problem.
+- **The chat page** looks like the user's own chat, in our design: the conversation; each tool call as a small folded card ("Read `Importer.cpp`", "Bash `npm test`" with its output); file edits as a small diff; subagents under the message that started them; the to-do list; the plan with Approve and Keep planning; questions; and the same box at the bottom, with the `/` menu, the `@` file picker, Projects ▾, the model and the mode. A line at the bottom shows the model, tokens and context left.
 - **A task opens where the user is needed**: a step page that waits for the user (diff, review) opens directly; otherwise the task's **overview**: its steps joined by a line, the one that runs or waits open as a card with a short preview, Stop while it runs and a button to its full page. Every step has its full page: Implement (a chat with the agent), Diff, Review, and so on.
-- **Settings** (`05-config-and-extensions.md`): settings for all projects and for this project, among them **workflows** (with their editor) and **actions**. These are setup work on a full page, not something done next to a task.
-- **Setup** when a project first opens (`06-modules-and-folders.md`, "Setup").
+- **Settings** (`05-config-and-extensions.md`): settings for all projects and for each project, among them **workflows** (with their editor) and **actions**. These are setup work on a full page, not something done next to a task.
+- **Setup** when a project is added (`06-modules-and-folders.md`, "Setup").
 
 | Approach | Trade-off | Decision |
 |---|---|---|
@@ -49,7 +50,7 @@ Calm by default: the app never pulls the user away from what they are doing.
 - **A task the Auto lead leads** shows on its overview like any task: done steps, the current one, and the lead's plan as faded *planned* steps that can still change. Each step shows the lead's one-line reason, and each step's level. The lead's own questions sit between the steps as their own item. A must-have step (the diff) carries an "Always" tag. Steps that run at the same time are simply several running steps one under another. The box at the bottom talks to the lead ("skip the tests, just show me the diff").
 - **A question sits in the step that asks**: on the Implement page in the log, right under the burst of work that led to it, and on the task's overview in the step's card. It stays until answered. Questions come only from steps where an agent changes things, never from reading pages like the diff. It shows exactly what the agent wants (the full command, or the file and its change) and why, in the agent's words. The answers follow the AI chat:
   - **Allow**,
-  - **Allow for this task** (like the chat's "don't ask again", but it ends with the task, because the app never writes to Claude's or Codex's settings),
+  - in the chat, **the "don't ask again" choices the AI itself offers**, exactly as in its terminal (the AI saves them in its own settings; `02-agents-and-actions.md`); in a workflow step, **Allow for this task**, which ends with the task,
   - **Deny**, with an optional line telling the agent what to do instead. Hidden on Codex, which cannot receive it (`test-findings.md` section 1).
 - **A question or a finished step in another task** never pops up, moves or counts. The task moves to Needs you in the side list. When the list is not on screen (on a step page), **one small still amber dot** sits on the task crumb. Someone who works on one task at a time never sees it.
 - **Browser notifications**, so a task that needs the user is not missed while they work in another app:
@@ -81,6 +82,7 @@ Calm by default: the app never pulls the user away from what they are doing.
   - **Ways to customize:** a theme (colors, fonts, logo), a module's own blocks, or replacing one block by defining it under the same name. Which layer may replace what is part of the extension contract (topic 5).
 - **The first job of step 2 (the new base):** turn the design pages into the app's real page files: HTML template files, `wfm.` names and behaviors, as decided below. Until then they only show the look; nobody copies their way of building pages into the app.
 - **The pages are redone one at a time with the project owner**, and each is confirmed before the next starts. Agents do not redesign a confirmed page on their own.
+- **Redone before the chat is built** (2026-12-31): Home (Projects ▾ instead of the project switcher, the chat's choices) and the chat page, compared with Claude Code's and Codex's own screens so nothing feels moved or missing.
 - **What is designed now:** Home with the health box, a task's overview, Implement, Diff, Review, Settings (with the workflow editor), the setup pages, the Actions and Memory panels, the page shown when wfm has stopped, notices and dialogs. Later modules get their design right before they are built (vision section 9).
 - `docs/ui/` says how things look; the architecture documents say how they behave. When they disagree about behavior, the architecture documents win. The design is edited like code; tweaks are normal.
 
@@ -88,7 +90,7 @@ Calm by default: the app never pulls the user away from what they are doing.
 
 The page shows what happens as it happens: agent text, tool calls, approvals, logs, new merge requests.
 
-- **One connection for all tabs of the app.** A small shared script in the browser (a SharedWorker) holds one Server-Sent Events stream to the app and hands each tab the events of its own project.
+- **One connection for all tabs of the app.** A small shared script in the browser (a SharedWorker) holds one Server-Sent Events stream to the app and hands every tab the events.
 - Why not one stream per tab: without HTTP/2 a browser keeps at most 6 connections to one server, shared by all its tabs, and Python's built-in server has no HTTP/2. With about 6 tabs open, the app would freeze with no error.
 - **Every event has a number.** After a lost connection or an app restart (an update), the page asks for everything after the last number it saw and catches up without a reload. If the gap is too old, the page loads the current state again.
 - **While the app can't be reached,** the page shows a calm banner and keeps trying. When the app was stopped or crashed, an already open tab replaces its content with a small page of its own (it can't load a new one): the app is not running, the command to start it, where the log is, and Try again; it also comes back by itself when the app runs again. After Stop wfm it only says how to start it again; after Restart it waits and comes back where the user was (`docs/ui/pages/stopped.html`).

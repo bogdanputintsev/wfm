@@ -19,14 +19,14 @@ How we write code (less code, almost no comments, never silent, 80/20 tests): @d
 
 ## Status
 
-Building the base (step 2 of the roadmap in `docs/vision.md`, the base the review needs, in five parts). Part 1, the skeleton, is in `src/wfm/`: the server, the `wfm` command, the page runtime, the frame and Home. The first goal is to replace and delete the old plugin (step 3).
+Building step 2 of the roadmap in `docs/vision.md`: the chat and the base it needs, in five parts. Part 1, the skeleton, is in `src/wfm/`: the server, the `wfm` command, the page runtime, the frame and Home (still built for one project per tab; part 2 changes that). The first goal is a chat that behaves exactly like Claude Code and Codex, on one or more of the user's projects (decided on 2026-12-31); then the review replaces and deletes the old plugin (step 3).
 
 - Code: `src/wfm/core/` (server, command, pages), `src/wfm/builtin/extensions/wfm/` (the built-in package: shell, blocks, theme).
 - Tests: `pip install -e ".[test]"`, then `python -m pytest -m "not slow"` (quick) or `python -m pytest` (all). GitHub Actions runs all of them on Windows, macOS and Linux.
 - Try it: `wfm` in any folder, or `wfm serve` to run the app in the terminal. `WFM_HOME` points it at another data folder than `~/.wfm`.
 - `docs/ui/` stays the look reference; build real blocks to look like it.
 
-Every feature supports all connectors from the start (AI: Claude Code and Codex; hosts: GitLab, GitHub and Azure DevOps). The results of the step 1 throwaway tests are in `docs/architecture/test-findings.md`; read them before designing agents, processes, worktrees or host connectors. `docs/live-tests.md` says how to set up a machine for live tests.
+Every feature supports all connectors from the start (AI: Claude Code and Codex; hosts: GitLab, GitHub and Azure DevOps). The results of the throwaway tests are in `docs/architecture/test-findings.md` (the chat's machine-mode tests are under "The chat in machine mode"); read them before designing agents, the chat, processes, worktrees or host connectors. `docs/live-tests.md` says how to set up a machine for live tests.
 
 ## Hard constraints (from section 14 of the vision)
 
