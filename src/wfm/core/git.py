@@ -1,4 +1,4 @@
-"""The little git that setup and the health check need: is it a repository, its remote, which host it is on.
+"""The basic git every part needs: is it a repository, where it is at, its remote, which host it is on.
 
 Every command runs without password prompts and without taking git's optional locks. Run only in trusted projects:
 a repository's own git config can run commands.
@@ -52,6 +52,30 @@ def repository_problem(folder: Path) -> str | None:
     log.warning("git can't open %s: %s", folder, result.errors.strip())
 
     return FAILED
+
+
+def _line(folder: Path, *arguments: str) -> str | None:
+    """The one line git prints; None when it can't."""
+    result = run(folder, *arguments)
+
+    return result.output.strip() if result and result.worked else None
+
+
+def head(folder: Path) -> str | None:
+    """The commit the folder is at; None without one, or outside a repository."""
+    return _line(folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") or None
+
+
+def top_folder(folder: Path) -> Path | None:
+    """The repository's top folder there; None outside a repository."""
+    top = _line(folder, "rev-parse", "--show-toplevel")
+
+    return Path(top) if top else None
+
+
+def empty_tree(folder: Path) -> str | None:
+    """What a repository without a commit is compared with."""
+    return _line(folder, "hash-object", "-t", "tree", "--stdin")
 
 
 def create_repository(folder: Path) -> bool:

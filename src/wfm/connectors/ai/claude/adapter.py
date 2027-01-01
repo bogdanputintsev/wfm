@@ -6,9 +6,11 @@ import itertools
 import json
 import logging
 import re
+import time
 from dataclasses import replace
+from pathlib import Path
 
-from wfm.core import ai, diffs
+from wfm.core import ai, diffs, worktrees
 from wfm.core.ai import (AiInfo, Answer, AskedQuestion, ChatOptions, Choice, Command, Mode, Model, Outcome,
                          Question)
 
@@ -57,6 +59,8 @@ TODO_DELETED = "deleted"
 HIDDEN_TOOLS = (TODO_CREATE_TOOL, TODO_UPDATE_TOOL, TODO_LIST_TOOL, "TaskList", "TaskGet", ASK_USER_TOOL, PLAN_TOOL,
                 "EnterPlanMode", "ToolSearch")
 """Tools the page shows in its own way (the to-do list, a question, a plan), and the AI's search for its own tools."""
+ENTER_WORKTREE_TOOL = "EnterWorktree"
+EXIT_WORKTREE_TOOL = "ExitWorktree"
 EDIT_FIELDS = ("file_path", "old_string", "new_string", "content")
 CREATED_TODO = re.compile(r"Task #(\S+) created")
 EXIT_CODE = re.compile(r"\AExit code (\d+)\n?")
@@ -234,6 +238,25 @@ def _info(answer: dict) -> AiInfo:
                   default_mode=answer.get("current_permission_mode"))
 
 
+def _worktree_event(tool_input: dict, asked_at: float, result) -> list[dict]:
+    """Claude went into a worktree by itself, or came back from one (that call has an action). None without its folder."""
+    folder = result.get("worktreePath") if isinstance(result, dict) else None
+    if not folder:
+        log.error("Claude didn't say which worktree it means: %s", type(result).__name__)
+        return []
+    if "action" in tool_input:
+        return [{"kind": "worktreeLeft", "folder": str(folder), "isRemoved": tool_input["action"] == "remove"}]
+
+    return [{"kind": "worktreeEntered", "folder": str(folder), "branch": result.get("worktreeBranch"),
+             "askedAt": None if tool_input.get("path") else asked_at}]
+
+
+def make_worktree(project: str, project_folder: Path, name: str) -> worktrees.Worktree:
+    """Claude makes it itself, with the user's settings and hooks for worktrees, and ends because nobody writes to it."""
+    return worktrees.make_with_program(project, project_folder, name, lambda free_name: [*CHAT_COMMAND, "--worktree", free_name],
+                                       ENVIRONMENT, LEFT_OUT_VARIABLES)
+
+
 class ClaudeAdapter:
     left_out_variables = LEFT_OUT_VARIABLES
 
@@ -250,6 +273,7 @@ class ClaudeAdapter:
         self._conversation: str | None = None
         self._todo: dict[str, dict] = {item["id"]: dict(item) for item in options.todo}
         self._new_todos: dict[str, dict] = {}
+        self._worktree_tools: dict[str, tuple[dict, float]] = {}
         self._used_tokens: int | None = None
         self.info: AiInfo | None = None
 
@@ -324,6 +348,7 @@ class ClaudeAdapter:
 
     def answer(self, question_id: str, answer: Answer) -> Outcome:
         request = self._asked.pop(question_id)
+        self._worktree_tools = {tool_id: (asked, time.time()) for tool_id, (asked, _) in self._worktree_tools.items()}
         tool = request.get("tool_name")
         tool_input = request.get("input") or {}
         if answer.choice == ai.DENY:
@@ -453,6 +478,8 @@ class ClaudeAdapter:
         name, tool_input = block["name"], block.get("input") or {}
         if name in HIDDEN_TOOLS:
             return [] if subagent else self._read_todo(block["id"], name, tool_input)
+        if name in (ENTER_WORKTREE_TOOL, EXIT_WORKTREE_TOOL) and not subagent:
+            self._worktree_tools[block["id"]] = tool_input, time.time()
         action = ACTIONS.get(name, ai.OTHER)
         started = {"kind": "toolStarted", "id": block["id"], "name": name, "action": action, "title": _title(tool_input),
                    "subagent": subagent}
@@ -518,8 +545,11 @@ class ClaudeAdapter:
         changes = _real_changes(result)
         if changes:
             ended["changes"] = changes
+        worktree_call = self._worktree_tools.pop(block.get("tool_use_id"), None)
+        if worktree_call is None or is_failed:
+            return [ended]
 
-        return [ended]
+        return [ended, *_worktree_event(*worktree_call, result)]
 
     def _read_stream(self, message: dict) -> list[dict]:
         delta = (message.get("event") or {}).get("delta") or {}

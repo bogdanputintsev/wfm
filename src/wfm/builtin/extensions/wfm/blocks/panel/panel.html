@@ -1,0 +1,22 @@
+<div class="panel">
+  <header class="panel-head">
+    <h2 class="panel-title" data-text="title"></h2>
+    <template data-part="maximize"></template>
+    <template data-part="close"></template>
+  </header>
+  <div class="panel-body" data-hook="panel-body">
+    <p class="panel-empty" data-if="empty" data-text="empty"></p>
+    <section class="panel-section" data-each="sections">
+      <div class="panel-section-head">
+        <h3 data-text="title"></h3>
+        <span class="panel-section-note" data-text="note" data-attr="data-tip: tip"></span>
+      </div>
+      <p class="panel-empty" data-if="empty" data-text="empty"></p>
+      <template data-if="!empty"><template data-part="files"></template></template>
+    </section>
+  </div>
+  <footer class="panel-foot" data-if="foot">
+    <p class="panel-empty" data-text="foot.note"></p>
+    <template data-part="foot.buttons"></template>
+  </footer>
+</div>

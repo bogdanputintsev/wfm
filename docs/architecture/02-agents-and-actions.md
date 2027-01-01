@@ -41,10 +41,10 @@ Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machi
   - a plan to approve (Claude `ExitPlanMode`, Codex's `plan` item),
   - the to-do list (Claude's `TaskCreate` and `TaskUpdate`, Codex's `turn/plan/updated`),
   - a subagent started, its work, and its end, also when it keeps running in the background after the turn ends,
-  - the mode or the model changed, the conversation compacted or cleared, a worktree entered,
+  - the mode or the model changed, the conversation compacted or cleared, a worktree entered or left,
   - usage, the plan limit, a refused action, an error, and the turn done.
 - **What the app sends through it:** start or resume a conversation (folders, extra folders, model, mode, instructions), a message (text, files, images), the answer to a question, stop the turn, change the mode or the model, run a command, and end the process tree.
-- **What it reports about itself:** its commands, models and modes, and what it can't do (the page hides what an AI lacks and says so in one line).
+- **What it reports about itself:** its commands, models and modes, and what it can't do (the page hides what an AI lacks and says so in one line). Making a worktree is one of these: a connector without `make_worktree` gets no choice on Home.
 - An unknown message from the AI is shown as a plain line and logged, never dropped. Recorded real messages of both AIs are the connectors' tests.
 - **Our code decides when a step is finished:** the AI's turn has ended (Claude `result`, Codex `turn/completed`), no subagent is still running, and for a module step the result file passes our checks.
 - **The fixed-form answer** at the end of a turn (done, needs another round, needs you; the Auto chat's and the lead's answers) uses each AI's own structured output: Claude `--json-schema` (the answer comes in `structured_output`), Codex `outputSchema` on every `turn/start`. One **strict** schema serves both: every field is listed as required, and an optional field allows `null`; Codex refuses anything else (`test-findings.md` section 8).

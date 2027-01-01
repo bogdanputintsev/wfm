@@ -113,7 +113,19 @@
     width: 280,
     items: [
       { label: "Project folder", detail: "The files you have open", current: true },
-      { label: "New worktree", detail: "Its own folder and branch in each project" }
+      { label: "New worktree", detail: "A separate copy, from the remote's main branch" }
+    ]
+  };
+
+  const WORKTREE_NAME = "fix-importer-crash-3f2a";
+
+  /** Where a chat in a worktree works; it only tells, a chat can't move. */
+  const PLACE_INFO = {
+    button: { label: WORKTREE_NAME, icon: "code-branch", look: "ghost", small: true, tip: "The worktree this chat works in" },
+    width: 420,
+    items: [
+      { label: "MyGame", detail: "C:/Projects/MyGame/.claude/worktrees/" + WORKTREE_NAME },
+      { label: "BuildTools", detail: "D:/Work/BuildTools/.claude/worktrees/" + WORKTREE_NAME }
     ]
   };
 
@@ -125,6 +137,8 @@
     modelChoice: modelChoice,
     effortChoice: EFFORT_CHOICE,
     modeChoice: modeChoice,
-    worktreeChoice: WORKTREE_CHOICE
+    worktreeChoice: WORKTREE_CHOICE,
+    worktreeName: WORKTREE_NAME,
+    placeInfo: PLACE_INFO
   };
 }());

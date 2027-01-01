@@ -48,13 +48,15 @@ def is_installed(program: str) -> bool:
     return shutil.which(program) is not None
 
 
-def run(command: list[str], folder: Path, timeout_seconds: float, environment: dict[str, str] | None = None) -> Result | None:
+def run(command: list[str], folder: Path, timeout_seconds: float, environment: dict[str, str] | None = None,
+        left_out_variables: tuple[str, ...] = ()) -> Result | None:
     """Runs the command in the folder and returns what it printed; None when the program isn't installed. A program
     that takes too long is stopped together with everything it started."""
     program = shutil.which(command[0])
     if not program:
         return None
 
+    inherited = {name: value for name, value in os.environ.items() if name not in left_out_variables}
     try:
         process = subprocess.Popen(
             [program, *command[1:]],
@@ -65,7 +67,7 @@ def run(command: list[str], folder: Path, timeout_seconds: float, environment: d
             text=True,
             encoding="utf-8",
             errors="replace",
-            env={**os.environ, **NOT_FROM_CURRENT_FOLDER, **(environment or {})},
+            env={**inherited, **NOT_FROM_CURRENT_FOLDER, **(environment or {})},
             creationflags=NO_WINDOW_FLAGS,
             start_new_session=not IS_WINDOWS,
         )

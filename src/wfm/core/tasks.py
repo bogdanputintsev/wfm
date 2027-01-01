@@ -23,6 +23,7 @@ from wfm.core.ai import Answer, Question
 from wfm.core.connectors import AIS
 from wfm.core.events import Events, Notice
 from wfm.core.projects import Project
+from wfm.core.worktrees import Worktree
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +99,9 @@ class Step:
 class Task:
     """message: what the user asked for. is_seen: the user has opened the last answer.
     left: the other AIs that worked on it, by their id. handover_from: how many events the AI knows from before, while it
-    still has to hear what happened after them; None when it knows everything."""
+    still has to hear what happened after them; None when it knows everything.
+    worktree_name: every project gets a worktree with this name; None for a chat in the project folders.
+    worktrees: those it has, also ones its AI made or entered by itself, the newest last."""
 
     id: str
     title: str
@@ -112,6 +115,29 @@ class Task:
     is_seen: bool = False
     left: dict[str, LeftChat] = field(default_factory=dict)
     handover_from: int | None = None
+    worktree_name: str | None = None
+    worktrees: tuple[Worktree, ...] = ()
+
+    def worktree_of(self, project: Project) -> Worktree | None:
+        """The one the AI works in now for this project."""
+        return next((worktree for worktree in reversed(self.worktrees)
+                     if worktree.project == project.id and worktree.is_usable), None)
+
+    def folder_of(self, project: Project) -> Path:
+        """Where the AI works on the project."""
+        worktree = self.worktree_of(project)
+
+        return worktree.work_folder if worktree else project.folder
+
+    @property
+    def projects_without_worktree(self) -> list[Project]:
+        """Those that still need one."""
+        return [project for project in self.projects if self.worktree_name and not self.worktree_of(project)]
+
+    @property
+    def own_worktrees(self) -> list[Worktree]:
+        """Those the chat made, so they can go with it."""
+        return [worktree for worktree in self.worktrees if worktree.is_made]
 
     @property
     def step(self) -> Step:
@@ -222,6 +248,19 @@ class Run:
         """The AI works with what the one before handed over, so it doesn't have to hear it again."""
         self._tasks.end_handover(self, self._task_id)
 
+    def keep_worktree(self, worktree: Worktree) -> bool:
+        """A worktree the chat has now. False when the chat was closed or deleted meanwhile, so nobody needs it. Counts
+        also after the run has ended: the worktree is there."""
+        return self._tasks.keep_worktree(self._task_id, worktree)
+
+    def forget_worktree(self, folder: Path) -> None:
+        """It was removed."""
+        self._tasks.forget_worktree(self._task_id, folder)
+
+    def task(self) -> Task | None:
+        """The task as it is now."""
+        return self._tasks.find(self._task_id)
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
@@ -244,6 +283,11 @@ def _to_json(task: Task) -> dict:
         "left": {ai: {"conversation": left.conversation, "seenEvents": left.seen_events, "mode": left.mode}
                  for ai, left in task.left.items()},
         "handoverFrom": task.handover_from,
+        "worktreeName": task.worktree_name,
+        "worktrees": [{"project": worktree.project, "source": str(worktree.source), "name": worktree.name,
+                       "folder": str(worktree.folder), "branch": worktree.branch, "base": worktree.base,
+                       "inside": worktree.inside, "made": worktree.is_made, "left": worktree.is_left}
+                      for worktree in task.worktrees],
         "createdAt": task.created_at,
         "changedAt": task.changed_at,
         "closed": task.is_closed,
@@ -311,6 +355,12 @@ def _from_json(data: dict) -> Task:
                          _checked_optional_text(chat.get("mode")))
             for ai, chat in (data.get("left") or {}).items()}
     handover_from = data.get("handoverFrom")
+    worktrees = tuple(
+        Worktree(_checked_text(worktree["project"]), Path(_checked_text(worktree["source"])),
+                 _checked_text(worktree["name"]), Path(_checked_text(worktree["folder"])),
+                 _checked_optional_text(worktree["branch"]), _checked_optional_text(worktree["base"]),
+                 _checked_text(worktree["inside"]), worktree["made"] is True, worktree["left"] is True)
+        for worktree in data.get("worktrees") or [])
 
     return Task(
         id=_checked_text(data["id"]),
@@ -326,6 +376,8 @@ def _from_json(data: dict) -> Task:
         is_seen=data["seen"] is True,
         left=left,
         handover_from=None if handover_from is None else _checked_count(handover_from),
+        worktree_name=_checked_optional_text(data.get("worktreeName")),
+        worktrees=worktrees,
     )
 
 
@@ -361,6 +413,8 @@ class Tasks:
         self._questions: dict[str, Question] = {}
         self._runner_locks: dict[str, threading.Lock] = {}
         self._runs_to_stop: dict[str, list[Run]] = {}
+        self._without_worktrees: set[str] = set()
+        """Tasks whose worktrees were removed to close or delete them: one that is finished only now isn't wanted."""
         self._is_stopping = False
         self.broken_files: list[Path] = []
         self.unreadable_folder: Path | None = None
@@ -380,15 +434,16 @@ class Tasks:
         with self._lock:
             return self._questions.get(task_id)
 
-    def create(self, title: str, projects: list[Project], choice: AiChoice, message: str) -> Task:
-        """Starts a new chat on the projects; the first one is where the agent starts."""
+    def create(self, title: str, projects: list[Project], choice: AiChoice, message: str,
+               worktree_name: str | None = None) -> Task:
+        """Starts a new chat on the projects; the first one is where the agent starts. worktree_name: in worktrees."""
         if not self._runner:
             raise RuntimeError("There is no runner to start a task with")
 
         now = _now()
         step = Step(CHAT_STEP_ID, AGENT_MODULE, RUNNING)
         task = Task(secrets.token_hex(ID_BYTES), _writable(title), tuple(projects), (step,), now, now,
-                    _writable(message), choice)
+                    _writable(message), choice, worktree_name=worktree_name)
         with self._lock:
             if self._is_stopping:
                 raise RuntimeError("wfm is stopping")
@@ -429,6 +484,7 @@ class Tasks:
                 if current_run:
                     self._runs_to_stop.setdefault(task_id, []).append(current_run)
                 new_run = self._runs[task_id] = Run(self, task_id)
+                self._without_worktrees.discard(task_id)
         if not is_ours:
             return self._talk(task_id, text)
         log.info("Continued the task %s", task_id)
@@ -526,7 +582,7 @@ class Tasks:
                 return
             run.has_begun = True
             try:
-                begin(task, run)
+                begin(self.find(task.id) or task, run)
             except Exception:
                 log.exception("The task %s couldn't start", task.id)
                 run.failed(None, traceback.format_exc())
@@ -584,6 +640,47 @@ class Tasks:
             task = self._tasks.get(task_id)
             if task and self._runs.get(task_id) is run:
                 self._save_or_log(replace(task, handover_from=None))
+
+    def keep_worktree(self, task_id: str, worktree: Worktree) -> bool:
+        """Adds it, or changes what is known about it. One of the same project whose folder is gone goes."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.is_closed or task_id in self._without_worktrees:
+                return False
+            others = tuple(known for known in task.worktrees if known.folder != worktree.folder
+                           and (known.project != worktree.project or known.folder.is_dir()))
+            self._save_or_log(replace(task, worktrees=(*others, worktree)))
+
+        return True
+
+    def forget_worktree(self, task_id: str, folder: Path) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task:
+                left = tuple(known for known in task.worktrees if known.folder != folder)
+                self._save_or_log(replace(task, worktrees=left))
+
+    def remove_worktrees(self, task_id: str, remove: Callable[[Worktree], None]) -> bool:
+        """Ends the AI, then lets remove delete each worktree the chat made. Raises what remove raises; the ones removed
+        before that stay removed. Nothing new starts in the chat meanwhile."""
+        self._end_run(task_id, STOPPED)
+        with self._runner_lock(task_id):
+            task = self.find(task_id)
+            if not task or task.is_active:
+                return False
+            with self._lock:
+                self._without_worktrees.add(task_id)
+                own_worktrees = self._tasks[task_id].own_worktrees if task_id in self._tasks else []
+            try:
+                for worktree in own_worktrees:
+                    remove(worktree)
+                    self.forget_worktree(task_id, worktree.folder)
+            except Exception:
+                with self._lock:
+                    self._without_worktrees.discard(task_id)
+                raise
+
+        return True
 
     def answer(self, task_id: str, question_id: str, answer: Answer) -> bool:
         """The runner is told outside the lock: it reports how the task goes on."""

@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="../blocks/thread/thread.css">
   <link rel="stylesheet" href="../blocks/prose/prose.css">
   <link rel="stylesheet" href="../blocks/code-view/code-view.css">
+  <link rel="stylesheet" href="../blocks/changed-files/changed-files.css">
   <link rel="stylesheet" href="../blocks/ai-cursor/ai-cursor.css">
   <link rel="stylesheet" href="../blocks/request/request.css">
   <link rel="stylesheet" href="../blocks/card/card.css">
@@ -70,6 +71,7 @@
   <script src="../blocks/thread/thread.js"></script>
   <script src="../blocks/prose/prose.js"></script>
   <script src="../blocks/code-view/code-view.js"></script>
+  <script src="../blocks/changed-files/changed-files.js"></script>
   <script src="../blocks/ai-cursor/ai-cursor.js"></script>
   <script src="../blocks/request/request.js"></script>
   <script src="../blocks/card/card.js"></script>
@@ -103,6 +105,9 @@
     const LIST_ROWS = {
       answered: ANSWERED,
       background: ANSWERED,
+      changes: ANSWERED,
+      close: ANSWERED,
+      "close-folder": ANSWERED,
       commands: ANSWERED,
       files: ANSWERED,
       refused: ANSWERED,
@@ -232,6 +237,9 @@
       refused: ANSWER,
       background: BACKGROUND,
       restart: BACKGROUND,
+      changes: [{ mark: "Works in the worktree " + mock.chat.worktreeName + " from here" }].concat(ANSWER),
+      close: [{ mark: "Works in the worktree " + mock.chat.worktreeName + " from here" }].concat(ANSWER),
+      "close-folder": ANSWER,
       limit: FIX.concat([{ html: LIMIT_CARD }]),
       codex: FIX.concat([
         { mark: "Codex goes on from here", body: HANDED_OVER },
@@ -328,7 +336,67 @@
       refused: { text: "/theme", problem: "/theme works only in Claude Code's own terminal." }
     };
 
-    const WORKING_STATES = ["", "codex", "offer", "lead"];
+    const WORKING_STATES = ["", "same-folder", "codex", "offer", "lead"];
+    const WORKTREE_STATES = ["changes", "close"];
+    const SAME_FOLDER_NOTE = "\"Move the save format to version 3\" works in MyGame too";
+
+    // --- what the chat changed ---
+
+    const IMPORTER_CHANGE = Object.assign({ edit: true }, EDIT.change);
+
+    function changedFile(path, added, removed, open) {
+      const change = path === IMPORTER_FILE ? IMPORTER_CHANGE
+        : { edit: true, path: path, lines: [{ new: 1, type: "added", code: "..." }] };
+
+      return { path: path, added: added, removed: removed, open: open, view: ui.use("code-view", change) };
+    }
+
+    function changedProject(name, place, files) {
+      return html`
+        <section class="panel-section">
+          <div class="panel-section-head"><h3>${name}</h3><span class="panel-section-note" data-tip-if-cut>${place}</span></div>
+          ${ui.use("changed-files", { files: files })}
+        </section>`;
+    }
+
+    const CLOSE_BUTTONS = {
+      close: [
+        { label: "Keep the worktrees and close", icon: "check", look: "primary", small: true },
+        { label: "Remove the worktrees and close", icon: "trash", small: true, attrs: html`data-remove-worktrees` }
+      ],
+      "close-folder": [{ label: "Close chat", icon: "check", look: "primary", small: true }]
+    };
+
+    const CLOSE_NOTES = {
+      close: "What you keep stays on this computer, for you to merge or push.",
+      "close-folder": "The changes stay in your project folder, not committed."
+    };
+
+    ui.panels.Changes = function () {
+      const isInWorktree = WORKTREE_STATES.includes(shownState);
+      const place = isInWorktree ? mock.chat.worktreeName : "Not committed yet";
+      const buttons = CLOSE_BUTTONS[shownState];
+
+      return {
+        title: buttons ? "Look at the changes, then close" : "Changes",
+        wide: true,
+        body: [
+          changedProject("MyGame", place, [
+            changedFile(IMPORTER_FILE, 5, 1, true),
+            changedFile(DIALOG_FILE, 9, 2),
+            changedFile("Tests/ImporterTests.cpp", 28, 4)
+          ]),
+          changedProject("BuildTools", place, [changedFile("scripts/import_assets.py", 2, 2)])
+        ],
+        foot: buttons ? html`<p class="muted">${CLOSE_NOTES[shownState]}</p>${ui.use("button-row", { buttons: buttons })}` : ""
+      };
+    };
+
+    const REMOVE_QUESTION = {
+      title: "Remove the worktrees?",
+      text: "4 changed files are not committed, and 1 commit is nowhere else. They are deleted with the worktrees and can't be brought back.",
+      buttons: [{ label: "Cancel", look: "ghost" }, { label: "Remove and close", look: "danger" }]
+    };
 
     function messageBox(stateId) {
       const isCodex = stateId === "codex";
@@ -343,8 +411,9 @@
           mock.chat.projectChoice(PROJECTS),
           mock.chat.modelChoice(isCodex ? "Codex" : "Opus"),
           mock.chat.effortChoice,
-          isCodex ? mock.chat.modeChoice("codex", "Default") : mock.chat.modeChoice("claude", "Manual")
-        ],
+          isCodex ? mock.chat.modeChoice("codex", "Default") : mock.chat.modeChoice("claude", "Manual"),
+          WORKTREE_STATES.includes(stateId) ? mock.chat.placeInfo : ""
+        ].filter(Boolean),
         hint: "/ for commands, @ for files",
         facts: isCodex ? "4% of context used" : "38% of context used",
         factsTip: isCodex ? "11k of 272k tokens" : "76k of 200k tokens. Claude's limit: 61% used, resets at 15:40"
@@ -369,7 +438,9 @@
         running: LOGS[stateId] === BACKGROUND ? [{ text: SERVER_COMMAND, time: "12 min" }] : []
       };
 
-      return html`${ui.use("work-bar", workBar)}${messageBox(stateId)}`;
+      const note = stateId === "same-folder" ? ui.use("activity", { items: [{ mark: SAME_FOLDER_NOTE }] }) : "";
+
+      return html`${note}${ui.use("work-bar", workBar)}${messageBox(stateId)}`;
     }
 
     // --- the page ---
@@ -381,12 +452,15 @@
       const title = stateId === "lead" ? "Speed up the importer" : TITLE;
       const openChat = Object.assign({ title: title, state: "running", stateLabel: "Running", tags: PROJECTS }, LIST_ROWS[stateId]);
       const close = ui.use("button", { label: "Close", icon: "check", small: true, look: "ghost", tip: "Move the chat to Closed" });
+      const changes = LOGS[stateId] === QUESTION ? "" : ui.use("button", {
+        label: "+44 −9", icon: "code-compare", small: true, look: "ghost", tip: "What changed (/diff)", attrs: html`data-panel-open="Changes"`
+      });
       const isAiActive = openChat.state === "running" || QUESTIONS[stateId] !== undefined;
 
       return ui.use("app-frame", {
         topbar: {
           crumbs: [{ label: title, menu: mock.chat.switchMenu(openChat), tip: "Switch task" }],
-          actions: [isAiActive ? "" : close, mock.taskMenu(true)]
+          actions: [changes, isAiActive ? "" : close, mock.taskMenu(true)]
         },
         sidebar: ui.use("task-list", { groups: mock.chat.groupsWithOpen(openChat) }),
         main: ui.use("column", {
@@ -417,6 +491,9 @@
         input.focus({ preventScroll: true });
         input.setSelectionRange(input.value.length, input.value.length);
       }
+      if (["changes", "close", "close-folder"].includes(shownState) && !document.querySelector(".app-panel")) {
+        ui.openPanel("Changes");
+      }
       if (shownState === "restart") {
         ui.showDialog(RESTART_QUESTION);
       }
@@ -433,7 +510,9 @@
 
     document.addEventListener("click", function (event) {
       const go = event.target.closest("[data-go]");
-      if (go) {
+      if (event.target.closest("[data-remove-worktrees]")) {
+        ui.showDialog(REMOVE_QUESTION);
+      } else if (go) {
         ui.redraw(go.dataset.go);
       } else if (event.target.closest("[data-stop]")) {
         ui.redraw("answered");

@@ -13,6 +13,7 @@ import threading
 import time
 from copy import deepcopy
 from dataclasses import asdict
+from pathlib import PurePath
 from typing import Callable
 
 from wfm.core import ai, paths
@@ -21,7 +22,10 @@ log = logging.getLogger(__name__)
 
 EVENTS_FILE_NAME = "events.jsonl"
 KEPT_OUTPUT_CHARACTERS = 100_000
-NOT_KEPT_EVENTS = ("textPart", "background", "stopping", "mode")
+NOT_KEPT_EVENTS = ("textPart", "background", "stopping", "mode", "makingWorktrees")
+WORK_DONE_EVENTS = ("toolEnded", "turnEnded", "stopped", "ended", "worktreesMade", "worktreeEntered", "worktreeLeft",
+                    "projectsChanged")
+"""After these the files of the chat may be different."""
 TELL_AFTER_SECONDS = 0.15
 """Text comes in small pieces; the pages hear about several of them at once."""
 
@@ -110,9 +114,11 @@ def answers_text(event: dict, question: dict) -> str:
 
 
 class ChatLog:
-    """The chat of one task, as its page shows it. on_change is called after every change, from any thread."""
+    """The chat of one task, as its page shows it. on_change is called after every change, from any thread, and on_work
+    before it when files may have changed."""
 
-    def __init__(self, task_id: str, on_change: Callable[[], None]):
+    def __init__(self, task_id: str, on_change: Callable[[], None], on_work: Callable[[], None]):
+        self._on_work = on_work
         self._file = EventLog(task_id)
         self._on_change = on_change
         self._lock = threading.RLock()
@@ -127,6 +133,11 @@ class ChatLog:
         self.usage: dict = {}
         self.working_since: float | None = None
         self.is_stopping = False
+        self.is_making_worktrees = False
+        self.may_have_changed_files = False
+        """The AI edited something or ran a command, itself or through a helper."""
+        self.worktree_folders: dict[str, str] = {}
+        """Every folder of a worktree it ever worked in, with the name of its project; also of those removed since."""
         for event in self._file.all():
             self._apply_saved(event)
         self._on_ended({})
@@ -144,6 +155,8 @@ class ChatLog:
             if event["kind"] in ("turnEnded", "stopped", "ended") and self._writing:
                 self._keep({"at": event["at"], "kind": "text", "text": self._writing["text"]})
             self._keep(event)
+        if event["kind"] in WORK_DONE_EVENTS:
+            self._on_work()
         self._on_change()
 
     def _keep(self, event: dict) -> None:
@@ -209,6 +222,24 @@ class ChatLog:
     def _on_projectsChanged(self, event: dict) -> None:
         self._add_item(MARK, mark="projectsChanged", names=event["names"])
 
+    def _on_makingWorktrees(self, event: dict) -> None:
+        self.is_making_worktrees = True
+
+    def _on_worktreesMade(self, event: dict) -> None:
+        is_news = self.is_making_worktrees or not event["folders"].keys() <= self.worktree_folders.keys()
+        self.is_making_worktrees = False
+        self.worktree_folders |= event["folders"]
+        if is_news:
+            self._add_item(MARK, mark="worktreesMade", names=[event["name"]])
+
+    def _on_worktreeEntered(self, event: dict) -> None:
+        self.worktree_folders[event["folder"]] = event["project"]
+        self._add_item(MARK, mark="worktreeEntered", names=[PurePath(event["folder"]).name])
+
+    def _on_worktreeLeft(self, event: dict) -> None:
+        self._add_item(MARK, mark="worktreeRemoved" if event["isRemoved"] else "worktreeLeft",
+                       names=[PurePath(event["folder"]).name])
+
     def _on_modeRefused(self, event: dict) -> None:
         self._add_item(MARK, mark="modeRefused", ai=event["ai"], mode=event["mode"])
 
@@ -235,6 +266,7 @@ class ChatLog:
 
     def _on_toolStarted(self, event: dict) -> None:
         action, title = event.get("action", ai.OTHER), event.get("title") or ""
+        self.may_have_changed_files = self.may_have_changed_files or action not in (*LOOK_ACTIONS, ai.DELEGATE)
         line = {"id": event.get("id"), "action": action, "title": title or event.get("name") or "", "state": RUNNING}
         subagent = event.get("subagent")
         if subagent:
@@ -369,6 +401,7 @@ class ChatLog:
         self._writing = None
         self.working_since = None
         self.is_stopping = False
+        self.is_making_worktrees = False
 
     def _stop_unfinished(self) -> None:
         """Everything but the commands that run on by themselves."""
@@ -392,9 +425,11 @@ class ChatLog:
 
 
 class ChatLogs:
-    """The chats that were opened or worked since wfm started. tell hears the id of a task whose chat changed."""
+    """The chats that were opened or worked since wfm started. tell hears the id of a task whose chat changed, and
+    tell_work that of one whose files may have."""
 
     def __init__(self):
+        self.tell_work: Callable[[str], None] = lambda task_id: None
         self.tell: Callable[[str], None] = lambda task_id: None
         self._lock = threading.Lock()
         self._logs: dict[str, ChatLog] = {}
@@ -403,7 +438,8 @@ class ChatLogs:
     def of(self, task_id: str) -> ChatLog:
         with self._lock:
             if task_id not in self._logs:
-                self._logs[task_id] = ChatLog(task_id, lambda: self._on_change(task_id))
+                self._logs[task_id] = ChatLog(task_id, lambda: self._on_change(task_id),
+                                                   lambda: self.tell_work(task_id))
 
             return self._logs[task_id]
 

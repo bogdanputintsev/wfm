@@ -44,7 +44,7 @@
 }
 
 .app-sidebar-edge:hover::after,
-.app-frame.is-resizing .app-sidebar-edge::after {
+.app-frame.is-resizing .app-sidebar-edge.is-dragged::after {
   background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
 }
 

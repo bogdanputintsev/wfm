@@ -14,6 +14,28 @@
   font-size: 14px;
 }
 
+summary.changed-files-row {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.changed-files-row::-webkit-details-marker {
+  display: none;
+}
+
+/* The unfolded file says its path above already. */
+.changed-files-view {
+  padding: var(--space-1) 0 var(--space-3);
+}
+
+.changed-files-view .code-view-header {
+  display: none;
+}
+
+.changed-files-view .code-view-lines {
+  border-top: none;
+}
+
 .changed-files-row:hover {
   background: var(--text-soft);
   text-decoration: none;

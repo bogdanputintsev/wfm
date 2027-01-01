@@ -11,5 +11,6 @@
   "plan.acceptEdits": "Yes, auto-accept edits",
   "plan.manual": "Yes, manually approve edits",
   "plan.keepPlanning": "No, keep planning",
-  "command.onlyInTerminal": "{command} works only in Claude Code's own terminal."
+  "command.onlyInTerminal": "{command} works only in Claude Code's own terminal.",
+  "worktree.detail": "A separate copy, from the remote's main branch"
 }

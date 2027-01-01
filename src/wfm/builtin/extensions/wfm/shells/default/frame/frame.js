@@ -1,13 +1,22 @@
-/* The frame's behavior: the side list can be hidden, and dragged wider or narrower; the width is kept. */
+/* The frame's behavior: the side list can be hidden; it and the panel can be dragged wider or narrower, and keep that. */
 (function () {
   "use strict";
 
-  const WIDTH_KEY = "wfm-sidebar-width";
-  const MIN_WIDTH_PX = 220;
-  const MAX_WIDTH_PX = 440;
-  const WIDTH_PROPERTY = "--sidebar-width";
-  const SIDEBAR_SELECTOR = "[data-hook='sidebar']";
-  const EDGE_SELECTOR = "[data-hook='sidebar-edge']";
+  const EDGES = [
+    { edge: "[data-hook='sidebar-edge']", resized: "[data-hook='sidebar']", property: "--sidebar-width",
+      key: "wfm-sidebar-width", min: 220, max: 440, isOnTheRight: false },
+    { edge: "[data-hook='panel-edge']", resized: "[data-hook='side-panel']", property: "--panel-width",
+      key: "wfm-panel-width", min: 320, max: 1100, isOnTheRight: true }
+  ];
+
+  /** Which edge the mouse is on: { edge (the element), kind }. */
+  function edgeAt(event) {
+    const kind = EDGES.find(function (candidate) {
+      return event.target.closest(candidate.edge);
+    });
+
+    return kind ? { edge: event.target.closest(kind.edge), kind: kind } : null;
+  }
 
   function onClick(event) {
     if (event.target.closest("[data-hook='sidebar-toggle']")) {
@@ -16,30 +25,36 @@
   }
 
   function onDoubleClick(event) {
-    if (event.target.closest(EDGE_SELECTOR)) {
-      event.currentTarget.style.removeProperty(WIDTH_PROPERTY);
-      window.localStorage.removeItem(WIDTH_KEY);
+    const found = edgeAt(event);
+    if (found) {
+      event.currentTarget.style.removeProperty(found.kind.property);
+      window.localStorage.removeItem(found.kind.key);
     }
   }
 
   function onPointerDown(event) {
-    const edge = event.target.closest(EDGE_SELECTOR);
-    if (!edge) {
+    const found = edgeAt(event);
+    if (!found) {
       return;
     }
+    const edge = found.edge;
+    const kind = found.kind;
     const frame = event.currentTarget;
-    const left = frame.querySelector(SIDEBAR_SELECTOR).getBoundingClientRect().left;
+    const box = frame.querySelector(kind.resized).getBoundingClientRect();
     edge.setPointerCapture(event.pointerId);
+    edge.classList.add("is-dragged");
     frame.classList.add("is-resizing");
 
     function move(moveEvent) {
-      const width = Math.round(Math.max(MIN_WIDTH_PX, Math.min(MAX_WIDTH_PX, moveEvent.clientX - left)));
-      frame.style.setProperty(WIDTH_PROPERTY, width + "px");
-      window.localStorage.setItem(WIDTH_KEY, String(width));
+      const wanted = kind.isOnTheRight ? box.right - moveEvent.clientX : moveEvent.clientX - box.left;
+      const width = Math.round(Math.max(kind.min, Math.min(kind.max, wanted)));
+      frame.style.setProperty(kind.property, width + "px");
+      window.localStorage.setItem(kind.key, String(width));
     }
 
     function stop() {
       frame.classList.remove("is-resizing");
+      edge.classList.remove("is-dragged");
       edge.removeEventListener("pointermove", move);
       edge.removeEventListener("pointerup", stop);
     }
@@ -50,10 +65,12 @@
 
   wfm.behavior(document.currentScript, {
     mounted: function (frame) {
-      const width = Number(window.localStorage.getItem(WIDTH_KEY));
-      if (width) {
-        frame.style.setProperty(WIDTH_PROPERTY, width + "px");
-      }
+      EDGES.forEach(function (kind) {
+        const width = Number(window.localStorage.getItem(kind.key));
+        if (width) {
+          frame.style.setProperty(kind.property, width + "px");
+        }
+      });
       frame.addEventListener("click", onClick);
       frame.addEventListener("dblclick", onDoubleClick);
       frame.addEventListener("pointerdown", onPointerDown);

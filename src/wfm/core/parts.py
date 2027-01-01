@@ -30,6 +30,8 @@ PROSE = "wfm.blocks.prose"
 ASK = "wfm.blocks.ask"
 WORK_BAR = "wfm.blocks.work-bar"
 START_CHOICES = "wfm.blocks.start-choices"
+PANEL = "wfm.blocks.panel"
+CHANGED_FILES = "wfm.blocks.changed-files"
 DIALOG = "wfm.shells.default.dialog"
 
 BUTTON_LOOKS = ("primary", "secondary", "ghost", "danger")
@@ -220,6 +222,20 @@ def code_view(path: str, lines: list[dict], added: int, removed: int, more: dict
     """An edited file: lines [{kind (same, added, removed or gap), number, sign, code}]; more: the button for the rest."""
     return {"template": CODE_VIEW, "path": path, "lines": lines, "added": f"+{added}" if added else None,
             "removed": f"−{removed}" if removed else None, "more": more}
+
+
+def changed_files(files: list[dict], more: str | None) -> dict:
+    """Changed files with their counts, each unfolds: [{key, name, folder, added, removed, expanded, view}]. view: the
+    unfolded file. more: says how many aren't listed."""
+    return {"template": CHANGED_FILES, "files": files, "more": more}
+
+
+def panel(title: str, sections: list[dict], empty: str | None = None, foot: dict | None = None) -> dict:
+    """Something beside the page. sections: [{title, note, tip, empty, files}]; empty: shown instead of them.
+    foot: {note, buttons}, stays in sight under them."""
+    return {"template": PANEL, "title": title, "sections": sections, "empty": empty, "foot": foot,
+            "maximize": button(text("panel.maximize"), icon="expand", icon_only=True, small=True, look="ghost", hook="maximize"),
+            "close": button(text("panel.close"), icon="xmark", icon_only=True, small=True, look="ghost", hook="close-panel")}
 
 
 def activity(kind: str, number: int | None = None, **fields) -> dict:

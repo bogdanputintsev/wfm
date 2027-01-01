@@ -9,7 +9,8 @@
  * The side list's right edge can be dragged to make it wider or narrower; a double click puts it back.
  * A tool strip button opens its panel between the page and the strip (one at a time; its button again closes it).
  * What a panel shows comes from ui.panels[label](view), which returns blocks/panel data; a [data-panel-view]
- * click inside the panel shows another view of it.
+ * click inside the panel shows another view of it. A panel can also open from a button of the page:
+ * [data-panel-open="<label>"]; such a panel needs no button on the strip.
  */
 (function () {
   "use strict";
@@ -126,15 +127,20 @@
     closePanel();
     const width = Number(window.localStorage.getItem(PANEL_WIDTH_KEY));
     const style = width ? html` style="width: ${width}px"` : "";
+    const panelData = draw(view || "");
     const panel = html`
       <div class="app-panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize the panel"></div>
-      <aside class="app-panel" data-panel-label="${label}"${style}>${ui.use("panel", draw(view || ""))}</aside>`;
+      <aside class="app-panel${panelData.wide ? " is-wide" : ""}" data-panel-label="${label}"${panelData.wide ? "" : style}>${ui.use("panel", panelData)}</aside>`;
     panelFrame.querySelector(".tool-strip").insertAdjacentHTML("beforebegin", panel.toString());
     panelFrame.classList.toggle("is-panel-maximized", wasMaximized);
     const button = panelFrame.querySelector(".tool-strip-button[aria-label='" + label + "']");
-    button.classList.add("is-open");
-    button.setAttribute("aria-pressed", "true");
+    if (button) {
+      button.classList.add("is-open");
+      button.setAttribute("aria-pressed", "true");
+    }
   }
+
+  ui.openPanel = openPanel;
 
   /** Shows a view of the open panel again, for example after its data changed. */
   ui.showPanelView = function (view) {
@@ -163,6 +169,15 @@
         closePanel();
       } else {
         openPanel(label, "");
+      }
+      return;
+    }
+    const opener = event.target.closest("[data-panel-open]");
+    if (opener) {
+      if (opener.dataset.panelOpen === openLabel()) {
+        closePanel();
+      } else {
+        openPanel(opener.dataset.panelOpen, "");
       }
       return;
     }

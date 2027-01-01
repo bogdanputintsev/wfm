@@ -58,7 +58,7 @@ Kept in `task.json` on the step the task is at, plus "closed" and "seen" on the 
 - **A task that changed files shows its diff before it ends**, the chat too: every project it changed on one page. Before Done, and before its changes are committed or sent anywhere, the user sees the diff of what changed. If no Diff step came after the last change, the app adds one. This holds for every workflow, fixed or dynamic, so neither a workflow nor the AI can skip it.
 - **The module decides when its step ends**, in the middle of a workflow too. Modules like diff, review and spec need the user's approval or rejection; the workflow cannot go on without it. A step that needs no OK (for example a custom step) moves on by itself. Workflows need no separate "wait for OK" setting.
 
-**Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files (never the AI's own copy of the conversation: wfm doesn't touch the AI's files), its worktree and its branch. If the branch has commits that were never pushed or merged, it asks first and says how many.
+**Delete** is a user action in the UI. It stops the task if it runs, then removes the task's files (never the AI's own copy of the conversation: wfm doesn't touch the AI's files), and, when the chat was still open, the worktrees it made, with their branches; the question says so. A worktree the user kept when closing the chat stays.
 
 ## One app, projects and tabs
 

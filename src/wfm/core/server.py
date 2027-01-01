@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
 from wfm import __version__
-from wfm.core import live, pages, routes, shell, suggestions, task_pages, texts
+from wfm.core import changes_page, live, pages, routes, shell, suggestions, task_pages, texts
 from wfm.core.api import ApiError
 from wfm.core.paths import BUILTIN_PACKAGE_FOLDER, PAGE_RUNTIME_FOLDER
 from wfm.core.texts import text
@@ -51,6 +51,7 @@ API_PARTS_PATH = "/api/parts"
 API_EVENTS_PATH = "/api/events"
 API_CHAT_PATH = "/api/chat"
 API_SUGGESTIONS_PATH = "/api/suggestions"
+API_CHANGES_PATH = "/api/changes"
 COMMAND_PING_PATH = "/command/ping"
 COMMAND_OPEN_PATH = "/command/open"
 
@@ -243,6 +244,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 payload = live.page_parts(self.server.app, self._read_json_body())
             elif path == API_CHAT_PATH:
                 payload = task_pages.changes(self.server.app, self._read_json_body())
+            elif path == API_CHANGES_PATH:
+                payload = changes_page.panel(self.server.app, self._read_json_body())
             elif path == API_SUGGESTIONS_PATH:
                 payload = suggestions.suggestions(self.server.app, self._read_json_body())
             else:

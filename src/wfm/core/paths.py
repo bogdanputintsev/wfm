@@ -65,6 +65,11 @@ def task_folder(task_id: str) -> Path:
     return tasks_folder() / task_id
 
 
+def worktrees_folder() -> Path:
+    """The worktrees wfm makes itself. A short path: a project's own paths come on top of it."""
+    return app_home() / "wt"
+
+
 def local_layer_folder(project_id: str) -> Path:
     """The local layer: the user's own settings for one project."""
     return data_folder() / "projects" / project_id

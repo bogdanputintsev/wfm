@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from wfm.connectors.ai.codex.adapter import (COMMAND_PREFIX, COMPACT_COMMAND, PLAN_COMMAND, PROGRAM, REVIEW_COMMAND,
                                              STOP_COMMAND, CodexAdapter)
-from wfm.core import ai
+from wfm.core import ai, worktrees
 from wfm.core.ai import AiInfo, Connector
 from wfm.core.processes import Result
 
+OWN_RULES_FILE = "AGENTS.override.md"
+"""Codex copies it into every worktree it makes."""
 COMMANDS_WITHOUT_TEXT = (COMPACT_COMMAND, STOP_COMMAND)
 COMMANDS_BETWEEN_ANSWERS = (COMPACT_COMMAND, REVIEW_COMMAND, PLAN_COMMAND)
 
@@ -39,4 +43,5 @@ CONNECTOR = Connector(
     permissions=ai.PERMISSION_MODES,
     command_problem=_command_problem,
     rules_files=("AGENTS.md",),
+    make_worktree=partial(worktrees.make_with_git, always_copied=(OWN_RULES_FILE,)),
 )

@@ -74,7 +74,9 @@ class _Entries:
 
     def __init__(self, app: App, task: Task, opened: set[int]):
         self._app = app
-        self._folders = [project.folder for project in task.projects]
+        self._folders = [(Path(folder), name) for folder, name in app.chats.of(task.id).worktree_folders.items()]
+        self._folders += [(project.folder, project.folder.name) for project in task.projects]
+        self._has_several_projects = len(task.projects) > 1
         self._opened = opened
 
     def part(self, item: dict) -> dict:
@@ -82,12 +84,12 @@ class _Entries:
 
     def _short_path(self, title: str) -> str:
         """A file's path inside its project; with several projects it starts with the project's folder."""
-        for folder in self._folders:
+        for folder, name in self._folders:
             try:
                 inside = Path(title).relative_to(folder)
             except ValueError:
                 continue
-            return (folder.name / inside if len(self._folders) > 1 else inside).as_posix()
+            return (name / inside if self._has_several_projects else inside).as_posix()
 
         return title
 
@@ -302,7 +304,10 @@ def _state_line(task: Task, chat: ChatLog) -> dict | None:
         return parts.activity("mark", mark=text("chat.mark.closed"))
     if task.state != tasks.RUNNING:
         return None
-    now = text("chat.stopping") if chat.is_stopping else text("chat.working")
+    if chat.is_stopping:
+        now = text("chat.stopping")
+    else:
+        now = text("chat.makingWorktrees") if chat.is_making_worktrees else text("chat.working")
 
     return parts.activity("now", now=now, since=chat.working_since)
 
@@ -331,6 +336,21 @@ def _work_bar(task: Task, chat: ChatLog) -> dict | None:
     return parts.work_bar(todo, running)
 
 
+def _neighbour(app: App, task: Task) -> dict | None:
+    """Another chat works in the same folder, so the two can get in each other's way."""
+    if task.is_closed:
+        return None
+    for other in app.tasks.all():
+        if other.id == task.id or not other.is_active:
+            continue
+        folders = [other.folder_of(project) for project in other.projects]
+        shared = next((project for project in task.projects if task.folder_of(project) in folders), None)
+        if shared:
+            return parts.activity("mark", mark=text("chat.neighbour", task=other.title, project=shared.name))
+
+    return None
+
+
 def _tokens(count: int) -> str:
     return text("chat.thousandTokens", count=round(count / THOUSAND)) if count >= THOUSAND else str(count)
 
@@ -355,7 +375,7 @@ def chat_parts(app: App, task: Task, problem: dict | None) -> dict:
 
     return {
         STATE_PART: problem or _state_line(task, chat),
-        BAR_PART: _work_bar(task, chat),
+        BAR_PART: [part for part in (_neighbour(app, task), _work_bar(task, chat)) if part],
         ASK_PART: _ask(task, app.tasks.question(task.id)),
         STOP_PART: stop if task.is_active else None,
         FACTS_PART: _facts(chat),

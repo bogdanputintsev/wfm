@@ -75,7 +75,7 @@ Tested with a stand-in for `wfm wait`: a command that blocks until the user pres
 - Git refuses to check out the same branch in two worktrees, which is what we want.
 - **Long paths:** a 277-character path failed with "Filename too long" until Git got `-c core.longpaths=true`. Passing it per command works without changing the user's Git config. Python opened the long path fine. Keep the worktree folder short (short task IDs, short base path).
 - **A file held open** (by an editor, a build or an agent) breaks `git worktree remove --force` halfway: Git forgets the worktree and deletes most files, but the folder with the open file stays, and a retry says "not a working tree". Our code must finish the cleanup itself, say which file is in use, and let the user retry. The task branch stays and must be deleted separately.
-- Claude and Codex both have their own `--worktree` options. We do not use them, so worktrees behave the same with every AI.
+- Claude and Codex both have their own `--worktree` options. Since 2026-12-31 the chat makes worktrees as each of them does ("Worktrees, run on 2027-01-01" below).
 
 ## 6. Git hosts
 
@@ -301,6 +301,20 @@ Through the engine the page uses: Claude Code 2.1.358 with Haiku 5.5 and Codex C
 - **Codex with its Windows sandbox on** (`[windows] sandbox = "mxc"` in Codex's `config.toml`; no administrator needed), 7 more messages: `/review` reads the changes without asking and found the planted bug; Stop during a review took 0.2 s and kept the program; a command left running was listed, and `/stop` ended it. In a project Codex hasn't been told to trust, it starts read-only and asks before writing, also inside the project; in a trusted one it starts with `workspaceWrite` and wrote into both projects of the chat without asking.
 - **Codex's "don't ask again" for an MCP tool** is the key `persist` with `session` or `always` in the answer's `_meta`. `session` tested with a small MCP server of our own: after it Codex didn't ask for that tool again. `always` is offered too, but wasn't tried: it changes the user's own Codex settings.
 - A repository's skill (`$name`) and a file picked with `@` from the second project both work in Codex.
+
+### Worktrees, run on 2027-01-01
+
+Claude Code 2.1.358 with Haiku 5.5, Codex CLI 0.172.0 with GPT-5.6-Luna, git 2.56.1, on Windows.
+
+- **`claude -p --worktree <name>` with no message and a closed input** makes the worktree and its branch in 4 to 5 seconds and ends with exit code 0, without sending anything to the AI. It copies the files of `.worktreeinclude`, runs the `SessionStart` hooks, and leaves the uncommitted changes behind. In a repository with a remote it started from `origin/main`, not from the current branch.
+- It refuses a repository without a commit ("Failed to resolve base branch") and a folder that isn't a repository, both with exit code 1.
+- **The worktree stays locked** after Claude has ended, so removing it takes `git worktree remove --force --force`. A folder link (junction) inside was removed without touching what it points to.
+- The main folder's `git status` shows `.claude/` as untracked.
+- `EnterWorktree` answers with `worktreePath` and `worktreeBranch`, `ExitWorktree` with `action`, `originalCwd` and `worktreePath`. `--resume` works from the main folder and from inside the entered worktree; both times the chat goes on in the worktree.
+- `/diff` isn't available in Claude's machine mode, so wfm shows its own.
+- `codex exec --worktree` makes `~/.codex/worktrees/<4 hex>/<repo>` with a detached HEAD at the current commit. In machine mode, a thread in our own worktree under `wt/` worked: it asked before its first edit, and changed only the worktree.
+- Through wfm's page: one chat in two projects with Claude, one project with Codex; the files landed in the worktrees, the panel showed them, and closing with Remove took folders and branches away.
+- **Two programs started at the same moment sometimes wait 5 seconds** on the test machine, git and Python alike; the cause is unknown. wfm reads the folders of a chat one after another.
 
 ## 9. Still open
 

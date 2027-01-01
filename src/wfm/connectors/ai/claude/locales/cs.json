@@ -11,5 +11,6 @@
   "plan.acceptEdits": "Ano, a úpravy schvalovat automaticky",
   "plan.manual": "Ano, úpravy budu schvalovat ručně",
   "plan.keepPlanning": "Ne, plánovat dál",
-  "command.onlyInTerminal": "{command} funguje jen ve vlastním terminálu Claude Code."
+  "command.onlyInTerminal": "{command} funguje jen ve vlastním terminálu Claude Code.",
+  "worktree.detail": "Vlastní kopie z hlavní větve na serveru"
 }

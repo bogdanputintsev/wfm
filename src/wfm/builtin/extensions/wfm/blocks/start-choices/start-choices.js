@@ -1,11 +1,11 @@
 /* The choices of a new task: the efforts are those of the picked model, the modes those of its AI, a project brings its
- * own AI until the user picks one, and what the user picked stays picked when an AI says its models later. */
+ * own AI until the user picks one, a worktree is offered only for an AI that can work in one, and what the user picked stays picked when an AI says its models later. */
 (function () {
   "use strict";
 
   const DROPDOWN_SELECTOR = "[data-hook='dropdown']";
   /** In the order they are picked again: the AI decides which efforts and modes there are. */
-  const FIELDS = ["projects", "ai", "effort", "mode"];
+  const FIELDS = ["projects", "ai", "effort", "mode", "place"];
   /** By field: what the user picked. */
   const userPicks = new Map();
 

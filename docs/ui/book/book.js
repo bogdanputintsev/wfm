@@ -677,9 +677,17 @@
         },
         {
           block: "changed-files",
-          text: "The files with the most changed lines (5 at most) and how many more, so a diff of thousands of files stays short.",
+          text: "The files with the most changed lines (5 at most) and how many more, so a diff of thousands of files stays short. In a chat's Changes panel every file, each unfolds into its changes.",
           draw: function () {
-            return example("The Diff step's preview", ui.use("changed-files", { files: CHANGED, href: "#" }), "half");
+            const view = ui.use("code-view", { edit: true, lines: [{ old: 23, type: "removed", code: "    return ReadAsset(path);" }, { new: 23, type: "added", code: "    return Fail(path);" }] });
+            const unfolding = CHANGED.map(function (file, index) {
+              return Object.assign({ view: view, open: index === 0 }, file);
+            });
+
+            return [
+              example("The Diff step's preview", ui.use("changed-files", { files: CHANGED, href: "#" }), "half"),
+              example("In a chat's Changes panel", ui.use("changed-files", { files: unfolding }), "half")
+            ];
           }
         },
         {

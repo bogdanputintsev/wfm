@@ -1,0 +1,42 @@
+/* A panel between the page and the tool strip. Its edge can be dragged like the side list's. */
+.app-panel {
+  position: relative;
+  width: var(--panel-width, min(600px, 46vw));
+  flex: none;
+  border-left: 1px solid var(--panel-border);
+}
+
+.app-panel-content {
+  height: 100%;
+}
+
+.app-panel-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 10;
+  width: 6px;
+  cursor: col-resize;
+  transition: background-color var(--motion-fast) ease;
+}
+
+.app-panel-edge:hover,
+.app-frame.is-resizing .app-panel-edge.is-dragged {
+  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+
+/* Maximized: the panel takes the page's place. */
+.app-panel.is-maximized {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-main:has(~ .app-panel.is-maximized:not([hidden])) {
+  display: none;
+}
+
+.app-panel.is-maximized .app-panel-edge {
+  display: none;
+}

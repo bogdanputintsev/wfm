@@ -10,6 +10,7 @@ import threading
 from wfm import __version__
 from wfm.core import events, paths, processes, run_file
 from wfm.core.ai_infos import AiInfos
+from wfm.core.changes import Changes
 from wfm.core.chat_log import ChatLogs
 from wfm.core.config import Config
 from wfm.core.events import Events
@@ -46,6 +47,8 @@ class App:
         self.events = Events()
         self.chats = chats or ChatLogs()
         self.chats.tell = lambda task_id: self.events.publish(events.CHAT_CHANGED, task_id=task_id)
+        self.changes = Changes(self.chats.tell)
+        self.chats.tell_work = self.changes.outdate
         self.infos = infos or AiInfos()
         self.files = ProjectFiles()
         self.tasks = Tasks(self.events, runner)

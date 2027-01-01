@@ -1,8 +1,9 @@
 /*
- * A short look at what a task changed: the files with the most changed lines, then how many more there are.
- * The diff step's preview; the whole list is on the diff page. A click on a file opens it in the diff.
- *   files     [{ path, added, removed }]: all changed files, in any order
- *   href      the diff page
+ * The files that changed, each with how many lines were added and removed.
+ * As the diff step's preview: the files with the most changed lines, then how many more there are; a click opens the diff.
+ * In the Changes panel of a chat: every file in git's order, and a click unfolds its changes right there.
+ *   files     [{ path, added, removed, view, open }]: view: the unfolded file (HTML of blocks/code-view); open: unfolded
+ *   href      the diff page; none: the files unfold
  *   limit     how many files to show (default 5); a diff of thousands of files still shows only these
  */
 (function () {
@@ -15,29 +16,42 @@
     return file.added + file.removed;
   }
 
-  function row(file, href) {
+  function rowContent(file) {
     const slash = file.path.lastIndexOf("/");
     const folder = file.path.slice(0, slash + 1);
     const name = file.path.slice(slash + 1);
 
     return html`
+      ${ui.icon("file", "changed-files-icon")}
+      <span class="changed-files-path" data-tip-if-cut><b>${name}</b> <span class="muted">${folder}</span></span>
+      <span class="changed-files-count">
+        <span class="changed-files-added">${file.added ? "+" + file.added : ""}</span>
+        <span class="changed-files-removed">${file.removed ? "−" + file.removed : ""}</span>
+      </span>`;
+  }
+
+  function row(file, href) {
+    if (href) {
+      return html`<li><a class="changed-files-row" href="${href}">${rowContent(file)}</a></li>`;
+    }
+
+    return html`
       <li>
-        <a class="changed-files-row" href="${href}">
-          ${ui.icon("file", "changed-files-icon")}
-          <span class="changed-files-path" data-tip-if-cut><b>${name}</b> <span class="muted">${folder}</span></span>
-          <span class="changed-files-count">
-            <span class="changed-files-added">${file.added ? "+" + file.added : ""}</span>
-            <span class="changed-files-removed">${file.removed ? "−" + file.removed : ""}</span>
-          </span>
-        </a>
+        <details${file.open ? html` open` : ""}>
+          <summary class="changed-files-row">${rowContent(file)}</summary>
+          <div class="changed-files-view">${file.view}</div>
+        </details>
       </li>`;
   }
 
   ui.define("changed-files", function (data) {
-    const files = (data.files || []).slice().sort(function (first, second) {
-      return changedLines(second) - changedLines(first);
-    });
-    const limit = data.limit || DEFAULT_LIMIT;
+    const files = (data.files || []).slice();
+    if (data.href) {
+      files.sort(function (first, second) {
+        return changedLines(second) - changedLines(first);
+      });
+    }
+    const limit = data.href ? data.limit || DEFAULT_LIMIT : files.length;
     const shown = files.slice(0, limit);
     const hiddenCount = files.length - shown.length;
     const more = hiddenCount > 0

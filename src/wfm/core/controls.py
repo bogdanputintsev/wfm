@@ -24,10 +24,14 @@ PROJECTS_MENU = "projects"
 AI_MENU = "ai"
 EFFORT_MENU = "effort"
 MODE_MENU = "mode"
+PLACE_MENU = "place"
 """The fields Home sends, and the names the page finds the menus by."""
 AI_MENU_WIDTH_PX = 280
 EFFORT_MENU_WIDTH_PX = 200
 MODE_MENU_WIDTH_PX = 340
+PLACE_MENU_WIDTH_PX = 340
+IN_WORKTREE = "worktree"
+"""The pick for a chat in worktrees; an empty one is the project folder."""
 
 
 def ai_pick(ai: str, model: str | None) -> str:
@@ -122,3 +126,22 @@ def mode_menu(ai: str, info: AiInfo, current: str | None, row: Row, is_home: boo
     opener = parts.button(mode_name(info, current), icon="hand", look="ghost", small=True, tip=text("controls.mode"))
 
     return parts.dropdown(opener, items, choose=is_home, name=MODE_MENU, width=MODE_MENU_WIDTH_PX, up=not is_home)
+
+
+def place_menu(ai: str) -> dict | None:
+    """Where a new chat works; None for an AI that can't work in a worktree."""
+    if not AIS[ai].make_worktree:
+        return None
+    here = text("controls.projectFolder")
+    items = [parts.menu_item(here, detail=text("controls.projectFolderDetail"), current=True),
+             parts.menu_item(text("controls.newWorktree"), detail=ai_text(ai, "worktree.detail"), pick=IN_WORKTREE)]
+    opener = parts.button(here, icon="code-branch", look="ghost", small=True, tip=text("controls.place"))
+
+    return parts.dropdown(opener, items, choose=True, name=PLACE_MENU, width=PLACE_MENU_WIDTH_PX)
+
+
+def place_info(name: str, rows: list[dict]) -> dict:
+    """Where a chat in worktrees works. It only tells: a chat can't move."""
+    opener = parts.button(name, icon="code-branch", look="ghost", small=True, tip=text("controls.worktree"))
+
+    return parts.dropdown(opener, rows, width=PLACE_MENU_WIDTH_PX, up=True)

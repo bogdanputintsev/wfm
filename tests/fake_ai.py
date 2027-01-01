@@ -2,6 +2,7 @@
 
 Started as `python fake_ai.py claude|codex ...`. The message picks the behavior: ask, questions, two-questions (Claude only), message-questions and mcp (Codex only), plan, state (its mode, model, effort and folders), hang, limit, login,
 crash, orphan, nonsense, half-emoji, subagent, silent-subagent, lone-subagent (works until it is stopped), wait (until the next message or an interrupt), long (a command until an interrupt), background,
+write (a new file made.txt in its folder), enter-worktree and exit-worktree (Claude only),
 wake (one more turn by itself), work (reads, edits, a to-do list and commands, slowly with FAKE_AI_STEP_SECONDS);
 anything else is answered with "Done: <message>".
 """
@@ -46,9 +47,24 @@ def hang():
     time.sleep(FOREVER_SECONDS)
 
 
+def git(*arguments):
+    subprocess.run(["git", *arguments], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def make_claude_worktree(name):
+    """Where and how Claude Code makes one: it stays locked after Claude has ended."""
+    folder = os.path.join(os.getcwd(), ".claude", "worktrees", name)
+    if not os.path.isdir(folder):
+        git("worktree", "add", "--lock", "-b", f"worktree-{name}", folder)
+
+    return folder
+
+
 class Claude:
     def __init__(self, arguments):
         self.running_tool = None
+        if "--worktree" in arguments:
+            make_claude_worktree(arguments[arguments.index("--worktree") + 1])
         self.conversation = "claude-chat"
         if "--resume" in arguments:
             self.conversation = arguments[arguments.index("--resume") + 1]
@@ -147,6 +163,7 @@ class Claude:
         block = {"type": "tool_use", "id": tool_id, "name": tool, "input": tool_input}
         send({"type": "assistant", "message": {"content": [block]}})
         time.sleep(STEP_SECONDS)
+        result = result() if callable(result) else result
         block = {"type": "tool_result", "tool_use_id": tool_id, "content": output, "is_error": is_error}
         send({"type": "user", "message": {"content": [block]}, "tool_use_result": result})
 
@@ -157,6 +174,18 @@ class Claude:
         patch = [{"oldStart": 7, "oldLines": 3, "newStart": 7, "newLines": 3, "lines": DIFF_LINES}]
         self.use("edit-1", "Edit", {"file_path": file, "old_string": "old", "new_string": "new"},
                  result={"filePath": file, "structuredPatch": patch})
+
+    def enter_worktree(self, name):
+        def enter():
+            self.worktree = make_claude_worktree(name)
+
+            return {"worktreePath": self.worktree, "worktreeBranch": f"worktree-{name}"}
+
+        self.use("enter-1", "EnterWorktree", {"name": name}, "Created worktree", result=enter)
+
+    def exit_worktree(self, action):
+        self.use("exit-1", "ExitWorktree", {"action": action}, "Exited worktree",
+                 result={"action": action, "worktreePath": self.worktree})
 
     def todo(self):
         self.use("todo-1", "TaskCreate", {"subject": "Fix it"}, "Task #1 created successfully: Fix it")
@@ -454,6 +483,17 @@ def answer(fake, text):
         fake.end()
     elif text == "background":
         fake.background(["npm run dev"])
+        fake.end()
+    elif text == "write":
+        with open("made.txt", "w", encoding="utf-8") as made_file:
+            made_file.write("one\ntwo\n")
+        fake.run("write-1", "make a file", "", 0)
+        fake.end()
+    elif text.startswith("enter-worktree "):
+        fake.enter_worktree(text.split()[1])
+        fake.end()
+    elif text.startswith("exit-worktree "):
+        fake.exit_worktree(text.split()[1])
         fake.end()
     elif text == "wake":
         fake.say("Waiting")

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 
-from wfm.connectors.ai.claude.adapter import AUTO_MODE, MANUAL_MODE, PROGRAM, ClaudeAdapter
+from wfm.connectors.ai.claude.adapter import AUTO_MODE, MANUAL_MODE, PROGRAM, ClaudeAdapter, make_worktree
 from wfm.core import ai
 from wfm.core.ai import AiInfo, Connector
 from wfm.core.processes import Result
 
-TERMINAL_COMMANDS = ("color", "doctor", "focus", "help", "memory", "reload-plugins", "status", "theme")
+TERMINAL_COMMANDS = ("color", "diff", "doctor", "focus", "help", "memory", "reload-plugins", "status", "theme")
 """What Claude Code answers with "isn't available in this environment" (docs/architecture/test-findings.md)."""
 
 
@@ -39,4 +39,5 @@ CONNECTOR = Connector(
     permissions=ai.PERMISSION_MODES,
     mode_of_permissions={ai.ALWAYS_ASK: MANUAL_MODE, ai.AUTO: AUTO_MODE},
     command_problem=_command_problem,
+    make_worktree=make_worktree,
 )

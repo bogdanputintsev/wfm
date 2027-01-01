@@ -18,6 +18,9 @@ An event is a dict with "kind" and these fields:
     background     items [{id, title, tool}]: every command that runs on by itself now; tool: the id of the tool call
                    that still counts as running with it, if any
     mode           mode (the id of the one it works in now)
+    worktreeEntered   folder, branch, askedAt: the AI works in this worktree from now on. askedAt: when it was allowed to
+                   make a new one, None when it asked for one that was there
+    worktreeLeft   folder, isRemoved: it is back where it was before
     modeRefused    mode: the AI can't work in it here and stays in its current one
     modeWaits      mode: the AI works in it only once its current answer is finished; comes with `mode`
     compacted, cleared
@@ -36,6 +39,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from wfm.core.processes import Result
+from wfm.core.worktrees import Maker
 
 FOLLOW_AI = "follow"
 ALWAYS_ASK = "ask"
@@ -53,9 +57,10 @@ MODEL = "model"
 NOT_INSTALLED = "notInstalled"
 FOLDER_MISSING = "folderMissing"
 NO_CONVERSATION = "noConversation"
+NO_WORKTREE = "noWorktree"
 PAUSE_REASONS = (LIMIT, LOGIN)
 """Reasons outside the work: the task pauses instead of failing."""
-REASONS = (LIMIT, LOGIN, MODEL, NOT_INSTALLED, FOLDER_MISSING, NO_CONVERSATION)
+REASONS = (LIMIT, LOGIN, MODEL, NOT_INSTALLED, FOLDER_MISSING, NO_CONVERSATION, NO_WORKTREE)
 
 PERMISSION = "permission"
 QUESTIONS = "questions"
@@ -285,7 +290,9 @@ class Connector:
     permissions: the PERMISSION_MODES it can work with; each has its text "permissions.<mode>" in the connector's locales.
     mode_of_permissions: the mode a chat starts in, where the setting decides that and not the AI itself.
     command_problem: why a command can't run now, as a key of the connector's own texts ({command} is its name).
-    rules_files: what to hand over from the chat's other projects, the first one found; empty when the AI reads them."""
+    rules_files: what to hand over from the chat's other projects, the first one found; empty when the AI reads them.
+    make_worktree: makes a worktree like the AI does itself, None when it can't work in one; where it starts is the text
+    "worktree.detail" in the connector's locales."""
 
     name: str
     adapter: Callable[[ChatOptions], Adapter]
@@ -297,6 +304,7 @@ class Connector:
     mode_of_permissions: dict[str, str] = field(default_factory=dict)
     command_problem: Callable[[str, str, AiInfo, bool], str | None] = no_command_problem
     rules_files: tuple[str, ...] = ()
+    make_worktree: Maker | None = None
 
     def start_mode(self, info: AiInfo, permissions: str) -> str | None:
         """The mode a chat starts in when the user picks none."""

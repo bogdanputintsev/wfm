@@ -73,6 +73,11 @@
   animation: app-panel-open var(--motion-normal) ease-out;
 }
 
+/* A panel that shows code. */
+.app-panel.is-wide {
+  width: min(600px, 46vw);
+}
+
 /* Maximized: the panel fills the page area; the top bar and the tool strip stay. */
 .app-frame.is-panel-maximized .app-sidebar,
 .app-frame.is-panel-maximized .app-sidebar-edge,

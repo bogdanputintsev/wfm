@@ -65,8 +65,9 @@ def topbar(crumbs: list[dict], has_sidebar: bool, actions: dict | None = None) -
     }
 
 
-def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None, actions: dict | None = None) -> dict:
-    """The frame: the top bar, the side list (None: no side list), the page and the tool strip."""
+def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None, actions: dict | None = None,
+          panel: dict | None = None) -> dict:
+    """The frame: the top bar, the side list (None: no side list), the page, a panel beside it and the tool strip."""
     return {
         "template": FRAME,
         "topbar": topbar(crumbs or [], sidebar is not None, actions),
@@ -74,6 +75,7 @@ def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None, ac
         "noSidebar": sidebar is None,
         "resizeLabel": text("frame.resizeSidebar"),
         "main": main,
+        "panel": panel,
         "strip": {"template": TOOL_STRIP, "label": text("frame.tools"), "tools": []},
     }
 

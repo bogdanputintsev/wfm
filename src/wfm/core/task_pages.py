@@ -7,13 +7,14 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from wfm import __version__
-from wfm.core import ai, chat_controls, handover, parts, paths, shell, tasks, urls
+from wfm.core import ai, changes_page, chat_controls, handover, parts, paths, shell, tasks, urls
 from wfm.core.agents import has_unread
 from wfm.core.ai import Answer, Question
 from wfm.core.api import ApiError, saved_task_change, text_value
+from wfm.core.changes_page import CLOSE_ACTION
 from wfm.core.chat_page import OWN_WORDS_FIELD, PICKED_FIELD, STOP_ACTION, chat_changes, chat_part, chat_parts
 from wfm.core.connectors import AIS, ai_name
-from wfm.core.suggestions import refuse_impossible_command
+from wfm.core.suggestions import DIFF_COMMAND, refuse_impossible_command
 from wfm.core.tasks import Task
 from wfm.core.texts import text
 
@@ -23,7 +24,6 @@ if TYPE_CHECKING:
 TASK_CRUMB = "wfm.shells.default.task-crumb"
 REQUEST = "wfm.shells.default.request"
 CONTINUE_ACTION = "wfm.task.continue"
-CLOSE_ACTION = "wfm.task.close"
 DELETE_ACTION = "wfm.task.delete"
 DELETE_CLOSED_ACTION = "wfm.task.deleteClosed"
 SIDE_LIST_PART = "tasks"
@@ -58,8 +58,11 @@ def _project_tags(app: App, task: Task) -> list[dict]:
 
 
 def _delete_dialog(task: Task) -> dict:
-    return parts.confirm_dialog(text("task.deleteQuestion", task=task.title), text("task.deleteWarning"),
-                                text("task.delete"))
+    warning = "task.deleteWarning"
+    if task.own_worktrees:
+        warning = "task.deleteWarningKept" if task.is_closed else "task.deleteWarningWorktrees"
+
+    return parts.confirm_dialog(text("task.deleteQuestion", task=task.title), text(warning), text("task.delete"))
 
 
 def _delete_button(task: Task) -> dict:
@@ -195,7 +198,8 @@ def _state_key(task: Task) -> str:
 
 def _actions(app: App, task: Task) -> dict:
     """The chat's buttons in the top bar. Closing ends what the AI left running, so then it asks first."""
-    buttons = []
+    changes_button = changes_page.open_button(app, task)
+    buttons = [changes_button] if changes_button else []
     if not task.is_active and not task.is_closed:
         confirm = None
         if app.chats.has_background(task.id):
@@ -235,10 +239,11 @@ def side_list(app: App) -> dict:
 
 
 def task_page(app: App, task: Task) -> dict:
+    app.changes.outdate(task.id)
     live_parts = {name: parts.live(name, part) for name, part in task_parts(app, task).items()}
 
     return shell.frame(chat_part(app, task, live_parts), live_parts[SIDE_LIST_PART], [shell.part_crumb(live_parts[CRUMB_PART])],
-                       live_parts[ACTIONS_PART])
+                       live_parts[ACTIONS_PART], changes_page.side_panel(task))
 
 
 def changes(app: App, data: dict) -> dict:
@@ -290,6 +295,8 @@ def say(app: App, data: dict) -> dict:
     if not message:
         raise ApiError(HTTPStatus.BAD_REQUEST, text("chat.textMissing"))
     task = app.tasks.find(task_id)
+    if task and message == DIFF_COMMAND:
+        return {"go": changes_page.address(task)}
     if task and task.choice.ai in AIS:
         refuse_impossible_command(task.choice.ai, message, chat_controls.info_of(app, task), task.is_active,
                                   _why_no_command(app, task))
@@ -328,13 +335,21 @@ def stop_task(app: App, data: dict) -> dict:
 
 
 def close_task(app: App, data: dict) -> dict:
-    task_id = text_value(data, "task")
+    """When files changed or it has worktrees, the page shows them first and sends this again with the user's choice."""
+    task = app.tasks.find(text_value(data, "task"))
+    if not task or task.is_closed or task.is_active:
+        raise ApiError(HTTPStatus.CONFLICT, text("task.changedMeanwhile"))
+    answer = changes_page.before_close(app, task, data)
 
-    return saved_task_change(lambda: app.tasks.close(task_id))
+    return answer or {**saved_task_change(lambda: app.tasks.close(task.id)), "reload": "worktrees" in data or "looked" in data}
 
 
 def delete_task(app: App, data: dict) -> dict:
+    """An open chat takes its worktrees with it; those of a closed one were kept on purpose."""
     task_id = text_value(data, "task")
+    task = app.tasks.find(task_id)
+    if task and task.own_worktrees and not task.is_closed:
+        changes_page.remove_all_worktrees(app, task)
 
     try:
         return saved_task_change(lambda: app.tasks.delete(task_id))
@@ -343,7 +358,9 @@ def delete_task(app: App, data: dict) -> dict:
 
 
 def _forget_deleted(app: App) -> None:
-    app.chats.keep_only({task.id for task in app.tasks.all()})
+    task_ids = {task.id for task in app.tasks.all()}
+    app.chats.keep_only(task_ids)
+    app.changes.keep_only(task_ids)
 
 
 def delete_closed_tasks(app: App, data: dict) -> dict:

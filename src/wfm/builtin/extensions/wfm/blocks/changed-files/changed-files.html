@@ -1,0 +1,14 @@
+<ul class="changed-files">
+  <li data-each="files">
+    <button class="changed-files-row" type="button" data-hook="file" data-attr="data-key: key; aria-expanded: expanded">
+      <svg class="icon changed-files-icon" aria-hidden="true"><use href="#fa-file"></use></svg>
+      <span class="changed-files-path" data-tip-if-cut><b data-text="name"></b> <span class="changed-files-folder" data-text="folder"></span></span>
+      <span class="changed-files-count">
+        <span class="changed-files-added" data-text="added"></span>
+        <span class="changed-files-removed" data-text="removed"></span>
+      </span>
+    </button>
+    <div class="changed-files-view" data-if="view" data-part="view" data-attr="data-key: key"></div>
+  </li>
+</ul>
+<p class="changed-files-more" data-if="more" data-text="more"></p>

@@ -376,7 +376,7 @@
   });
 
   /** Asks the server; throws an Error with a sentence for the user when that fails. isAboutText: it is about what they
-   * wrote in the message box. */
+   * wrote in the message box. isAnswer: wfm said no, so asking again doesn't help. */
   async function post(url, body) {
     let response;
     try {
@@ -398,10 +398,18 @@
     if (!response.ok) {
       const error = new Error(answer.error || pageTexts.failed.replace("{status}", response.status));
       error.isAboutText = answer.aboutText === true;
+      error.isAnswer = true;
       throw error;
     }
 
     return answer;
+  }
+
+  /** Only the part after "#" differs, so the page stays. */
+  function staysOnPage(address) {
+    const target = new URL(address, window.location.href);
+
+    return target.hash !== "" && target.pathname === window.location.pathname;
   }
 
   /** Sends an action to the server and shows its answer. */
@@ -457,7 +465,7 @@
       if (!data.confirm || await showDialog(data.confirm)) {
         button.disabled = true;
         const answer = await sendAction(button.dataset.action, actionData(button, data));
-        isLeaving = Boolean(answer.go || answer.reload);
+        isLeaving = Boolean(answer.reload || answer.go && !staysOnPage(answer.go));
       }
     } catch (error) {
       const refused = new CustomEvent("wfm-refused", { bubbles: true, cancelable: true, detail: error });

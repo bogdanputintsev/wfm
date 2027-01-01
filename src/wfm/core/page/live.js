@@ -27,7 +27,13 @@
   let coverKind = null;
   let usualTitle = "";
   let tellWorker = function () {};
-  let tellChat = function () {};
+  const chatListeners = [];
+
+  function tellChat(task) {
+    chatListeners.forEach(function (listener) {
+      listener(task);
+    });
+  }
 
   function isLooking() {
     return document.visibilityState === "visible" && document.hasFocus();
@@ -278,7 +284,7 @@
 
   /** listener gets the id of a task whose chat changed, null when any chat may have. */
   function onChatChanged(listener) {
-    tellChat = listener;
+    chatListeners.push(listener);
   }
 
   Object.assign(window.wfm, {

@@ -10,6 +10,7 @@ import logging
 import re
 import threading
 import time
+from dataclasses import replace
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,6 +31,8 @@ COMMANDS = "commands"
 FILES = "files"
 TYPED_COMMAND = re.compile(r"/([A-Za-z0-9][\w:.-]*)(?:\s+(.*))?", re.DOTALL)
 """A path like /usr/bin is no command."""
+DIFF_COMMAND = "/diff"
+"""wfm's own command in a chat, for every AI: it opens the Changes panel."""
 MAX_FILES = 20
 MAX_DETAIL_CHARACTERS = 300
 FILES_MAX_AGE_SECONDS = 30
@@ -122,7 +125,8 @@ def _reference(project: Project, path: str, is_first: bool) -> str:
 
 
 def find_files(files: ProjectFiles, trusted: ProjectList, projects: list[Project], query: str) -> list[dict]:
-    """The files that fit best, over all projects of the chat that are still in the user's list."""
+    """The files that fit best, over all projects of the chat that are still in the user's list. projects: each with the
+    folder the AI works in."""
     query = query.lower().replace("\\", "/")
     ranked = ((*_file_rank(path, query), number, path)
               for number, project in enumerate(projects) if trusted.find(project.id) and not project.is_missing
@@ -148,11 +152,16 @@ def suggestions(app: App, data: dict) -> dict:
     if data.get("task") and not task:
         raise ApiError(HTTPStatus.NOT_FOUND, text("task.changedMeanwhile"))
 
-    projects = list(task.projects) if task else _home_projects(app, data)
+    projects = [replace(project, folder=task.folder_of(project)) for project in task.projects] if task \
+        else _home_projects(app, data)
     if kind == FILES:
         return {"items": find_files(app.files, app.projects, projects, query)}
     if task:
-        return {"items": find_commands(app.infos.of_chat(task.choice.ai, projects[0].id, task.id), query)}
+        info = app.infos.of_chat(task.choice.ai, projects[0].id, task.id)
+        others = [command for command in info.commands if command.name != DIFF_COMMAND]
+        own = Command(DIFF_COMMAND, text("changes.command"))
+        return {"items": find_commands(replace(info, commands=(own, *others), terminal_commands=tuple(
+            name for name in info.terminal_commands if f"/{name}" != DIFF_COMMAND)), query)}
 
     ai = text_value(data, "ai").partition("/")[0]
     if ai not in AIS:

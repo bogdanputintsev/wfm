@@ -6,9 +6,10 @@ import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from wfm.core import controls, parts, shell, urls
+from wfm.core import controls, parts, shell, urls, worktrees
 from wfm.core.ai import AiInfo
 from wfm.core.api import ApiError, text_value
+from wfm.core.chat_controls import refuse_without_commit
 from wfm.core.config import is_ai_own_name
 from wfm.core.connectors import AIS
 from wfm.core.health import Check
@@ -68,13 +69,22 @@ def _effort_parts(app: App, ai: str, info: AiInfo) -> list[dict]:
     return [{"picks": controls.ai_pick(ai, model), "part": menu} for model, menu in menus.items() if menu]
 
 
+def _place_parts(app: App, ai: str, info: AiInfo) -> list[dict]:
+    menu = controls.place_menu(ai)
+
+    return [{"picks": _all_picks(app, ai, info), "part": menu}] if menu else []
+
+
+def _all_picks(app: App, ai: str, info: AiInfo) -> str:
+    return " ".join(controls.ai_pick(ai, model) for model in controls.models_of(app, ai, info))
+
+
 def _mode_parts(app: App, ai: str, info: AiInfo) -> list[dict]:
     """The mode the AI starts in by itself sends nothing, so the AI's own setting stays in charge."""
     start = AIS[ai].start_mode(info, app.config.user_value(f"{ai}.permissions"))
     menu = controls.mode_menu(ai, info, start, lambda value: {"pick": "" if value == start else value}, is_home=True)
-    picks = " ".join(controls.ai_pick(ai, model) for model in controls.models_of(app, ai, info))
 
-    return [{"picks": picks, "part": menu}] if menu else []
+    return [{"picks": _all_picks(app, ai, info), "part": menu}] if menu else []
 
 
 def _start_choices(app: App, project: Project) -> dict:
@@ -85,7 +95,8 @@ def _start_choices(app: App, project: Project) -> dict:
         ai = app.config.ai_for(listed.id)
         project_ais[listed.id] = controls.ai_pick(ai, app.config.user_value(f"{ai}.model"))
     ai_menu = controls.ai_menu(app, infos, project_ais[project.id], lambda value: {"pick": value}, is_home=True)
-    by_ai = [part for ai, info in infos.items() for part in [*_effort_parts(app, ai, info), *_mode_parts(app, ai, info)]]
+    by_ai = [part for ai, info in infos.items()
+             for part in [*_effort_parts(app, ai, info), *_mode_parts(app, ai, info), *_place_parts(app, ai, info)]]
 
     return parts.start_choices([_project_menu(app, project), ai_menu], by_ai, project_ais)
 
@@ -116,8 +127,8 @@ def _picked_projects(app: App, data: dict) -> list[Project]:
 
 
 def start_task(app: App, data: dict) -> dict:
-    """Start: a new chat on the picked projects with the picked AI, model, effort and mode. An AI without efforts or modes
-    sends none."""
+    """Start: a new chat on the picked projects with the picked AI, model, effort, mode and place. An AI without one of
+    them sends none."""
     message = text_value(data, "text").strip()
     if not message:
         raise ApiError(HTTPStatus.BAD_REQUEST, text("home.textMissing"))
@@ -129,8 +140,12 @@ def start_task(app: App, data: dict) -> dict:
     if ai not in app.config.ais_on():
         raise ApiError(HTTPStatus.CONFLICT, text("home.aiIsOff", ai=AIS[ai].name))
     refuse_impossible_command(ai, message, app.infos.of_project(ai, projects[0].id))
+    title, worktree_name = _title_of(message), None
+    if data.get("place") == controls.IN_WORKTREE and AIS[ai].make_worktree:
+        refuse_without_commit(projects)
+        worktree_name = worktrees.name_for(title)
     try:
-        task = app.tasks.create(_title_of(message), projects, AiChoice(ai, model, effort, mode), message)
+        task = app.tasks.create(title, projects, AiChoice(ai, model, effort, mode), message, worktree_name)
     except OSError as error:
         log.error("A task couldn't be saved: %s", error)
         raise ApiError(HTTPStatus.CONFLICT, text("task.notSaved")) from None

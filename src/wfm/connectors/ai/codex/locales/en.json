@@ -11,5 +11,6 @@
   "command.unknown": "Codex has no command {command} that works here.",
   "command.noText": "{command} takes no text after it.",
   "command.whileWorking": "{command} works only when Codex has finished its answer.",
-  "noSandbox": "Its Windows sandbox isn't set up, so Codex asks before every command, even to read a file, unless its permissions are on Auto. How to set it up: https://learn.chatgpt.com/docs/windows/windows-sandbox"
+  "noSandbox": "Its Windows sandbox isn't set up, so Codex asks before every command, even to read a file, unless its permissions are on Auto. How to set it up: https://learn.chatgpt.com/docs/windows/windows-sandbox",
+  "worktree.detail": "A separate copy, from the commit you are on"
 }

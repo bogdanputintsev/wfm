@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import IO, Callable
 
-from wfm.core import ai, handover
+from wfm.core import ai, git, handover, worktrees
 from wfm.core.ai import Adapter, AiInfo, Answer, ChatOptions, Outcome, Question
 from wfm.core.ai_infos import AiInfos
 from wfm.core.chat_log import EVENTS_FILE_NAME, ChatLog, ChatLogs
@@ -26,6 +26,7 @@ from wfm.core.connectors import AIS
 from wfm.core.process_tree import ProcessTree, ProgramMissing
 from wfm.core.projects import Project
 from wfm.core.tasks import Run, Task
+from wfm.core.worktrees import Worktree, WorktreeError
 
 log = logging.getLogger(__name__)
 
@@ -152,26 +153,62 @@ def _read_message(line: bytes) -> dict | None:
     return message if isinstance(message, dict) else None
 
 
-def _rules_of(projects: tuple[Project, ...], file_names: tuple[str, ...]) -> str:
-    """The rules files of the projects, for an AI that reads only the ones of the folder it starts in."""
+def _rules_of(folders: tuple[Path, ...], file_names: tuple[str, ...]) -> str:
+    """The rules files of the projects in the folders, for an AI that reads only the ones of the folder it starts in."""
     rules = []
-    for project in projects:
-        rules_file = next((project.folder / name for name in file_names if (project.folder / name).is_file()), None)
+    for folder in folders:
+        rules_file = next((folder / name for name in file_names if (folder / name).is_file()), None)
         if not rules_file:
             continue
         try:
-            rules.append(f"The rules of the project in {project.folder}:\n\n{rules_file.read_text(encoding='utf-8')}")
+            rules.append(f"The rules of the project in {folder}:\n\n{rules_file.read_text(encoding='utf-8')}")
         except (OSError, UnicodeDecodeError) as error:
             log.error("The rules in %s can't be read: %s", rules_file, error)
 
     return "\n\n".join(rules)
 
 
+def _in_folders_of(task: Task, options: ChatOptions) -> ChatOptions:
+    """The options with the folders the AI works in now: the projects' own, or their worktrees."""
+    first, *extra = [task.folder_of(project) for project in task.projects]
+
+    return replace(options, folder=first, extra_folders=tuple(extra),
+                   extra_rules=_rules_of(tuple(extra), AIS[task.choice.ai].rules_files))
+
+
+class WorktreeMaker:
+    """Makes the worktrees of chats, for one chat never two at the same time."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._locks: dict[str, threading.Lock] = {}
+
+    def make(self, run: Run, task_id: str) -> Task | None:
+        """Makes those the task doesn't have yet. The task with them, or None when it is gone. Raises WorktreeError."""
+        with self._lock:
+            lock = self._locks.setdefault(task_id, threading.Lock())
+        with lock:
+            task = run.task()
+            for project in task.projects_without_worktree if task else []:
+                connector = AIS[task.choice.ai]
+                if not connector.make_worktree:
+                    raise WorktreeError(f"{connector.name} can't work in a worktree")
+                worktree = connector.make_worktree(project.id, project.folder, task.worktree_name)
+                if not run.keep_worktree(worktree):
+                    log.info("The task %s doesn't need the worktree %s any more", task_id, worktree.folder)
+                    worktrees.remove(worktree)
+                    return None
+
+            return run.task()
+
+
 class Agent:
     """The AI's program of one chat, from its start until it is closed: it stays open between the messages, so the
     commands it left running go on. All its changes happen under its own lock."""
 
-    def __init__(self, task: Task, run: Run, options: ChatOptions, chat: ChatLog, on_info: Callable[[AiInfo], None]):
+    def __init__(self, task: Task, run: Run, options: ChatOptions, chat: ChatLog, maker: WorktreeMaker,
+                 on_info: Callable[[AiInfo], None]):
+        self._maker = maker
         self._task = task
         self._run = run
         self._options = options
@@ -206,7 +243,34 @@ class Agent:
         self._chat.add({"kind": "message", "text": text, "isFromWfm": is_from_wfm})
         said = _said_again([*(unread or []), _Unread(text)])
         self._first_texts.append(f"{handed_over.text}\n\n{said}" if handed_over else said)
-        self._launch(self._options)
+        if self._task.projects_without_worktree:
+            self._chat.add({"kind": "makingWorktrees"})
+            threading.Thread(target=self._launch_in_worktrees, daemon=True, name="worktrees").start()
+        else:
+            self._launch(self._options)
+
+    def _launch_in_worktrees(self) -> None:
+        """Making them can take minutes; what the user writes meanwhile waits for the program."""
+        try:
+            task = self._maker.make(self._run, self._task.id)
+        except WorktreeError as error:
+            self._fail(str(error), ai.NO_WORKTREE)
+            return
+        except Exception:
+            log.exception("The worktrees of the task %s couldn't be made", self._task.id)
+            self._fail(traceback.format_exc(), ai.NO_WORKTREE)
+            return
+        with self._lock:
+            if not task:
+                return
+            names = dict.fromkeys(worktree.name for worktree in task.worktrees if worktree.is_usable)
+            self._chat.add({"kind": "worktreesMade", "name": ", ".join(names), "folders": {
+                str(worktree.work_folder): worktree.source.name for worktree in task.worktrees}})
+            if self._is_over:
+                return
+            self._options = _in_folders_of(task, self._options)
+            options = self._options
+        self._launch(options)
 
     def _launch(self, options: ChatOptions) -> None:
         """A program can take seconds to start, and the user can write or stop meanwhile."""
@@ -323,6 +387,8 @@ class Agent:
         if self._is_over:
             return
         kind = event["kind"]
+        if kind == "worktreeEntered":
+            event = {**event, "project": self._task.projects[0].name}
         self._chat.add({**event, "ai": self._task.choice.ai} if kind in MODE_NOTES else event)
         if event.get("unknown"):
             log.warning("The task %s: %s", self._task.id, event["text"])
@@ -353,8 +419,35 @@ class Agent:
                 self._unwanted_turn_until = time.monotonic() + NEXT_TURN_WAIT_SECONDS
             else:
                 self._settle(SUBAGENT_RESULT_WAIT_SECONDS)
+        elif kind == "worktreeEntered":
+            self._on_worktree_entered(event)
+        elif kind == "worktreeLeft":
+            self._on_worktree_left(event)
         elif kind == "turnEnded":
             self._on_turn_end(event)
+
+    def _on_worktree_entered(self, event: dict) -> None:
+        """The chat may remove it later only when it is really new: the AI can also open one the user has."""
+        folder, project = Path(event["folder"]), self._task.projects[0]
+        task = self._run.task()
+        known = next((worktree for worktree in task.worktrees if worktree.folder == folder), None) if task else None
+        if known:
+            worktree = replace(known, is_left=False)
+        else:
+            is_made = event["askedAt"] is not None and worktrees.was_made_since(folder, event["askedAt"])
+            worktree = Worktree(project.id, project.folder, folder.name, folder, event.get("branch"),
+                                git.head(folder) if is_made else None, is_made=is_made)
+        self._run.keep_worktree(worktree)
+
+    def _on_worktree_left(self, event: dict) -> None:
+        folder, task = Path(event["folder"]), self._run.task()
+        known = next((worktree for worktree in task.worktrees if worktree.folder == folder), None) if task else None
+        if not known:
+            return
+        if event["isRemoved"]:
+            self._run.forget_worktree(folder)
+        else:
+            self._run.keep_worktree(replace(known, is_left=True))
 
     def _on_turn_start(self) -> None:
         """The AI also starts turns by itself, for example when a command it left running has ended."""
@@ -623,6 +716,7 @@ class AgentRunner:
         self._config = config
         self._chats = chats
         self._infos = infos
+        self._maker = WorktreeMaker()
         self._lock = threading.Lock()
         self._agents: dict[str, Agent] = {}
 
@@ -641,13 +735,11 @@ class AgentRunner:
     def _begin(self, task: Task, run: Run, text: str, is_from_wfm: bool = False,
                unread: list[_Unread] | None = None) -> None:
         """An AI that failed may still be closing: two of them can't hold one conversation."""
-        first, extra = task.projects[0], task.projects[1:]
+        first = task.projects[0]
         ai_name = task.choice.ai
         chat = self._chats.of(task.id)
         options = ChatOptions(
             folder=first.folder,
-            extra_folders=tuple(project.folder for project in extra),
-            extra_rules=_rules_of(extra, AIS[ai_name].rules_files),
             model=task.choice.model,
             effort=task.choice.effort,
             permissions=self._config.value(f"{ai_name}.permissions", first.id),
@@ -655,7 +747,8 @@ class AgentRunner:
             conversation=task.step.conversation,
             todo=tuple(chat.todo),
         )
-        agent = Agent(task, run, options, chat, lambda info: self._infos.keep_of_chat(ai_name, first.id, task.id, info))
+        agent = Agent(task, run, _in_folders_of(task, options), chat, self._maker,
+                      lambda info: self._infos.keep_of_chat(ai_name, first.id, task.id, info))
         with self._lock:
             previous = self._agents.pop(task.id, None)
             self._agents = {task_id: known for task_id, known in self._agents.items() if not known.has_ended}

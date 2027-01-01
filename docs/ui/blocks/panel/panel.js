@@ -6,6 +6,7 @@
  *   note   one muted line under the head, for example where actions run
  *   bar    [HTML]: rows under the head that do not scroll, for example search and New note, then the filters
  *   body   the content (HTML)
+ *   foot   what stays in sight under the content (HTML), for example the buttons that close a chat
  *   running  true while what the panel shows still runs: the running mark before the title (blocks/status)
  * The head's buttons maximize the panel over the page (or F) and close it. Esc brings a maximized panel back.
  */
@@ -33,6 +34,7 @@
           return html`<div class="panel-bar-row">${row}</div>`;
         })}</div>` : ""}
         <div class="panel-body">${data.body}</div>
+        ${data.foot ? html`<div class="panel-foot">${data.foot}</div>` : ""}
       </section>`;
   });
 }());

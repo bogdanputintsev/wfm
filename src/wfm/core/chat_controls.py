@@ -9,7 +9,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Callable
 
-from wfm.core import controls, handover, parts
+from wfm.core import controls, handover, parts, worktrees
 from wfm.core.agents import known_events
 from wfm.core.ai import AiInfo
 from wfm.core.api import ApiError, saved_task_change, text_value
@@ -110,7 +110,19 @@ def choices_part(app: App, task: Task) -> dict | None:
         task.choice.ai, info, current_mode(app, task),
         lambda value: {"action": SET_MODE_ACTION, "send": {"task": task.id, "mode": value}}, is_home=False)
 
-    return parts.button_row([menu for menu in (_project_menu(app, task), _ai_menu(app, task), effort, mode) if menu])
+    return parts.button_row([menu for menu in (_project_menu(app, task), _ai_menu(app, task), effort, mode, _place_info(task))
+                             if menu])
+
+
+def _place_info(task: Task) -> dict | None:
+    used = [worktree for worktree in (task.worktree_of(project) for project in task.projects) if worktree]
+    if not used:
+        return None
+    rows = []
+    for project in task.projects:
+        rows += [parts.menu_heading(project.name), parts.menu_note(str(task.folder_of(project)))]
+
+    return controls.place_info(used[0].name, rows)
 
 
 def continue_with_buttons(app: App, task: Task) -> list[dict]:
@@ -155,6 +167,13 @@ def _own_name(value: str) -> str | None:
     return value or None
 
 
+def refuse_without_commit(projects: list[Project]) -> None:
+    """Raises an ApiError for a project git can't make a worktree of."""
+    for project in projects:
+        if not worktrees.can_make(project.folder):
+            raise ApiError(HTTPStatus.CONFLICT, text("worktree.noCommit", project=project.name))
+
+
 def set_project(app: App, data: dict) -> dict:
     """Adds a project to the chat, or takes one out of it. At least one stays."""
     task, project_id, is_on = _task(app, data), text_value(data, "project"), data.get("on")
@@ -166,6 +185,8 @@ def set_project(app: App, data: dict) -> dict:
             raise ApiError(HTTPStatus.NOT_FOUND, text("error.noProject"))
         if project.is_missing:
             raise ApiError(HTTPStatus.CONFLICT, text("projects.folderMissing"))
+        if task.worktree_name:
+            refuse_without_commit([project])
         projects = [*others, project]
     elif others:
         projects = others
