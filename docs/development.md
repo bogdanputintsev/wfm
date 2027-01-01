@@ -13,6 +13,18 @@ Every decision follows the four principles of `vision.md` (section 2):
 
 The architecture documents (`docs/architecture/`) decide how things behave, and `docs/ui/` how they look. When code and docs disagree, fix the code, or update the doc line when the change was on purpose.
 
+## Every part is isolated
+
+Holds for every kind of part: AI and host connectors, modules, panels, services, blocks, shells, themes, languages and packages (`architecture/06-modules-and-folders.md`).
+
+- **Adding a part means adding its folder, never editing the common code.** The same goes for changing, replacing or removing one.
+- Everything that is special about a part lives in that part: its names, commands, texts, defaults, checks and workarounds.
+- The common code knows only the contract. It never names a part or asks which one it has (`if ai == "claude"`); it asks what the part can do, and the part answers.
+- Parts never reach into each other or into the app's inner code; they use the contract.
+- When a part needs something the contract lacks, extend the contract for all parts of that kind, never with a special case for one.
+- The user's choice of a default part is a setting, so a default may name a part.
+- Each kind of part has a test that adds a made-up one without touching the common code.
+
 ## Less code
 
 - Every line costs money: to write, to read, to keep. The best change is the smallest one that works.

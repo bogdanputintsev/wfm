@@ -105,9 +105,12 @@
       background: ANSWERED,
       commands: ANSWERED,
       files: ANSWERED,
+      refused: ANSWERED,
+      restart: ANSWERED,
       command: ASKS,
       questions: ASKS,
       plan: ASKS,
+      "codex-plan": ASKS,
       limit: { detail: "Paused until 15:40", state: "needs-you", stateLabel: "Needs you" }
     };
 
@@ -204,6 +207,12 @@
       </ol>
       <p>Only <code>Importer.cpp</code>, <code>ImportDialog.cpp</code> and the tests change.</p>`;
 
+    const BACKGROUND = ANSWER.concat([
+      { sent: "Start the dev server, I want to look at it." },
+      { command: SERVER_COMMAND, state: "running", stateLabel: "Runs in the background", lines: ["ready on http://localhost:5173"] },
+      { say: html`<p>The dev server runs on <code>http://localhost:5173</code>. It keeps running until you stop it.</p>` }
+    ]);
+
     const WORKFLOW_ROW = { work: "Runs Fix a bug", state: "running", stateLabel: "Running", href: "task.html", time: "Fix, Try it yourself, then Diff" };
     const LEAD_ROW = { work: "Leads the work", state: "running", stateLabel: "Running", href: "task.html?state=lead", time: "Measure, then Speed up" };
 
@@ -217,11 +226,12 @@
       command: FIX.concat([{ command: "Scripts/RunTests.bat Importer", state: "needs-you", stateLabel: "Waits for your answer" }]),
       questions: QUESTION,
       plan: QUESTION.concat([{ say: PLAN_TEXT }]),
-      background: ANSWER.concat([
-        { sent: "Start the dev server, I want to look at it." },
-        { command: SERVER_COMMAND, state: "running", stateLabel: "Runs in the background", lines: ["ready on http://localhost:5173"] },
-        { say: html`<p>The dev server runs on <code>http://localhost:5173</code>. It keeps running until you stop it.</p>` }
-      ]),
+      "codex-plan": QUESTION.concat([{ say: PLAN_TEXT }]),
+      commands: ANSWER,
+      files: ANSWER,
+      refused: ANSWER,
+      background: BACKGROUND,
+      restart: BACKGROUND,
       limit: FIX.concat([{ html: LIMIT_CARD }]),
       codex: FIX.concat([
         { mark: "Codex goes on from here", body: HANDED_OVER },
@@ -273,18 +283,27 @@
       },
       plan: {
         questions: [{
-          title: "Start with this plan?",
+          title: "Would you like to proceed?",
           options: [
-            { label: "Yes, and accept edits", detail: "Edits files without asking, asks before commands" },
-            { label: "Yes, and ask before each edit" },
+            { label: "Yes, and use auto mode", detail: "Claude's own reviewer decides, and asks you only when it isn't sure" },
+            { label: "Yes, manually approve edits" },
             { label: "No, keep planning", write: "What should change in the plan?" }
+          ]
+        }]
+      },
+      "codex-plan": {
+        questions: [{
+          title: "Implement this plan?",
+          options: [
+            { label: "Yes, implement this plan", detail: "Switch to Default and start coding" },
+            { label: "No, stay in Plan mode", write: "What should change in the plan?" }
           ]
         }]
       }
     };
 
     /** After an answer the chat goes on in this state. */
-    const AFTER_ANSWER = { command: "answered", questions: "", plan: "" };
+    const AFTER_ANSWER = { command: "answered", questions: "", plan: "", "codex-plan": "codex" };
 
     // --- the message box ---
 
@@ -305,7 +324,8 @@
 
     const TYPED = {
       commands: { text: "/", suggestions: { items: COMMANDS } },
-      files: { text: "Look at @impo", suggestions: { items: FILES } }
+      files: { text: "Look at @impo", suggestions: { items: FILES } },
+      refused: { text: "/theme", problem: "/theme works only in Claude Code's own terminal." }
     };
 
     const WORKING_STATES = ["", "codex", "offer", "lead"];
@@ -323,7 +343,7 @@
           mock.chat.projectChoice(PROJECTS),
           mock.chat.modelChoice(isCodex ? "Codex" : "Opus"),
           mock.chat.effortChoice,
-          mock.chat.modeChoice(stateId === "plan" ? "Plan" : "Ask first")
+          isCodex ? mock.chat.modeChoice("codex", "Default") : mock.chat.modeChoice("claude", "Manual")
         ],
         hint: "/ for commands, @ for files",
         facts: isCodex ? "4% of context used" : "38% of context used",
@@ -346,7 +366,7 @@
       }
       const workBar = {
         todo: stateId === "" ? TODO : null,
-        running: stateId === "background" ? [{ text: SERVER_COMMAND, time: "12 min" }] : []
+        running: LOGS[stateId] === BACKGROUND ? [{ text: SERVER_COMMAND, time: "12 min" }] : []
       };
 
       return html`${ui.use("work-bar", workBar)}${messageBox(stateId)}`;
@@ -380,6 +400,12 @@
 
     ui.page(chatPage);
 
+    const RESTART_QUESTION = {
+      title: "Add ShaderLab and stop npm run dev?",
+      text: "Claude has to start again to work on other projects. The chat goes on, but the command it left running ends.",
+      buttons: [{ label: "Cancel", look: "ghost" }, { label: "Stop it and add ShaderLab", look: "primary" }]
+    };
+
     // The conversation opens at its newest end.
     function onDraw() {
       const log = document.querySelector("[data-log]");
@@ -390,6 +416,9 @@
       if (input) {
         input.focus({ preventScroll: true });
         input.setSelectionRange(input.value.length, input.value.length);
+      }
+      if (shownState === "restart") {
+        ui.showDialog(RESTART_QUESTION);
       }
     }
 

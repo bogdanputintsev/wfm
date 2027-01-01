@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 EVENTS_FILE_NAME = "events.jsonl"
 KEPT_OUTPUT_CHARACTERS = 100_000
-NOT_KEPT_EVENTS = ("textPart", "background", "stopping")
+NOT_KEPT_EVENTS = ("textPart", "background", "stopping", "mode")
 TELL_AFTER_SECONDS = 0.15
 """Text comes in small pieces; the pages hear about several of them at once."""
 
@@ -99,7 +99,7 @@ def _with_cut_output(event: dict) -> dict:
     return event
 
 
-def _answers_text(event: dict, question: dict) -> str:
+def answers_text(event: dict, question: dict) -> str:
     """What the user said to a question, as a message of theirs."""
     if event.get("why"):
         return event["why"]
@@ -199,6 +199,22 @@ class ChatLog:
         else:
             self._add_item(SENT, text=event["text"])
 
+    def _on_handedOver(self, event: dict) -> None:
+        """Another AI goes on. What it gets is missing when it knows everything already."""
+        self._add_item(MARK, mark="handedOver", ai=event["ai"], fromAi=event["from"], messages=event.get("messages"),
+                       files=event.get("files"), isCut=event.get("isCut"))
+        self.todo = []
+        self.usage = {}
+
+    def _on_projectsChanged(self, event: dict) -> None:
+        self._add_item(MARK, mark="projectsChanged", names=event["names"])
+
+    def _on_modeRefused(self, event: dict) -> None:
+        self._add_item(MARK, mark="modeRefused", ai=event["ai"], mode=event["mode"])
+
+    def _on_modeWaits(self, event: dict) -> None:
+        self._add_item(MARK, mark="modeWaits", ai=event["ai"], mode=event["mode"])
+
     def _on_turnStarted(self, event: dict) -> None:
         self.working_since = self.working_since or event.get("at")
 
@@ -297,7 +313,7 @@ class ChatLog:
     def _on_answer(self, event: dict) -> None:
         question = self._questions.pop(event.get("id"), {})
         self._set_asked_state(question, RUNNING)
-        said = _answers_text(event, question)
+        said = answers_text(event, question)
         if said:
             self._add_item(SENT, text=said)
 
@@ -340,7 +356,8 @@ class ChatLog:
         """The user stopped the answer."""
         self._end_work()
         self._stop_unfinished()
-        self._add_item(MARK, mark="stopped")
+        if not self._items or self._items[-1].get("mark") != "stopped":
+            self._add_item(MARK, mark="stopped")
 
     def _on_ended(self, event: dict) -> None:
         """The AI's program has ended, and everything it left running with it."""

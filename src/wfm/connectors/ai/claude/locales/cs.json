@@ -1,0 +1,15 @@
+{
+  "permissions.follow": "Jako Claude Code ve vašem terminálu, s vašimi pravidly",
+  "permissions.ask": "Zeptá se vás, než změní soubory nebo spustí příkazy, kromě toho, co povolují vaše pravidla",
+  "permissions.auto": "Rozhoduje kontrolor samotného Claude a zeptá se vás, jen když si není jistý",
+  "mode.manual": "Ptá se před úpravami a příkazy",
+  "mode.acceptEdits": "Soubory upravuje volně, ptá se před příkazy",
+  "mode.plan": "Jen čte a pak vám ukáže plán",
+  "mode.auto": "Rozhoduje kontrolor Claude, ptá se při nejistotě",
+  "plan.title": "Chcete pokračovat?",
+  "plan.auto": "Ano, a použít režim Auto",
+  "plan.acceptEdits": "Ano, a úpravy schvalovat automaticky",
+  "plan.manual": "Ano, úpravy budu schvalovat ručně",
+  "plan.keepPlanning": "Ne, plánovat dál",
+  "command.onlyInTerminal": "{command} funguje jen ve vlastním terminálu Claude Code."
+}

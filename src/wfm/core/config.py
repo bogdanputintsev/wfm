@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from wfm.core import events, paths, storage, texts
-from wfm.core.ai import PERMISSION_MODES
-from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
+from wfm.core.ai import FOLLOW_AI
+from wfm.core.connectors import AIS, HOST_NAMES, NO_HOST
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,6 @@ NOTE_PREFIX = "_"
 LOWEST_PORT = 1
 HIGHEST_PORT = 65535
 THEMES = ("dark", "light", "system")
-AIS = tuple(AI_NAMES)
 HOSTS = (*HOST_NAMES, NO_HOST)
 
 NO_NOTIFICATIONS = "none"
@@ -31,16 +30,16 @@ NOTICE_SETTINGS = {events.ASKS: "notifyAsks", events.FINISHED: "notifyFinished",
                    events.PAUSED: "notifyFailed"}
 """The setting that turns each kind of browser notification on or off."""
 NOTICE_KEYS = tuple(dict.fromkeys(NOTICE_SETTINGS.values()))
-AI_ON_KEYS = tuple(f"{ai}.on" for ai in AIS)
-ON_OFF_KEYS = (*NOTICE_KEYS, *AI_ON_KEYS)
-AI_NAME_KEYS = tuple(f"{ai}.{name}" for ai in AIS for name in ("model", "effort"))
+ON_KEY = "on"
+PERMISSIONS_KEY = "permissions"
+AI_NAME_KEYS = ("model", "effort")
 """A model or an effort as the AI names it; without one the AI uses its own default."""
-AI_PERMISSION_KEYS = tuple(f"{ai}.permissions" for ai in AIS)
+AI_KEYS = (ON_KEY, PERMISSIONS_KEY, *AI_NAME_KEYS)
+"""What can be set for each AI, for example "<ai>.model"."""
 AI_OWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}")
 """It goes on the AI's command line, so it can't begin like an option."""
 
-USER_KEYS = ("port", "theme", "language", "aiLanguage", "ai", *ON_OFF_KEYS, *AI_NAME_KEYS, *AI_PERMISSION_KEYS)
-"""What the user layer may set."""
+GENERAL_KEYS = ("port", "theme", "language", "aiLanguage", "ai", *NOTICE_KEYS)
 PROJECT_KEYS = ("ai", "host", "notifications")
 """What a project's local layer may set: "ai" may differ from all projects, "host" exists only per project, and
 "notifications" turns them all off."""
@@ -63,19 +62,44 @@ class FileProblem:
     allowed: str
 
 
+def user_keys() -> tuple[str, ...]:
+    """What the user layer may set."""
+    return (*GENERAL_KEYS, *(f"{ai}.{name}" for ai in AIS for name in AI_KEYS))
+
+
+def ai_of_key(key: str) -> tuple[str | None, str]:
+    """The AI and the name of a setting of one AI ("<ai>.model"); None for any other setting."""
+    ai, _, name = key.rpartition(".")
+
+    return (ai, name) if ai in AIS and name in AI_KEYS else (None, key)
+
+
+def is_ai_name_key(key: str) -> bool:
+    ai, name = ai_of_key(key)
+
+    return ai is not None and name in AI_NAME_KEYS
+
+
+def _is_on_off_key(key: str) -> bool:
+    ai, name = ai_of_key(key)
+
+    return key in NOTICE_KEYS or ai is not None and name == ON_KEY
+
+
 def _allowed_values(key: str) -> tuple | None:
+    ai, name = ai_of_key(key)
+    if ai and name == PERMISSIONS_KEY:
+        return AIS[ai].permissions
     if key == "theme":
         return THEMES
     if key in ("language", "aiLanguage"):
         return tuple(texts.available_languages())
     if key == "ai":
-        return AIS
+        return tuple(AIS)
     if key == "host":
         return HOSTS
     if key == "notifications":
         return (NO_NOTIFICATIONS,)
-    if key in AI_PERMISSION_KEYS:
-        return PERMISSION_MODES
 
     return None
 
@@ -88,9 +112,9 @@ def allowed_text(key: str) -> str:
     """What a setting allows, for a problem line: "dark, light, system" or "1-65535"."""
     if key == "port":
         return f"{LOWEST_PORT}-{HIGHEST_PORT}"
-    if key in ON_OFF_KEYS:
+    if _is_on_off_key(key):
         return "true, false"
-    if key in AI_NAME_KEYS:
+    if is_ai_name_key(key):
         return "a name the AI knows"
 
     return ", ".join(_allowed_values(key) or ())
@@ -100,9 +124,9 @@ def is_allowed(key: str, value) -> bool:
     if key == "port":
         is_number = isinstance(value, int) and not isinstance(value, bool)
         return is_number and LOWEST_PORT <= value <= HIGHEST_PORT
-    if key in ON_OFF_KEYS:
+    if _is_on_off_key(key):
         return isinstance(value, bool)
-    if key in AI_NAME_KEYS:
+    if is_ai_name_key(key):
         return is_ai_own_name(value)
 
     allowed = _allowed_values(key)
@@ -156,16 +180,23 @@ class Config:
     def __init__(self, builtin_file: Path | None = None):
         self._builtin_file = builtin_file or paths.builtin_settings_file()
         self._lock = threading.Lock()
-        builtin, problems = _read_layer(self._builtin_file, USER_KEYS)
+        builtin, problems = _read_layer(self._builtin_file, user_keys())
         if problems:
             raise SettingsError(self._builtin_file, f"wfm's own {self._builtin_file} is broken: {problems}")
         self._builtin = builtin
 
+    def _builtin_value(self, key: str):
+        """An AI needs no defaults in wfm's file: only the default AI is on, and each one follows its own permissions."""
+        ai, name = ai_of_key(key)
+        default_of_ais = {ON_KEY: ai == self._builtin.get("ai"), PERMISSIONS_KEY: FOLLOW_AI} if ai else {}
+
+        return self._builtin.get(key, default_of_ais.get(name))
+
     def user_value(self, key: str):
         """The value for all projects: the user's own, or else the built-in one."""
-        user, _ = _read_layer(paths.user_settings_file(), USER_KEYS)
+        user, _ = _read_layer(paths.user_settings_file(), user_keys())
 
-        return user.get(key, self._builtin.get(key))
+        return user[key] if key in user else self._builtin_value(key)
 
     def local_value(self, project_id: str, key: str):
         """What the project's own layer says, None when it says nothing."""
@@ -206,14 +237,14 @@ class Config:
 
     def problems(self, project_ids: list[str]) -> list[FileProblem]:
         """What is wrong in the user's settings file and in the projects' own ones."""
-        _, problems = _read_layer(paths.user_settings_file(), USER_KEYS)
+        _, problems = _read_layer(paths.user_settings_file(), user_keys())
         for project_id in project_ids:
             problems += _read_layer(paths.local_settings_file(project_id), PROJECT_KEYS)[1]
 
         return problems
 
     def set_user(self, key: str, value) -> None:
-        self._change(paths.user_settings_file(), USER_KEYS, key, value)
+        self._change(paths.user_settings_file(), user_keys(), key, value)
 
     def set_local(self, project_id: str, key: str, value) -> None:
         """Saves the project's own value; None removes it, so the value for all projects applies again."""

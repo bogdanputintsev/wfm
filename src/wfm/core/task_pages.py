@@ -2,25 +2,23 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from wfm import __version__
-from wfm.core import ai, parts, paths, shell, tasks, urls
+from wfm.core import ai, chat_controls, handover, parts, paths, shell, tasks, urls
+from wfm.core.agents import has_unread
 from wfm.core.ai import Answer, Question
-from wfm.core.api import ApiError, text_value
+from wfm.core.api import ApiError, saved_task_change, text_value
 from wfm.core.chat_page import OWN_WORDS_FIELD, PICKED_FIELD, STOP_ACTION, chat_changes, chat_part, chat_parts
-from wfm.core.connectors import AI_NAMES
-from wfm.core.health import AI_LOGIN_COMMANDS
+from wfm.core.connectors import AIS, ai_name
+from wfm.core.suggestions import refuse_impossible_command
 from wfm.core.tasks import Task
 from wfm.core.texts import text
 
 if TYPE_CHECKING:
     from wfm.core.app import App
-
-log = logging.getLogger(__name__)
 
 TASK_CRUMB = "wfm.shells.default.task-crumb"
 REQUEST = "wfm.shells.default.request"
@@ -158,45 +156,41 @@ def _continue_label(task: Task) -> tuple[str, str]:
 
 def _why_it_waits(task: Task) -> str:
     step = task.step
-    ai_name = AI_NAMES[task.choice.ai]
+    name = ai_name(task.choice.ai)
     if step.reason == ai.LIMIT and step.resumes_at:
-        return text("task.reason.limitUntil", ai=ai_name, time=datetime.fromtimestamp(step.resumes_at).strftime(TIME_FORMAT))
+        return text("task.reason.limitUntil", ai=name, time=datetime.fromtimestamp(step.resumes_at).strftime(TIME_FORMAT))
     if step.reason in ai.REASONS:
-        return text(f"task.reason.{step.reason}", ai=ai_name)
+        return text(f"task.reason.{step.reason}", ai=name)
 
     return step.text or text(f"task.request.{task.state}")
 
 
-def _problem(task: Task) -> dict | None:
+def _problem(app: App, task: Task) -> dict | None:
     """An error, a pause, or work that was interrupted, with the button that goes on."""
     if task.is_closed or task.state not in PROBLEM_STATES:
         return None
     key, icon = _continue_label(task)
     details = _details(task)
+    connector = AIS.get(task.choice.ai)
+    others = chat_controls.continue_with_buttons(app, task) if task.step.reason == ai.LIMIT else []
 
     return {
         "template": REQUEST,
         "title": text(f"task.state.{task.state}"),
         "text": _why_it_waits(task),
-        "body": parts.command(AI_LOGIN_COMMANDS[task.choice.ai]) if task.step.reason == ai.LOGIN else None,
+        "body": parts.command(connector.login_command) if connector and task.step.reason == ai.LOGIN else None,
         "details": details,
         "detailsLabel": text("task.details"),
         "copy": parts.button(text("task.copyDetails"), icon="copy", small=True, look="ghost", hook=parts.COPY_HOOK,
                              tip=text("task.copyDetailsTip")) if details else None,
         "copiedTip": text("command.copied"),
         "copyFailedTip": text("command.copyFailed"),
-        "buttons": parts.button_row([_task_button(task, key, icon, CONTINUE_ACTION, look="primary")]),
+        "buttons": parts.button_row([_task_button(task, key, icon, CONTINUE_ACTION, look="primary"), *others]),
     }
 
 
 def _state_key(task: Task) -> str:
     return "task.group.closed" if task.is_closed else f"task.state.{task.state}"
-
-
-def _ai_tag(task: Task) -> dict:
-    choice = task.choice
-
-    return parts.tag(" · ".join(part for part in (AI_NAMES[choice.ai], choice.model, choice.effort) if part))
 
 
 def _actions(app: App, task: Task) -> dict:
@@ -233,7 +227,7 @@ def _crumb(app: App, task: Task) -> dict:
 
 def task_parts(app: App, task: Task) -> dict:
     return {**side_list_part(app, task), CRUMB_PART: _crumb(app, task), ACTIONS_PART: _actions(app, task),
-            **chat_parts(app, task, _problem(task))}
+            **chat_parts(app, task, _problem(app, task))}
 
 
 def side_list(app: App) -> dict:
@@ -243,15 +237,13 @@ def side_list(app: App) -> dict:
 def task_page(app: App, task: Task) -> dict:
     live_parts = {name: parts.live(name, part) for name, part in task_parts(app, task).items()}
 
-    chat = chat_part(app, task, live_parts, [*_project_tags(app, task), _ai_tag(task)])
-
-    return shell.frame(chat, live_parts[SIDE_LIST_PART], [shell.part_crumb(live_parts[CRUMB_PART])],
+    return shell.frame(chat_part(app, task, live_parts), live_parts[SIDE_LIST_PART], [shell.part_crumb(live_parts[CRUMB_PART])],
                        live_parts[ACTIONS_PART])
 
 
 def changes(app: App, data: dict) -> dict:
     """What changed in an open chat (`chat_page.chat_changes`)."""
-    return chat_changes(app, data, lambda task: {ACTIONS_PART: _actions(app, task), **chat_parts(app, task, _problem(task))})
+    return chat_changes(app, data, lambda task: {ACTIONS_PART: _actions(app, task), **chat_parts(app, task, _problem(app, task))})
 
 
 def closed_page(app: App) -> dict:
@@ -259,19 +251,6 @@ def closed_page(app: App) -> dict:
     main = shell.column(header, [parts.live(CLOSED_PART, closed_part(app)[CLOSED_PART])])
 
     return shell.frame(main, side_list(app), [shell.crumb(text("task.closedTitle"))])
-
-
-def _change(change: Callable[[], bool | None]) -> dict:
-    """Runs what a button asked for; the page then asks for its live parts, which show the result."""
-    try:
-        worked = change()
-    except OSError as error:
-        log.error("A task couldn't be changed: %s", error)
-        raise ApiError(HTTPStatus.CONFLICT, text("task.notSaved")) from None
-    if worked is False:
-        raise ApiError(HTTPStatus.CONFLICT, text("task.changedMeanwhile"))
-
-    return {}
 
 
 def _picked_answers(question: Question, data: dict) -> dict[str, list[str]]:
@@ -302,7 +281,7 @@ def answer_question(app: App, data: dict) -> dict:
     why = text_value(data, "why").strip() if question.can_say_why else ""
     answer = Answer(choice, why, _picked_answers(question, data))
 
-    return _change(lambda: app.tasks.answer(task_id, question.id, answer))
+    return saved_task_change(lambda: app.tasks.answer(task_id, question.id, answer))
 
 
 def say(app: App, data: dict) -> dict:
@@ -310,15 +289,28 @@ def say(app: App, data: dict) -> dict:
     task_id, message = text_value(data, "task"), text_value(data, "text").strip()
     if not message:
         raise ApiError(HTTPStatus.BAD_REQUEST, text("chat.textMissing"))
+    task = app.tasks.find(task_id)
+    if task and task.choice.ai in AIS:
+        refuse_impossible_command(task.choice.ai, message, chat_controls.info_of(app, task), task.is_active,
+                                  _why_no_command(app, task))
 
-    return _change(lambda: app.tasks.say(task_id, message))
+    return saved_task_change(lambda: app.tasks.say(task_id, message))
+
+
+def _why_no_command(app: App, task: Task) -> str | None:
+    """A command works only alone, not when the AI has to read something else with it."""
+    events = app.chats.of(task.id).events()
+    if task.handover_from is not None and handover.of(events, task.handover_from):
+        return "chat.commandTooEarly"
+
+    return "chat.commandAfterUnread" if not app.tasks.has_open_run(task.id) and has_unread(events) else None
 
 
 def stop_background(app: App, data: dict) -> dict:
     """Stops a command the AI left running. One that has ended by itself meanwhile is fine too."""
     task_id, item_id = text_value(data, "task"), text_value(data, "item")
     if app.tasks.find(task_id) and item_id in [item["id"] for item in app.chats.of(task_id).background]:
-        return _change(lambda: app.tasks.stop_background(task_id, item_id))
+        return saved_task_change(lambda: app.tasks.stop_background(task_id, item_id))
 
     return {}
 
@@ -326,26 +318,26 @@ def stop_background(app: App, data: dict) -> dict:
 def continue_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
-    return _change(lambda: app.tasks.resume(task_id))
+    return saved_task_change(lambda: app.tasks.resume(task_id))
 
 
 def stop_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
-    return _change(lambda: app.tasks.stop(task_id))
+    return saved_task_change(lambda: app.tasks.stop(task_id))
 
 
 def close_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
-    return _change(lambda: app.tasks.close(task_id))
+    return saved_task_change(lambda: app.tasks.close(task_id))
 
 
 def delete_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
     try:
-        return _change(lambda: app.tasks.delete(task_id))
+        return saved_task_change(lambda: app.tasks.delete(task_id))
     finally:
         _forget_deleted(app)
 
@@ -356,6 +348,6 @@ def _forget_deleted(app: App) -> None:
 
 def delete_closed_tasks(app: App, data: dict) -> dict:
     try:
-        return _change(app.tasks.delete_closed)
+        return saved_task_change(app.tasks.delete_closed)
     finally:
         _forget_deleted(app)

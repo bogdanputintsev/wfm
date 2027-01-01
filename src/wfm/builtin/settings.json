@@ -5,10 +5,6 @@
   "language": "en",
   "aiLanguage": "en",
   "ai": "claude",
-  "claude.on": true,
-  "claude.permissions": "follow",
-  "codex.on": false,
-  "codex.permissions": "follow",
   "notifyAsks": true,
   "notifyFinished": true,
   "notifyFailed": true

@@ -3,20 +3,20 @@ and can wfm read its own files. Every problem comes with the exact fix."""
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
-from wfm.core import agents, git, paths, processes, storage, urls
-from wfm.core.ai import AiInfo, Model
+from wfm.core import agents, git, processes, urls
+from wfm.core.ai import AiInfo
+from wfm.core.ai_infos import AiInfos
 from wfm.core.config import Config
-from wfm.core.connectors import AI_NAMES, HOST_NAMES, HOST_PROGRAMS, NO_HOST
+from wfm.core.connectors import AIS, HOST_NAMES, HOST_PROGRAMS, NO_HOST, ai_text_key
 from wfm.core.process_tree import ProgramMissing
 from wfm.core.projects import Project, ProjectList
 from wfm.core.tasks import Tasks
@@ -27,13 +27,10 @@ CLI_TIMEOUT_SECONDS = 20
 ANSWER_MAX_AGE_SECONDS = 5 * 60
 INFO_SHOWN_WAIT_SECONDS = 5
 """How long a page waits for what an AI can do; without it the page offers only the AI's defaults."""
-AI_INFO_FILE_NAME = "ai-info.json"
 OK = "ok"
 ERROR = "error"
 INFO = "info"
 
-AI_LOGIN_COMMANDS = {"claude": "claude auth login", "codex": "codex login"}
-CODEX_SANDBOX_GUIDE = "https://learn.chatgpt.com/docs/windows/windows-sandbox"
 AZURE_GIT_LOGIN_FIX = "git config --global credential.azreposCredentialType oauth"
 
 
@@ -64,31 +61,21 @@ def check_git() -> Check:
     return Check("git", OK, "health.git.ok")
 
 
-def _is_claude_logged_in(result: processes.Result) -> bool | None:
-    """Reads only "loggedIn" from `claude auth status`; the rest of its answer (the account) is never kept."""
-    try:
-        logged_in = json.loads(result.output).get("loggedIn")
-    except (ValueError, AttributeError):
-        return None
-
-    return logged_in if isinstance(logged_in, bool) else None
-
-
 def check_ai(ai: str) -> Check:
-    name = AI_NAMES[ai]
-    status_command = ["claude", "auth", "status"] if ai == "claude" else ["codex", "login", "status"]
+    connector = AIS[ai]
+    name, status_command = connector.name, list(connector.login_status_command)
     result = processes.run(status_command, Path.home(), CLI_TIMEOUT_SECONDS)
     if result is None:
         return Check(name, ERROR, "health.ai.missing")
     if result.timed_out or result.could_not_start:
         return _no_answer(name, result, status_command)
 
-    logged_in = _is_claude_logged_in(result) if ai == "claude" else result.worked
+    logged_in = connector.is_logged_in(result)
     if logged_in is None:
         log.warning("%s didn't say whether it is logged in (exit code %s)", name, result.exit_code)
         return Check(name, ERROR, "health.ai.unknown", command=" ".join(status_command))
     if not logged_in:
-        return Check(name, ERROR, "health.ai.notLoggedIn", command=AI_LOGIN_COMMANDS[ai])
+        return Check(name, ERROR, "health.ai.notLoggedIn", command=connector.login_command)
 
     return Check(name, OK, "health.ai.ok")
 
@@ -102,25 +89,6 @@ def read_ai_info(ai: str) -> AiInfo | None:
     except OSError as error:
         log.warning("%s", error)
         return None
-
-
-def _saved_ai_infos() -> dict[str, AiInfo]:
-    """What each AI said about itself last time, so a page doesn't have to wait for it."""
-    info_file = paths.data_folder() / AI_INFO_FILE_NAME
-    try:
-        saved = storage.read_json(info_file)
-        return {
-            ai: AiInfo(
-                tuple(Model(model["id"], model["name"], model["detail"], tuple(model["efforts"])) for model in info["models"]),
-                tuple(info["default_efforts"]), tuple((name, detail) for name, detail in info["commands"]),
-                info["needs_sandbox"] is True)
-            for ai, info in saved.items()
-        }
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        log.error("%s can't be used (%s); the AIs are asked again", info_file, error)
-        return {}
 
 
 def _no_answer(subject: str, result: processes.Result, command: list[str]) -> Check:
@@ -187,15 +155,15 @@ class HealthCheck:
     answer is shown while a new one runs, so only the very first page waits. Check again forgets the answers.
     on_change is called when a check has an answer."""
 
-    def __init__(self, config: Config, projects: ProjectList, tasks: Tasks, on_change: Callable[[], None] = lambda: None):
+    def __init__(self, config: Config, projects: ProjectList, tasks: Tasks, infos: AiInfos,
+                 on_change: Callable[[], None] = lambda: None):
         self._on_change = on_change
         self._config = config
         self._projects = projects
         self._tasks = tasks
         self._lock = threading.Lock()
         self._answers: dict[tuple, KeptAnswer] = {}
-        self._infos_lock = threading.Lock()
-        self._infos = _saved_ai_infos()
+        self._infos = infos
 
     def report(self) -> list[Check]:
         """Every check of the whole app: git, each AI that is on, each project's host, and wfm's own files."""
@@ -230,7 +198,7 @@ class HealthCheck:
         projects, hosts, ais = self._projects.all(), self._hosts(), self._config.ais_on()
         checks = [self.git()] if self._start_git().done() else []
         checks += [self.ai(ai) for ai in ais if self._start_ai(ai).done()]
-        checks += [self._sandbox(ai) for ai in ais]
+        checks += [note for ai in ais for note in self._notes(ai)]
         for project in projects:
             host = hosts[project.id]
             is_running = host in HOST_PROGRAMS and not project.is_missing and not self._start_host(project, host).done()
@@ -258,39 +226,36 @@ class HealthCheck:
     def ai_info(self, ai: str) -> AiInfo:
         """What the AI can do; while it doesn't say, what it said last time."""
         try:
-            return self._start_info(ai).result(INFO_SHOWN_WAIT_SECONDS) or self._infos.get(ai, AiInfo())
+            self._start_info(ai).result(INFO_SHOWN_WAIT_SECONDS)
         except FutureTimeout:
-            log.warning("%s hasn't said yet what it can do", AI_NAMES[ai])
-            return self._infos.get(ai, AiInfo())
+            log.warning("%s hasn't said yet what it can do", AIS[ai].name)
+
+        return self._infos.general(ai)
 
     def known_ai_info(self, ai: str) -> AiInfo:
         """The same without waiting."""
-        answer = self._start_info(ai)
-        info = answer.result() if answer.done() else None
+        self._start_info(ai)
 
-        return info or self._infos.get(ai, AiInfo())
+        return self._infos.general(ai)
+
+    def is_ai_ready(self, ai: str) -> bool:
+        """It is on and logged in, as far as wfm knows without waiting."""
+        if ai not in self._config.ais_on():
+            return False
+        check = self._start_ai(ai)
+
+        return check.done() and check.result().ok
 
     def _read_and_keep_info(self, ai: str) -> AiInfo | None:
         info = read_ai_info(ai)
-        if not info:
-            return None
-        with self._infos_lock:
-            if self._infos.get(ai) == info:
-                return info
-            self._infos[ai] = info
-            try:
-                storage.write_json_atomic(paths.data_folder() / AI_INFO_FILE_NAME,
-                                          {name: asdict(known) for name, known in self._infos.items()})
-            except OSError as error:
-                log.error("What the AIs can do couldn't be saved: %s", error)
+        if info:
+            self._infos.keep_general(ai, info)
 
         return info
 
-    def _sandbox(self, ai: str) -> Check | None:
-        if not self.known_ai_info(ai).needs_sandbox:
-            return None
-
-        return Check(AI_NAMES[ai], INFO, "health.ai.noSandbox", {"guide": CODEX_SANDBOX_GUIDE})
+    def _notes(self, ai: str) -> list[Check]:
+        """What the AI itself wants the user to know about this computer."""
+        return [Check(AIS[ai].name, INFO, ai_text_key(ai, note)) for note in self.known_ai_info(ai).notes]
 
     def host(self, project: Project, host: str | None, subject: str) -> Check | None:
         """The project's host line: None when it has no host on purpose (local only or not supported)."""
@@ -317,10 +282,10 @@ class HealthCheck:
         log.info("Check again%s", f" for {project.name}" if project else "")
 
     def _start_ai(self, ai: str) -> Future:
-        return self._answer(("ai", ai), AI_NAMES[ai], lambda: check_ai(ai))
+        return self._answer(("ai", ai), AIS[ai].name, lambda: check_ai(ai))
 
     def _start_info(self, ai: str) -> Future:
-        return self._answer(("info", ai), AI_NAMES[ai], lambda: self._read_and_keep_info(ai), on_crash=None)
+        return self._answer(("info", ai), AIS[ai].name, lambda: self._read_and_keep_info(ai), on_crash=None)
 
     def _start_host(self, project: Project, host: str) -> Future:
         key = ("host", host, str(project.folder))

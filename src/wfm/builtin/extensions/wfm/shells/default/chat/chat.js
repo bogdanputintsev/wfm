@@ -11,7 +11,7 @@
   const TRY_AGAIN_MS = 2000;
   const SECONDS_IN_MINUTE = 60;
   const MINUTES_IN_HOUR = 60;
-  const OPEN_MENU = ".dropdown.is-open, dialog[open]";
+  const OPEN_MENU = ".dropdown.is-open, dialog[open], [data-hook='suggestions'] > *";
 
   function timeText(times, since) {
     const seconds = Math.max(0, Math.floor(Date.now() / 1000 - since));
@@ -34,6 +34,7 @@
     let revision = data.revision;
     let first = data.first;
     let isAtEnd = true;
+    let lastTop = 0;
     let isAsking = false;
     let isAskingWanted = false;
     let isLoadingOlder = false;
@@ -138,8 +139,12 @@
       }
     }
 
+    /** Only a move up leaves the end: an entry may also have grown since the last move down. */
     function onScroll() {
-      isAtEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR_END_PX;
+      const isNearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR_END_PX;
+      const hasMovedUp = scroll.scrollTop < lastTop;
+      isAtEnd = isNearEnd || (isAtEnd && !hasMovedUp);
+      lastTop = scroll.scrollTop;
       jump.hidden = isAtEnd;
       if (scroll.scrollTop < LOAD_OLDER_PX) {
         loadOlder();

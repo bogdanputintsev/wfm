@@ -1,0 +1,15 @@
+{
+  "permissions.follow": "Jako Codex ve vašem terminálu, s vaším nastavením",
+  "permissions.ask": "Zeptá se vás před každým příkazem, o kterém Codex neví, že je bezpečný",
+  "permissions.auto": "Rozhoduje kontrolor samotného Codexu. V našem testu schválil rizikový příkaz, který něco stáhl a spustil, protože o to úkol žádal.",
+  "mode.default": "Pracuje podle nastavení Codexu",
+  "mode.plan": "Jen čte a pak vám ukáže plán",
+  "plan.title": "Provést tento plán?",
+  "plan.implement": "Ano, provést tento plán",
+  "plan.implementDetail": "Přepne na Default a začne psát kód",
+  "plan.stay": "Ne, zůstat v režimu Plan",
+  "command.unknown": "Codex nemá příkaz {command}, který by tu fungoval.",
+  "command.noText": "Za {command} nepatří žádný text.",
+  "command.whileWorking": "{command} funguje, až když Codex dokončí odpověď.",
+  "noSandbox": "Jeho sandbox pro Windows není nastavený, takže se Codex ptá před každým příkazem, i když chce jen přečíst soubor, pokud nemá oprávnění na Automaticky. Jak ho nastavit: https://learn.chatgpt.com/docs/windows/windows-sandbox"
+}

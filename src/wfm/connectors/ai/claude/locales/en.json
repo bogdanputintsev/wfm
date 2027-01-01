@@ -1,0 +1,15 @@
+{
+  "permissions.follow": "Like Claude Code in your terminal, with your own rules",
+  "permissions.ask": "Asks you before it changes files or runs commands, except for what your own rules allow",
+  "permissions.auto": "Claude's own reviewer decides, and asks you only when it isn't sure",
+  "mode.manual": "Asks before edits and commands",
+  "mode.acceptEdits": "Edits files freely, asks before commands",
+  "mode.plan": "Only reads, then shows you a plan",
+  "mode.auto": "Claude's reviewer decides, asks when unsure",
+  "plan.title": "Would you like to proceed?",
+  "plan.auto": "Yes, and use auto mode",
+  "plan.acceptEdits": "Yes, auto-accept edits",
+  "plan.manual": "Yes, manually approve edits",
+  "plan.keepPlanning": "No, keep planning",
+  "command.onlyInTerminal": "{command} works only in Claude Code's own terminal."
+}

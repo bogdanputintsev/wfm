@@ -104,8 +104,10 @@ def menu_item(
     action: str | None = None,
     send: dict | None = None,
     confirm: dict | None = None,
+    check: bool | None = None,
 ) -> dict:
-    """One row of a drop-down. value: what the button shows once this row is picked (default: the label).
+    """One row of a drop-down. check: a check box that is on or off, for picking several.
+    value: what the button shows once this row is picked (default: the label).
     pick: what a drop-down with a name sends for this row.
     action: sent to the server when the row is picked, with the send values; confirm: a dialog part asked first."""
     return {
@@ -114,7 +116,6 @@ def menu_item(
         "pick": pick,
         "detail": detail,
         "icon": icon,
-        "current": current,
         "disabled": disabled,
         "ariaDisabled": "true" if disabled else "false",
         "tip": tip,
@@ -122,7 +123,25 @@ def menu_item(
         "action": action,
         "send": send,
         "confirm": confirm,
+        "isItem": True,
+        "role": "menuitem" if check is None else "menuitemcheckbox",
+        "ariaChecked": None if check is None else "true" if check else "false",
+        "current": current or check is True,
     }
+
+
+def menu_heading(label: str) -> dict:
+    """The title of the rows under it."""
+    return {"heading": label}
+
+
+def menu_note(note: str) -> dict:
+    """A quiet line about the rows under it, for example why they can't be picked now."""
+    return {"note": note}
+
+
+def menu_separator() -> dict:
+    return {"separator": True}
 
 
 def dropdown(
@@ -132,14 +151,20 @@ def dropdown(
     width: int = DEFAULT_MENU_WIDTH_PX,
     name: str | None = None,
     end: bool = False,
+    up: bool = False,
+    many: bool = False,
+    picked: str | None = None,
 ) -> dict:
     """A button that opens a menu under it. choose: a pick becomes the current row and shows on the button.
-    end: the menu is aligned to the button's right edge.
-    name: the field an action around it sends, with the current row's pick."""
+    many: the same with check boxes; the button names all that are on, and the last one can't be turned off.
+    end: the menu is aligned to the button's right edge; up: it opens over the button.
+    name: the field an action around it sends, with the current row's pick, or those that are on with spaces between.
+    picked: what the field holds at first, when the order of several matters."""
     opener = dict(button_part, menu=True, menuPopup="menu", menuExpanded="false", hook=DROPDOWN_BUTTON_HOOK)
 
-    return {"template": DROPDOWN, "button": opener, "items": items, "choose": choose, "width": width,
-            "end": end, "name": name, "picked": next((item["pick"] for item in items if item["current"]), "")}
+    return {"template": DROPDOWN, "button": opener, "items": items, "choose": choose, "many": many,
+            "width": width, "end": end, "up": up, "name": name,
+            "picked": next((item["pick"] for item in items if item.get("current")), "") if picked is None else picked}
 
 
 def status(state: str, label: str) -> dict:
@@ -162,26 +187,28 @@ def task_list(groups: list[dict], empty: str) -> dict:
     return {"template": TASK_LIST, "groups": shown_groups, "isEmpty": not shown_groups, "empty": empty}
 
 
-def start_box(placeholder: str, label: str, choices: dict | None, start: dict) -> dict:
-    """Where a task starts: the user's words, the choices (a start_choices part) and the Start button. Enter starts."""
+def start_box(placeholder: str, label: str, choices: dict | None, start: dict, hint: str) -> dict:
+    """Where a task starts: the user's words, the choices (a start_choices part) and the Start button. Enter starts.
+    hint: a muted line under the box."""
     return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "start": start,
-            "chat": None, "rows": "3"}
+            "chat": None, "rows": "3", "hint": hint, "facts": None, "noSuggestions": text("chat.noSuggestions")}
 
 
-def chat_box(placeholder: str, label: str, tags: list[dict], send: dict, stop: dict, hint: str, facts: dict) -> dict:
-    """The message box of a chat. send: {action, data}, sent with what the user wrote as "text". stop and facts are
-    live parts: Stop is there while the AI works, and Send takes its place once something is typed."""
+def chat_box(placeholder: str, label: str, choices: dict, send: dict, stop: dict, hint: str, facts: dict) -> dict:
+    """The message box of a chat. send: {action, data}, sent with what the user wrote as "text". choices, stop and facts
+    are live parts: Stop is there while the AI works, and Send takes its place once something is typed."""
     send_button = button(text("chat.send"), icon="arrow-up", icon_only=True, tip=text("chat.sendTip"), hook="send")
 
-    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": tags, "start": None, "rows": "1",
-            "chat": {"send": send_button, "stop": stop, "hint": hint, "facts": facts},
+    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "start": None, "rows": "1",
+            "chat": {"send": send_button, "stop": stop}, "hint": hint, "facts": facts,
+            "noSuggestions": text("chat.noSuggestions"),
             "sendAction": send["action"], "sendData": send["data"]}
 
 
-def start_choices(choices: list[dict], efforts: list[dict], project_ais: dict[str, str]) -> dict:
-    """The drop-downs of a new task. efforts: one per AI and model, [{ai, part}]; only the picked one's shows.
-    project_ais: what a project starts with, until the user picks an AI."""
-    return {"template": START_CHOICES, "choices": choices, "efforts": efforts, "projectAis": project_ais}
+def start_choices(choices: list[dict], by_ai: list[dict], project_ais: dict[str, str]) -> dict:
+    """The drop-downs of a new task. by_ai: those that depend on the AI and its model, [{picks, part}], with the
+    picks of the AI menu a part belongs to; only the picked one's show. project_ais: what a project starts with, until the user picks an AI."""
+    return {"template": START_CHOICES, "choices": choices, "byAi": by_ai, "projectAis": project_ais}
 
 
 def prose(nodes: list) -> dict:

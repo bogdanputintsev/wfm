@@ -242,7 +242,7 @@ Can a chat on our page behave like the user's own Claude Code or Codex? Claude C
 | Built-in commands as plain messages | work: `/context`, `/cost`, `/usage`, `/model` (shows the list; changing it is `set_model`), `/mcp` (a short summary), `/compact`, `/clear` (a `conversation_reset` event). Answer "isn't available in this environment": `/help`, `/status`, `/memory` | **not run: the model only pretends** ("/compact" got the answer "Compacted." and nothing happened). Built-in commands are separate requests: `thread/compact/start`, `review/start`, `thread/shellCommand`, `thread/fork`, `thread/revert`, `model/list` |
 | Plugins, hooks, MCP servers, the user's CLAUDE.md | all load without `--safe-mode` (the user's 11 MCP servers, plugins, a `SessionStart` hook) | the user's skills and plugins load |
 | The project's rules file | loads, **but not in a folder under the system temp folder**: Claude skips CLAUDE.md there (a test fixture must live in a normal folder) | AGENTS.md of the working folder loads |
-| A second project | `--add-dir`: read and write work; its CLAUDE.md loads only with the environment variable `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `runtimeWorkspaceRoots` on `turn/start`: read and write work (with approval); **its AGENTS.md does not load**, so our code hands it over (`developerInstructions`) |
+| A second project | `--add-dir`: read and write work; its CLAUDE.md loads only with the environment variable `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `runtimeWorkspaceRoots` on `turn/start`: read and write work (with approval); **its AGENTS.md does not load**, so our code hands it over (`additionalContext`, see below) |
 | Permission questions | reach us only with `--permission-prompt-tool stdio`; without it, a write that needs a question is refused (`permission_denied`). A question is a `can_use_tool` control request with the tool, its input, a description and `permission_suggestions` (the terminal's "don't ask again" choices: add a rule, switch to `acceptEdits`). Allow and deny both work | `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` with the command, its folder and the AI's reason; `accept`, `acceptForSession` and `decline` work. Without the Windows sandbox, writing inside the project asked too |
 | The agent asks the user a question | `AskUserQuestion` arrives as a `can_use_tool` request; the answers go back in `updatedInput.answers` | `item/tool/requestUserInput` (questions with options and "other"); the answers go back by question ID |
 | Plan mode | `set_permission_mode` to `plan` while running; the plan arrives as an `ExitPlanMode` permission request with the plan text and the plan file's path; approving it switches the mode back | a `collaborationMode` of `plan` on `turn/start` (`collaborationMode/list` gives Plan and Default); the plan arrives as a `plan` item |
@@ -278,6 +278,29 @@ One chat with each AI on a small project, through the engine the page uses. Clau
 | Message while it works | read after the running command | read after the running command (`turn/steer`) |
 | Left running | its background command shows and can be stopped | this model used `Start-Process`, which Codex doesn't list, so the page can't show it. It ended with the chat |
 | Resume in a new process | works | works; without `excludeTurns: true` Codex sends a deprecation notice |
+
+### The chat's controls, run on 2027-01-01
+
+Through the engine the page uses: Claude Code 2.1.358 with Haiku 5.5 and Codex CLI 0.172.0 with GPT-5.6-Luna, both on low effort, 56 messages in all, on two small projects with their own rules files.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Plan mode | keep planning, then approve: works. The request says `auto_mode_offered` when auto mode is possible. The mode after the plan must be named in the answer (`updatedPermissions`, `setMode`): without it Claude goes back to the mode before the plan, which may be auto | keep planning, then "Implement the plan.": works |
+| Mode | `set_permission_mode`; an unknown mode is refused (`invalid_mode`) and the chat goes on | with the next message |
+| Effort | `apply_flag_settings {"effortLevel": ...}` changes it in the running program | with the next message |
+| Commands | `initialize` lists them; names that start with `_` are internal; `commands_changed` sends a new list | `/compact` and `/review` work as requests on the same conversation. The review's text comes as a normal message too. Without the Windows sandbox set up, both reviews we let finish said that commands were blocked and looked at nothing |
+| Turn IDs | | a review works in a turn inside its own turn. `turn/started` names only the inner one, and `turn/interrupt` takes only that one ("expected active turn id ... but found ..."); `turn/completed` names the outer one |
+| Another set of folders | `--resume` with other `--add-dir` and another first folder: the conversation goes on, and the rules of both projects are known | `thread/resume` with other `runtimeWorkspaceRoots` and another `cwd`: the conversation goes on, but **`developerInstructions` have no effect there**. `additionalContext` (`application`) on `turn/start` works, also after `/compact` |
+| Left running | | a command that outlives its tool call is listed; Stop ends only the current command and keeps the older one; `/stop` ends it |
+| Helper | Stop while only a helper works ends it, but Claude then starts a turn of its own to say so; wfm ends that one too | this model tells about a helper only with `collabAgentToolCall` (`spawnAgent`) and the turns of the helper's own thread, without `subAgentActivity`. The helper's permission questions come to the same page |
+| Stop in the wait after an answer | works, the program stays | works, the program stays |
+| Stop right after sending | works | **refused with "no active turn to interrupt" until `turn/started` has come**, even though `turn/start` was answered already |
+| Handover | the other AI knew what was asked before, and who answered | the same; back in its old conversation it knew what it had missed |
+| wfm stopped while the AI works | the unread message is sent again after Continue | the same |
+
+- **Codex with its Windows sandbox on** (`[windows] sandbox = "mxc"` in Codex's `config.toml`; no administrator needed), 7 more messages: `/review` reads the changes without asking and found the planted bug; Stop during a review took 0.2 s and kept the program; a command left running was listed, and `/stop` ended it. In a project Codex hasn't been told to trust, it starts read-only and asks before writing, also inside the project; in a trusted one it starts with `workspaceWrite` and wrote into both projects of the chat without asking.
+- **Codex's "don't ask again" for an MCP tool** is the key `persist` with `session` or `always` in the answer's `_meta`. `session` tested with a small MCP server of our own: after it Codex didn't ask for that tool again. `always` is offered too, but wasn't tried: it changes the user's own Codex settings.
+- A repository's skill (`$name`) and a file picked with `@` from the second project both work in Codex.
 
 ## 9. Still open
 

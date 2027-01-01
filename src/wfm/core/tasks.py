@@ -13,14 +13,14 @@ import shutil
 import threading
 import time
 import traceback
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from wfm.core import events, paths, storage
 from wfm.core.ai import Answer, Question
-from wfm.core.connectors import AI_NAMES
+from wfm.core.connectors import AIS
 from wfm.core.events import Events, Notice
 from wfm.core.projects import Project
 
@@ -59,11 +59,23 @@ LATE_RESET_WAIT_SECONDS = 15 * 60
 
 @dataclass(frozen=True)
 class AiChoice:
-    """Which AI works on a task. model and effort: None is the AI's own default."""
+    """Which AI works on a task. model and effort: None is the AI's own default. mode: the AI's own id of the mode it
+    works in, None until it has said that."""
 
     ai: str
     model: str | None = None
     effort: str | None = None
+    mode: str | None = None
+
+
+@dataclass(frozen=True)
+class LeftChat:
+    """Where an AI was when another one took over the chat. conversation: its own id of the chat;
+    seen_events: how many events of the chat it knows; mode: the one it worked in."""
+
+    conversation: str | None
+    seen_events: int
+    mode: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,7 +96,9 @@ class Step:
 
 @dataclass(frozen=True)
 class Task:
-    """message: what the user asked for. is_seen: the user has opened the last answer."""
+    """message: what the user asked for. is_seen: the user has opened the last answer.
+    left: the other AIs that worked on it, by their id. handover_from: how many events the AI knows from before, while it
+    still has to hear what happened after them; None when it knows everything."""
 
     id: str
     title: str
@@ -96,6 +110,8 @@ class Task:
     choice: AiChoice
     is_closed: bool = False
     is_seen: bool = False
+    left: dict[str, LeftChat] = field(default_factory=dict)
+    handover_from: int | None = None
 
     @property
     def step(self) -> Step:
@@ -145,6 +161,12 @@ class Runner(Protocol):
     def stop_background(self, task: Task, run: Run, item_id: str) -> bool:
         """Ends one command the AI left running. False when its program is gone."""
 
+    def set_model(self, task: Task, run: Run, model: str | None, effort: str | None) -> bool:
+        """What the open run works with from now on. False when its program is gone."""
+
+    def set_mode(self, task: Task, run: Run, mode: str) -> bool:
+        """The same for the mode; the run says which mode it is in then. False when its program is gone."""
+
     def stop(self, task: Task, run: Run) -> None: ...
 
     def stop_all(self) -> None:
@@ -192,6 +214,14 @@ class Run:
         """The AI's own id of the chat, saved at once so a crash doesn't lose it."""
         self._tasks.keep_conversation(self, self._task_id, conversation)
 
+    def has_mode(self, mode: str) -> None:
+        """The mode the AI says it works in now."""
+        self._tasks.keep_mode(self, self._task_id, mode)
+
+    def has_taken_over(self) -> None:
+        """The AI works with what the one before handed over, so it doesn't have to hear it again."""
+        self._tasks.end_handover(self, self._task_id)
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
@@ -210,6 +240,10 @@ def _to_json(task: Task) -> dict:
         "ai": task.choice.ai,
         "model": task.choice.model,
         "effort": task.choice.effort,
+        "mode": task.choice.mode,
+        "left": {ai: {"conversation": left.conversation, "seenEvents": left.seen_events, "mode": left.mode}
+                 for ai, left in task.left.items()},
+        "handoverFrom": task.handover_from,
         "createdAt": task.created_at,
         "changedAt": task.changed_at,
         "closed": task.is_closed,
@@ -227,6 +261,13 @@ def _checked_text(value) -> str:
 
 def _checked_optional_text(value) -> str | None:
     return None if value is None else _checked_text(value)
+
+
+def _checked_count(value) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError(f"{value!r} must be a count")
+
+    return value
 
 
 def _checked_time(value) -> float | None:
@@ -260,12 +301,16 @@ def _from_json(data: dict) -> Task:
     )
     if not steps or any(step.state not in STATES for step in steps):
         raise ValueError("the steps are missing or have an unknown state")
-    if data["ai"] not in AI_NAMES:
+    if data["ai"] not in AIS:
         raise ValueError(f"wfm doesn't know the AI {data['ai']!r}")
     projects = tuple(
         Project(_checked_text(project["id"]), _checked_text(project["name"]), Path(_checked_text(project["folder"])))
         for project in data["projects"]
     )
+    left = {ai: LeftChat(_checked_optional_text(chat.get("conversation")), _checked_count(chat["seenEvents"]),
+                         _checked_optional_text(chat.get("mode")))
+            for ai, chat in (data.get("left") or {}).items()}
+    handover_from = data.get("handoverFrom")
 
     return Task(
         id=_checked_text(data["id"]),
@@ -275,9 +320,12 @@ def _from_json(data: dict) -> Task:
         created_at=_checked_text(data["createdAt"]),
         changed_at=_checked_text(data["changedAt"]),
         message=_checked_text(data["message"]),
-        choice=AiChoice(data["ai"], _checked_optional_text(data.get("model")), _checked_optional_text(data.get("effort"))),
+        choice=AiChoice(data["ai"], _checked_optional_text(data.get("model")), _checked_optional_text(data.get("effort")),
+                        _checked_optional_text(data.get("mode"))),
         is_closed=data["closed"] is True,
         is_seen=data["seen"] is True,
+        left=left,
+        handover_from=None if handover_from is None else _checked_count(handover_from),
     )
 
 
@@ -367,7 +415,7 @@ class Tasks:
             task, run = self._tasks.get(task_id), self._runs.get(task_id)
             if not self._runner or self._is_stopping or not task:
                 return False
-        if run and self._say_to_run(task, run, text):
+        if run and self._tell_run(task_id, run, lambda: self._runner.say(task, run, text)):
             return True
 
         with self._lock:
@@ -388,12 +436,79 @@ class Tasks:
 
         return True
 
-    def _say_to_run(self, task: Task, run: Run, text: str | None) -> bool:
-        """A run that is just beginning is asked again once it has begun."""
-        if run.has_begun and self._runner.say(task, run, text):
+    def _tell_run(self, task_id: str, run: Run, tell: Callable[[], bool]) -> bool:
+        """A run that is just beginning is told again once it has begun."""
+        if run.has_begun and tell():
             return True
-        with self._runner_lock(task.id):
-            return run.has_begun and self._is_current(task.id, run) and self._runner.say(task, run, text)
+        with self._runner_lock(task_id):
+            return run.has_begun and self._is_current(task_id, run) and tell()
+
+    def has_open_run(self, task_id: str) -> bool:
+        """The AI's program is there, so it gets the next message by itself."""
+        with self._lock:
+            return task_id in self._runs
+
+    def set_model(self, task_id: str, model: str | None, effort: str | None) -> bool:
+        """The model and effort of the chat from now on, also while the AI works."""
+        with self._lock:
+            task, run = self._tasks.get(task_id), self._runs.get(task_id)
+            if not task:
+                return False
+            self._save(replace(task, choice=replace(task.choice, model=model, effort=effort)))
+        if run:
+            self._tell_run(task_id, run, lambda: self._runner.set_model(task, run, model, effort))
+
+        return True
+
+    def set_mode(self, task_id: str, mode: str) -> bool:
+        """An open run says itself when it is in the mode, or that it can't be."""
+        with self._lock:
+            task, run = self._tasks.get(task_id), self._runs.get(task_id)
+        if not task:
+            return False
+        if run and self._tell_run(task_id, run, lambda: self._runner.set_mode(task, run, mode)):
+            return True
+
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task:
+                self._save(replace(task, choice=replace(task.choice, mode=mode)))
+
+        return task is not None
+
+    def set_projects(self, task_id: str, projects: list[Project]) -> bool:
+        """The AI works on them from the next message on. Not while it works."""
+        return self._change_at_rest(task_id, lambda task: replace(task, projects=tuple(projects)))
+
+    def hand_over(self, task_id: str, choice: AiChoice, known_events: int) -> bool:
+        """Another AI goes on with the next message. known_events: how much of the chat the AI before knows. Not while an AI works."""
+        def change(task: Task) -> Task:
+            knows = known_events if task.handover_from is None else task.handover_from
+            leaving = LeftChat(task.step.conversation, knows if task.step.conversation else 0, task.choice.mode)
+            left = {**task.left, task.choice.ai: leaving}
+            returning = left.pop(choice.ai, LeftChat(None, 0))
+            step = replace(task.step, conversation=returning.conversation)
+            changed = replace(task, steps=(*task.steps[:-1], step), choice=choice, left=left,
+                              handover_from=returning.seen_events)
+
+            return changed if task.state == ANSWERED else _with_state(changed, STOPPED)
+
+        return self._change_at_rest(task_id, change)
+
+    def _change_at_rest(self, task_id: str, change: Callable[[Task], Task]) -> bool:
+        """Changes what an AI's program can only get at its start, and ends the program. The next message starts one."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.is_active or self._is_stopping:
+                return False
+            self._save(change(task))
+            run = self._runs.pop(task_id, None)
+            if run:
+                self._runs_to_stop.setdefault(task_id, []).append(run)
+        with self._runner_lock(task_id):
+            self._stop_ended_runs(task)
+
+        return True
 
     def _runner_lock(self, task_id: str) -> threading.Lock:
         with self._lock:
@@ -454,7 +569,21 @@ class Tasks:
             task = self._tasks.get(task_id)
             if task and self._runs.get(task_id) is run:
                 step = replace(task.step, conversation=_writable(conversation))
-                self._save_or_log(replace(task, steps=(*task.steps[:-1], step)))
+                is_new_ai_lost = conversation is None and task.handover_from is not None
+                self._save_or_log(replace(task, steps=(*task.steps[:-1], step),
+                                          handover_from=0 if is_new_ai_lost else task.handover_from))
+
+    def keep_mode(self, run: Run, task_id: str, mode: str) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task and self._runs.get(task_id) is run and task.choice.mode != mode:
+                self._save_or_log(replace(task, choice=replace(task.choice, mode=_writable(mode))))
+
+    def end_handover(self, run: Run, task_id: str) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task and self._runs.get(task_id) is run:
+                self._save_or_log(replace(task, handover_from=None))
 
     def answer(self, task_id: str, question_id: str, answer: Answer) -> bool:
         """The runner is told outside the lock: it reports how the task goes on."""

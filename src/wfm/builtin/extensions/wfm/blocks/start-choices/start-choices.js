@@ -1,9 +1,11 @@
-/* The choices of a new task: the efforts are those of the picked model, a project brings its own AI until the user picks
- * one, and what the user picked stays picked when an AI says its models later. */
+/* The choices of a new task: the efforts are those of the picked model, the modes those of its AI, a project brings its
+ * own AI until the user picks one, and what the user picked stays picked when an AI says its models later. */
 (function () {
   "use strict";
 
-  const ITEM_SELECTOR = "[data-hook='menu-item']";
+  const DROPDOWN_SELECTOR = "[data-hook='dropdown']";
+  /** In the order they are picked again: the AI decides which efforts and modes there are. */
+  const FIELDS = ["projects", "ai", "effort", "mode"];
   /** By field: what the user picked. */
   const userPicks = new Map();
 
@@ -11,24 +13,13 @@
     return choices.querySelector("input[name='" + name + "']:enabled");
   }
 
-  function showEfforts(choices) {
+  function showThoseOfAi(choices) {
     const picked = field(choices, "ai").value;
-    choices.querySelectorAll("[data-hook='effort']").forEach(function (effort) {
-      const isPicked = effort.dataset.ai === picked;
-      effort.hidden = !isPicked;
-      effort.querySelector("input").disabled = !isPicked;
+    choices.querySelectorAll("[data-hook='by-ai']").forEach(function (part) {
+      const isPicked = part.dataset.picks.split(" ").includes(picked);
+      part.hidden = !isPicked;
+      part.querySelector("input").disabled = !isPicked;
     });
-  }
-
-  function pick(choices, name, value) {
-    const input = field(choices, name);
-    const items = input ? Array.from(input.parentElement.querySelectorAll(ITEM_SELECTOR)) : [];
-    const item = items.find(function (candidate) {
-      return (candidate.dataset.pick || "") === value;
-    });
-    if (item && input.value !== value) {
-      item.click();
-    }
   }
 
   wfm.behavior(document.currentScript, {
@@ -36,24 +27,27 @@
       let isPickingByItself = false;
 
       function pickByItself(name, value) {
-        isPickingByItself = true;
-        pick(choices, name, value);
-        isPickingByItself = false;
+        const input = field(choices, name);
+        if (input && input.value !== value) {
+          isPickingByItself = true;
+          input.closest(DROPDOWN_SELECTOR).wfmPick(value);
+          isPickingByItself = false;
+        }
       }
 
-      showEfforts(choices);
+      showThoseOfAi(choices);
       choices.addEventListener("wfm-picked", function (event) {
         const name = event.target.name;
         if (!isPickingByItself) {
           userPicks.set(name, event.target.value);
         }
         if (name === "ai") {
-          showEfforts(choices);
-        } else if (name === "project" && !userPicks.has("ai")) {
-          pickByItself("ai", data.projectAis[event.target.value]);
+          showThoseOfAi(choices);
+        } else if (name === "projects" && !userPicks.has("ai")) {
+          pickByItself("ai", data.projectAis[event.target.value.split(" ")[0]]);
         }
       });
-      ["project", "ai", "effort"].forEach(function (name) {
+      FIELDS.forEach(function (name) {
         if (userPicks.has(name)) {
           pickByItself(name, userPicks.get(name));
         }

@@ -1,3 +1,25 @@
+.start-box-frame {
+  position: relative;
+}
+
+.start-box-suggestions {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 50;
+}
+
+/* On Home there is more room under the box. */
+.start-box-frame:not(:has(.is-chat)) .start-box-suggestions {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+}
+
+.start-box-problem {
+  color: var(--warning);
+}
+
 .start-box {
   padding: var(--space-4);
   border: 1px solid var(--panel-border);

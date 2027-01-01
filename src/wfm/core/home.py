@@ -6,14 +6,15 @@ import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from wfm.core import parts, shell, urls
+from wfm.core import controls, parts, shell, urls
 from wfm.core.ai import AiInfo
-from wfm.core.api import ApiError, text_value, trusted_project
+from wfm.core.api import ApiError, text_value
 from wfm.core.config import is_ai_own_name
-from wfm.core.connectors import AI_NAMES
+from wfm.core.connectors import AIS
 from wfm.core.health import Check
 from wfm.core.health_parts import health_box
 from wfm.core.projects import Project
+from wfm.core.suggestions import refuse_impossible_command
 from wfm.core.tasks import AiChoice
 from wfm.core.texts import text
 
@@ -27,8 +28,6 @@ ADD_PROJECT_ACTION = "wfm.projects.add"
 START_ACTION = "wfm.task.start"
 CHOICES_PART = "startChoices"
 HEALTH_PART = "health"
-MODEL_SEPARATOR = "/"
-"""Between the AI and its model in what the AI menu sends; only the AI for its own default model."""
 TITLE_LENGTH = 80
 
 
@@ -39,51 +38,13 @@ def add_project_form() -> dict:
     return parts.path_form(text("projects.pathLabel"), text("projects.pathPlaceholder"), add)
 
 
-def _ai_pick(ai: str, model: str | None) -> str:
-    return f"{ai}{MODEL_SEPARATOR}{model}" if model else ai
-
-
-def _models(app: App, ai: str, info: AiInfo) -> dict[str | None, str]:
-    """The AI's models with the names to show; None is its own default. A saved model it doesn't list stays."""
-    names = {None: AI_NAMES[ai], **{model.id: model.name for model in info.models}}
-    saved = app.config.user_value(f"{ai}.model")
-
-    return names if saved in names else {**names, saved: saved}
-
-
-def _project_choice(app: App, current: Project) -> dict:
-    items = [parts.menu_item(project.name, detail=str(project.folder), pick=project.id, current=project.id == current.id,
-                             disabled=project.is_missing)
+def _project_menu(app: App, current: Project) -> dict:
+    """The projects of the new chat; the AI works in the folder of the first one."""
+    items = [parts.menu_item(project.name, pick=project.id, check=project.id == current.id, disabled=project.is_missing,
+                             detail=text("projects.folderMissing") if project.is_missing else str(project.folder))
              for project in app.projects.all()]
-    opener = parts.button(current.name, icon="folder", look="ghost", small=True, tip=text("home.project"))
 
-    return parts.dropdown(opener, items, choose=True, name="project")
-
-
-def _ai_choice(models: dict[str, dict[str | None, str]], current: str) -> dict:
-    items = [
-        parts.menu_item(name, detail=AI_NAMES[ai] if model else text("home.defaultModel"), pick=_ai_pick(ai, model),
-                        current=_ai_pick(ai, model) == current)
-        for ai, names in models.items() for model, name in names.items()
-    ]
-    shown = next(item["label"] for item in items if item["current"])
-    opener = parts.button(shown, icon="robot", look="ghost", small=True, tip=text("home.ai"))
-
-    return parts.dropdown(opener, items, choose=True, name="ai")
-
-
-def _effort_choice(info: AiInfo, model: str | None, saved: str | None) -> dict:
-    """Only what the model can work with. The saved effort stays when the AI doesn't say what its model can do."""
-    efforts = info.efforts_of(model)
-    is_known = bool(info.models) if model is None else any(known.id == model for known in info.models)
-    if saved and not is_known:
-        efforts = (saved,)
-    current = saved if saved in efforts else None
-    labels = {None: text("home.defaultEffort"), **{effort: effort for effort in efforts}}
-    items = [parts.menu_item(label, pick=effort or "", current=effort == current) for effort, label in labels.items()]
-    opener = parts.button(labels[current], icon="bolt", look="ghost", small=True, tip=text("home.effort"))
-
-    return parts.dropdown(opener, items, choose=True, name="effort")
+    return controls.project_menu(items, [current.name], picked=current.id)
 
 
 def _last_project(app: App) -> Project:
@@ -98,30 +59,42 @@ def _last_project(app: App) -> Project:
     return (usable or projects)[0]
 
 
-def _start_choices(app: App) -> dict:
+def _effort_parts(app: App, ai: str, info: AiInfo) -> list[dict]:
+    """A menu for each model that has the choice."""
+    saved = app.config.user_value(f"{ai}.effort")
+    menus = {model: controls.effort_menu(info, model, saved, lambda value: {"pick": value}, is_home=True)
+             for model in controls.models_of(app, ai, info)}
+
+    return [{"picks": controls.ai_pick(ai, model), "part": menu} for model, menu in menus.items() if menu]
+
+
+def _mode_parts(app: App, ai: str, info: AiInfo) -> list[dict]:
+    """The mode the AI starts in by itself sends nothing, so the AI's own setting stays in charge."""
+    start = AIS[ai].start_mode(info, app.config.user_value(f"{ai}.permissions"))
+    menu = controls.mode_menu(ai, info, start, lambda value: {"pick": "" if value == start else value}, is_home=True)
+    picks = " ".join(controls.ai_pick(ai, model) for model in controls.models_of(app, ai, info))
+
+    return [{"picks": picks, "part": menu}] if menu else []
+
+
+def _start_choices(app: App, project: Project) -> dict:
     """The drop-downs under the text. An AI that hasn't said yet what it can do offers what it said last time."""
     infos = {ai: app.health.known_ai_info(ai) for ai in app.config.ais_on()}
-    models = {ai: _models(app, ai, info) for ai, info in infos.items()}
-    project = _last_project(app)
     project_ais = {}
     for listed in app.projects.all():
         ai = app.config.ai_for(listed.id)
-        project_ais[listed.id] = _ai_pick(ai, app.config.user_value(f"{ai}.model"))
-    efforts = [
-        {"ai": _ai_pick(ai, model),
-         "part": _effort_choice(infos[ai], model, app.config.user_value(f"{ai}.effort"))}
-        for ai, names in models.items() for model in names
-    ]
+        project_ais[listed.id] = controls.ai_pick(ai, app.config.user_value(f"{ai}.model"))
+    ai_menu = controls.ai_menu(app, infos, project_ais[project.id], lambda value: {"pick": value}, is_home=True)
+    by_ai = [part for ai, info in infos.items() for part in [*_effort_parts(app, ai, info), *_mode_parts(app, ai, info)]]
 
-    return parts.start_choices([_project_choice(app, project), _ai_choice(models, project_ais[project.id])], efforts,
-                               project_ais)
+    return parts.start_choices([_project_menu(app, project), ai_menu], by_ai, project_ais)
 
 
 def _start_box(choices: dict) -> dict:
     start = parts.button(text("home.start"), icon="arrow-right", icon_after=True, look="primary", tip=text("home.startTip"),
                          action=START_ACTION)
 
-    return parts.start_box(text("home.placeholder"), text("home.title"), choices, start)
+    return parts.start_box(text("home.placeholder"), text("home.title"), choices, start, text("chat.hint"))
 
 
 def _title_of(message: str) -> str:
@@ -131,22 +104,33 @@ def _title_of(message: str) -> str:
     return first_line if len(first_line) <= TITLE_LENGTH else f"{first_line[:TITLE_LENGTH - 1].rstrip()}…"
 
 
+def _picked_projects(app: App, data: dict) -> list[Project]:
+    """In the order the user picked them."""
+    projects = [app.projects.find(project_id) for project_id in dict.fromkeys(text_value(data, "projects").split())]
+    if not projects or not all(projects):
+        raise ApiError(HTTPStatus.NOT_FOUND, text("error.noProject"))
+    if any(project.is_missing for project in projects):
+        raise ApiError(HTTPStatus.CONFLICT, text("projects.folderMissing"))
+
+    return projects
+
+
 def start_task(app: App, data: dict) -> dict:
-    """Start: a new chat on one project with the picked AI, model and effort."""
+    """Start: a new chat on the picked projects with the picked AI, model, effort and mode. An AI without efforts or modes
+    sends none."""
     message = text_value(data, "text").strip()
     if not message:
         raise ApiError(HTTPStatus.BAD_REQUEST, text("home.textMissing"))
-    project = trusted_project(app, data)
-    if project.is_missing:
-        raise ApiError(HTTPStatus.CONFLICT, text("projects.folderMissing"))
-    ai, _, model = text_value(data, "ai").partition(MODEL_SEPARATOR)
-    effort = text_value(data, "effort")
-    if ai not in AI_NAMES or any(name and not is_ai_own_name(name) for name in (model, effort)):
+    projects = _picked_projects(app, data)
+    ai, model = controls.split_ai_pick(text_value(data, "ai"))
+    effort, mode = data.get("effort") or None, data.get("mode") or None
+    if ai not in AIS or any(name is not None and not is_ai_own_name(name) for name in (model, effort, mode)):
         raise ApiError(HTTPStatus.BAD_REQUEST, text("error.brokenRequest"))
     if ai not in app.config.ais_on():
-        raise ApiError(HTTPStatus.CONFLICT, text("home.aiIsOff", ai=AI_NAMES[ai]))
+        raise ApiError(HTTPStatus.CONFLICT, text("home.aiIsOff", ai=AIS[ai].name))
+    refuse_impossible_command(ai, message, app.infos.of_project(ai, projects[0].id))
     try:
-        task = app.tasks.create(_title_of(message), [project], AiChoice(ai, model or None, effort or None), message)
+        task = app.tasks.create(_title_of(message), projects, AiChoice(ai, model, effort, mode), message)
     except OSError as error:
         log.error("A task couldn't be saved: %s", error)
         raise ApiError(HTTPStatus.CONFLICT, text("task.notSaved")) from None
@@ -154,15 +138,15 @@ def start_task(app: App, data: dict) -> dict:
     return {"go": urls.task(task.id)}
 
 
-def live_parts(app: App, checks: list[Check]) -> dict:
-    """What Home redraws when a check is done or an AI has said its models."""
-    choices = {CHOICES_PART: _start_choices(app)} if app.projects.all() else {}
+def live_parts(app: App, checks: list[Check], project: Project | None = None) -> dict:
+    """What Home redraws when a check is done or an AI has said its models. project: the one picked at first."""
+    choices = {CHOICES_PART: _start_choices(app, project or _last_project(app))} if app.projects.all() else {}
 
     return {**choices, HEALTH_PART: health_box(checks)}
 
 
-def home_page(app: App, checks: list[Check], side_list: dict) -> dict:
-    live = {name: parts.live(name, part) for name, part in live_parts(app, checks).items()}
+def home_page(app: App, checks: list[Check], side_list: dict, project: Project | None = None) -> dict:
+    live = {name: parts.live(name, part) for name, part in live_parts(app, checks, project).items()}
     if CHOICES_PART in live:
         main = {"template": HOME, "title": text("home.title"), "start": _start_box(live[CHOICES_PART])}
     else:

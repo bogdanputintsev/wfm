@@ -6,11 +6,11 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
-from wfm.core import ai, chat_log, diffs, markdown, parts, tasks
+from wfm.core import ai, chat_controls, chat_log, controls, diffs, markdown, parts, tasks
 from wfm.core.ai import AskedQuestion, Choice, Question
 from wfm.core.api import ApiError, text_value
 from wfm.core.chat_log import ChatLog
-from wfm.core.connectors import AI_NAMES
+from wfm.core.connectors import ai_name, ai_text
 from wfm.core.tasks import Task
 from wfm.core.texts import text
 
@@ -31,6 +31,7 @@ BAR_PART = "chatBar"
 ASK_PART = "chatAsk"
 STOP_PART = "chatStop"
 FACTS_PART = "chatFacts"
+CHOICES_PART = "chatChoices"
 
 ITEMS_AT_ONCE = 60
 SHOWN_OUTPUT_LINES = 5
@@ -71,7 +72,8 @@ def _since(item: dict) -> float | None:
 class _Entries:
     """Draws the items of one chat. opened: the numbers of the items the user unfolded to the end."""
 
-    def __init__(self, task: Task, opened: set[int]):
+    def __init__(self, app: App, task: Task, opened: set[int]):
+        self._app = app
         self._folders = [project.folder for project in task.projects]
         self._opened = opened
 
@@ -178,7 +180,26 @@ class _Entries:
                          self._more_button(item, len(lines) - len(shown)) if is_long else None)
 
     def _mark(self, item: dict) -> dict:
-        return parts.activity("mark", item["number"], mark=text(f"chat.mark.{item['mark']}"))
+        shown = {"handedOver": self._handed_over, "modeRefused": self._about_mode, "modeWaits": self._about_mode}.get(item["mark"])
+        names = ", ".join(item.get("names") or [])
+
+        return parts.activity("mark", item["number"],
+                              mark=shown(item) if shown else text(f"chat.mark.{item['mark']}", names=names))
+
+    @staticmethod
+    def _handed_over(item: dict) -> str:
+        """How much of the chat the new AI got."""
+        name = ai_name(item["ai"])
+        if item.get("messages") is None:
+            return text("chat.mark.handedOver", ai=name)
+        key = "chat.mark.handedOverCut" if item.get("isCut") else "chat.mark.handedOverWith"
+
+        return text(key, ai=name, messages=item["messages"], files=item["files"])
+
+    def _about_mode(self, item: dict) -> str:
+        mode = controls.mode_name(self._app.infos.general(item["ai"]), item["mode"])
+
+        return text(f"chat.mark.{item['mark']}", ai=ai_name(item["ai"]), mode=mode)
 
     def _note(self, item: dict) -> dict:
         note = ": ".join(part for part in (item["title"], item["text"]) if part)
@@ -198,7 +219,9 @@ def diff_view(path: str, diff: str, lines: list[diffs.DiffLine] | None = None, m
 # --- what the AI waits for ---
 
 
-def _choice_label(question: Question, choice: Choice) -> str:
+def _choice_label(ai_id: str, question: Question, choice: Choice) -> str:
+    if choice.text_key:
+        return ai_text(ai_id, choice.text_key)
     if choice.subject:
         return text("task.ask.always", subject=choice.subject)
 
@@ -238,18 +261,21 @@ def _asked_question(title: str, number: int, count: int, asked: AskedQuestion) -
 
 def _permission(task: Task, question: Question) -> dict:
     """A permission or a plan: one question with the choices the AI offers."""
-    ai_name = AI_NAMES[task.choice.ai]
+    ai_id, name = task.choice.ai, ai_name(task.choice.ai)
+    instead = text("task.ask.changePlan") if question.kind == ai.PLAN else text("task.ask.instead", ai=name)
+    title = text(f"task.ask.{question.kind}", ai=name, tool=question.title)
     options = []
     for index, choice in enumerate(question.choices):
         write = None
         if choice.id == ai.DENY and question.can_say_why:
-            write = _write("why", text("task.ask.instead", ai=ai_name), text("chat.ask.send"))
-        options.append(_option(_choice_label(question, choice), index + 1, choice.id, write=write))
+            write = _write("why", instead, text("chat.ask.send"))
+        detail = ai_text(ai_id, choice.detail_key) if choice.detail_key else None
+        options.append(_option(_choice_label(ai_id, question, choice), index + 1, choice.id, detail, write=write))
     body = [diff_view(change["path"], change["diff"]) for change in question.changes]
     if question.detail and question.kind == ai.PERMISSION:
         body.append(parts.prose([["pre", [["code", [question.detail]]]]]))
 
-    return {"title": text(f"task.ask.{question.kind}", ai=ai_name, tool=question.title), "text": question.why, "body": body,
+    return {"title": ai_text(ai_id, question.title_key) if question.title_key else title, "text": question.why, "body": body,
             "options": options, "picked": None, "hidden": False, "count": None, "back": None, "next": None,
             "status": parts.status("needs-you", text("chat.state.asks"))}
 
@@ -258,7 +284,7 @@ def _ask(task: Task, question: Question | None) -> dict | None:
     if not question or task.state != tasks.ASKS:
         return None
     if question.kind == ai.QUESTIONS:
-        title = text("task.ask.questions", ai=AI_NAMES[task.choice.ai])
+        title = text("task.ask.questions", ai=ai_name(task.choice.ai))
         count = len(question.questions)
         questions = [_asked_question(title, number, count, asked) for number, asked in enumerate(question.questions)]
     else:
@@ -333,15 +359,16 @@ def chat_parts(app: App, task: Task, problem: dict | None) -> dict:
         ASK_PART: _ask(task, app.tasks.question(task.id)),
         STOP_PART: stop if task.is_active else None,
         FACTS_PART: _facts(chat),
+        CHOICES_PART: chat_controls.choices_part(app, task),
     }
 
 
-def chat_part(app: App, task: Task, live_parts: dict, tags: list[dict]) -> dict:
+def chat_part(app: App, task: Task, live_parts: dict) -> dict:
     """The whole chat, with its newest entries. live_parts: the parts of `chat_parts`, each in a live part."""
     items, revision = app.chats.of(task.id).latest(ITEMS_AT_ONCE)
-    entries = _Entries(task, set())
-    ai_name = AI_NAMES[task.choice.ai]
-    box = parts.chat_box(text("chat.placeholder", ai=ai_name), text("chat.message"), tags,
+    entries = _Entries(app, task, set())
+    box = parts.chat_box(text("chat.placeholder"), text("chat.message"),
+                         live_parts[CHOICES_PART],
                          {"action": SAY_ACTION, "data": {"task": task.id}}, live_parts[STOP_PART],
                          text("chat.hint"), live_parts[FACTS_PART])
 
@@ -372,7 +399,7 @@ def chat_changes(app: App, data: dict, live_parts: Callable[[Task], dict]) -> di
     opened = data.get("opened")
     if not isinstance(opened, list) or any(not isinstance(number, int) for number in opened):
         raise ApiError(HTTPStatus.BAD_REQUEST, text("error.brokenRequest"))
-    entries, chat = _Entries(task, set(opened)), app.chats.of(task.id)
+    entries, chat = _Entries(app, task, set(opened)), app.chats.of(task.id)
     if data.get("before") is not None:
         older = chat.before(_whole_number(data, "before"), ITEMS_AT_ONCE)
         return {"items": [entries.part(item) for item in older]}

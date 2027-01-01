@@ -113,9 +113,10 @@
           mock.chat.projectChoice(["MyGame"]),
           mock.chat.modelChoice("Opus"),
           mock.chat.effortChoice,
-          mock.chat.modeChoice("Ask first"),
+          mock.chat.modeChoice("claude", "Manual"),
           mock.chat.worktreeChoice
-        ]
+        ],
+        hint: "/ for commands, @ for files"
       });
       const problems = stateId === "problems" ? ui.use("problems", { items: PROBLEMS }) : "";
 

@@ -12,8 +12,7 @@ from typing import TYPE_CHECKING
 from wfm import __version__
 from wfm.core import config, git, parts, processes, shell, texts, urls
 from wfm.core.api import ApiError, list_not_saved, save_settings, text_value, trusted_project
-from wfm.core.ai import PERMISSION_MODES
-from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
+from wfm.core.connectors import AIS, HOST_NAMES, NO_HOST, ai_text
 from wfm.core.health_parts import check_again_button, check_again_data, check_row
 from wfm.core.home import add_project_form
 from wfm.core.projects import Project
@@ -44,9 +43,10 @@ def value_labels(key: str) -> dict[str, str]:
     if key in ("language", "aiLanguage"):
         return texts.available_languages()
     if key == "ai":
-        return dict(AI_NAMES)
-    if key in config.AI_PERMISSION_KEYS:
-        return {mode: text(f"permissions.{mode}") for mode in PERMISSION_MODES}
+        return {ai: connector.name for ai, connector in AIS.items()}
+    ai, name = config.ai_of_key(key)
+    if ai and name == config.PERMISSIONS_KEY:
+        return {mode: text(f"permissions.{mode}") for mode in AIS[ai].permissions}
     if key == "host":
         return {**HOST_NAMES, NO_HOST: text("host.none")}
     if key == "notifications":
@@ -210,24 +210,27 @@ def _ai_rows(app: App, ai: str) -> list[dict]:
     efforts = {effort_name: effort_name for effort_name in info.efforts_of(model)}
     permissions = app.config.user_value(f"{ai}.permissions")
 
-    return [
+    rows = [
         check_row(app.health.ai(ai)),
         parts.setting_item(text("settings.model"), control=_ai_name_choice(
             f"{ai}.model", model, {known.id: known.name for known in info.models})),
         parts.setting_item(text("settings.effort"), text=text("settings.effortDetail"),
                            control=_ai_name_choice(f"{ai}.effort", effort, efforts)),
-        parts.setting_item(text("settings.permissions"), text=text(f"permissions.{permissions}.{ai}"),
-                           control=setting_choice(f"{ai}.permissions", permissions)),
     ]
+    if len(AIS[ai].permissions) > 1:
+        rows.append(parts.setting_item(text("settings.permissions"), text=ai_text(ai, f"permissions.{permissions}"),
+                                       control=setting_choice(f"{ai}.permissions", permissions)))
+
+    return rows
 
 
 def _ai_list(app: App, ai: str, default: str) -> dict:
     is_on = ai in app.config.ais_on()
-    switch = None if ai == default else parts.switch(text("settings.aiOn", ai=AI_NAMES[ai]), is_on, SET_ACTION,
+    switch = None if ai == default else parts.switch(text("settings.aiOn", ai=AIS[ai].name), is_on, SET_ACTION,
                                                      {"key": f"{ai}.on", "value": not is_on})
     rows = _ai_rows(app, ai) if is_on else [parts.setting_item(text("settings.aiOff"), quiet=True)]
 
-    return parts.setting_list(rows, title=AI_NAMES[ai], control=switch)
+    return parts.setting_list(rows, title=AIS[ai].name, control=switch)
 
 
 def ai_page(app: App) -> dict:
@@ -236,7 +239,7 @@ def ai_page(app: App) -> dict:
                                     control=setting_choice("ai", ai))
     header = parts.page_header(text("settings.ai"), eyebrow=text("settings.allProjects"))
     body = [parts.setting_list([choice_row], control=check_again_button()),
-            *(_ai_list(app, listed, ai) for listed in AI_NAMES)]
+            *(_ai_list(app, listed, ai) for listed in AIS)]
 
     return _page(app, AI, header, body, recheck=check_again_data())
 
@@ -320,9 +323,9 @@ def set_setting(app: App, data: dict) -> dict:
         saved = None if value == SAME_AS_ALL_PROJECTS else value
         save = lambda: app.config.set_local(project.id, key, saved)
     else:
-        if key not in config.USER_KEYS or key == "port":
+        if key not in config.user_keys() or key == "port":
             raise ApiError(HTTPStatus.BAD_REQUEST, text("error.brokenRequest"))
-        saved = None if value == AI_DEFAULT and key in config.AI_NAME_KEYS else value
+        saved = None if value == AI_DEFAULT and config.is_ai_name_key(key) else value
         save = lambda: app.config.set_user(key, saved)
 
     if saved is not None and not config.is_allowed(key, saved):

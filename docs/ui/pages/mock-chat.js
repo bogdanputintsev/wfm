@@ -84,17 +84,25 @@
     items: [{ label: "low" }, { label: "medium" }, { label: "high", current: true }]
   };
 
-  function modeChoice(current) {
-    const modes = [
-      ["Ask first", "Asks before edits and commands, as set in Claude Code"],
-      ["Accept edits", "Edits files without asking, asks before commands"],
+  /** Each AI's own modes, under its own names. */
+  const MODES = {
+    claude: [
+      ["Manual", "Asks before edits and commands"],
+      ["Accept edits", "Edits files freely, asks before commands"],
+      ["Plan", "Only reads, then shows you a plan"],
+      ["Auto", "Claude's reviewer decides, asks when unsure"]
+    ],
+    codex: [
+      ["Default", "Works as set in Codex"],
       ["Plan", "Only reads, then shows you a plan"]
-    ];
+    ]
+  };
 
+  function modeChoice(ai, current) {
     return {
       button: { label: current, icon: "hand", look: "ghost", small: true, tip: "What it may do without asking (Shift+Tab)" },
       width: 340,
-      items: modes.map(function (mode) {
+      items: MODES[ai].map(function (mode) {
         return { label: mode[0], detail: mode[1], current: mode[0] === current };
       })
     };

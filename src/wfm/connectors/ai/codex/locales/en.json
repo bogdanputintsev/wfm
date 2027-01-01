@@ -1,0 +1,15 @@
+{
+  "permissions.follow": "Like Codex in your terminal, with your own settings",
+  "permissions.ask": "Asks you before every command Codex doesn't know to be safe",
+  "permissions.auto": "Codex's own reviewer decides. In our test it approved a risky download-and-run command because the task asked for it.",
+  "mode.default": "Works as set in Codex",
+  "mode.plan": "Only reads, then shows you a plan",
+  "plan.title": "Implement this plan?",
+  "plan.implement": "Yes, implement this plan",
+  "plan.implementDetail": "Switch to Default and start coding",
+  "plan.stay": "No, stay in Plan mode",
+  "command.unknown": "Codex has no command {command} that works here.",
+  "command.noText": "{command} takes no text after it.",
+  "command.whileWorking": "{command} works only when Codex has finished its answer.",
+  "noSandbox": "Its Windows sandbox isn't set up, so Codex asks before every command, even to read a file, unless its permissions are on Auto. How to set it up: https://learn.chatgpt.com/docs/windows/windows-sandbox"
+}

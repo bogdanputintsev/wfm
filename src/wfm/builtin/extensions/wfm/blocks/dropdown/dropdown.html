@@ -1,9 +1,12 @@
-<span class="dropdown" data-class="is-end: end" data-hook="dropdown" data-behavior>
+<span class="dropdown" data-class="is-end: end; is-up: up" data-hook="dropdown" data-attr="data-name: name" data-behavior>
   <template data-part="button"></template>
   <input type="hidden" data-if="name" data-hook="picked" data-attr="name: name; value: picked">
   <ul class="menu" role="menu" data-hook="menu">
     <template data-each="items">
-      <li class="menu-item" role="menuitem" tabindex="-1" data-hook="menu-item" data-class="is-current: current; is-disabled: disabled" data-attr="data-value: value; data-pick: pick; data-href: href; data-action: action; aria-disabled: ariaDisabled; data-tip: tip">
+      <li class="menu-separator" role="separator" data-if="separator"></li>
+      <li class="menu-heading small-heading" data-if="heading" data-text="heading"></li>
+      <li class="menu-note" data-if="note" data-text="note"></li>
+      <li class="menu-item" data-if="isItem" tabindex="-1" data-hook="menu-item" data-class="is-current: current; is-disabled: disabled" data-attr="role: role; aria-checked: ariaChecked; data-value: value; data-pick: pick; data-href: href; data-action: action; aria-disabled: ariaDisabled; data-tip: tip">
         <svg class="icon menu-item-icon" aria-hidden="true" data-if="icon"><use data-icon="icon"></use></svg>
         <span class="menu-item-check" data-if="!icon"><svg class="icon" aria-hidden="true"><use href="#fa-check"></use></svg></span>
         <span class="menu-item-text">

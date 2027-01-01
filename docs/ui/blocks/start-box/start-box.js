@@ -9,6 +9,7 @@
  *   chat         in a chat: a round Send instead of Start
  *   stop         the AI works: Stop takes Send's place until something is typed
  *   hint         a muted line under the box, on the left; facts: one on the right, with factsTip
+ *   problem      why the typed text wasn't sent, in the hint's place until the text changes
  * Enter sends, Shift+Enter starts a new line.
  */
 (function () {
@@ -36,10 +37,10 @@
     const choices = (data.choices || []).map(function (choice) {
       return ui.use("dropdown", Object.assign({ choose: true, up: data.chat }, choice));
     });
-    const footer = data.hint || data.facts
+    const footer = data.hint || data.problem || data.facts
       ? html`
         <p class="start-box-footer">
-          <span>${data.hint}</span>
+          ${data.problem ? html`<span class="start-box-problem" role="alert">${data.problem}</span>` : html`<span>${data.hint}</span>`}
           <span${data.factsTip ? html` data-tip="${data.factsTip}"` : ""}>${data.facts}</span>
         </p>`
       : "";

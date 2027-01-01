@@ -375,7 +375,8 @@
     }
   });
 
-  /** Asks the server; throws an Error with a sentence for the user when that fails. */
+  /** Asks the server; throws an Error with a sentence for the user when that fails. isAboutText: it is about what they
+   * wrote in the message box. */
   async function post(url, body) {
     let response;
     try {
@@ -395,7 +396,9 @@
       return {};
     });
     if (!response.ok) {
-      throw new Error(answer.error || pageTexts.failed.replace("{status}", response.status));
+      const error = new Error(answer.error || pageTexts.failed.replace("{status}", response.status));
+      error.isAboutText = answer.aboutText === true;
+      throw error;
     }
 
     return answer;
@@ -457,7 +460,10 @@
         isLeaving = Boolean(answer.go || answer.reload);
       }
     } catch (error) {
-      showError(error);
+      const refused = new CustomEvent("wfm-refused", { bubbles: true, cancelable: true, detail: error });
+      if (button.dispatchEvent(refused)) {
+        showError(error);
+      }
     } finally {
       button.disabled = isLeaving;
     }

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Callable
 
-from wfm.core import chat_page, events, settings_pages, setup, shell, task_pages, urls
+from wfm.core import chat_controls, chat_page, events, settings_pages, setup, shell, task_pages, urls
 from wfm.core.api import ApiError, text_value, trusted_project
 from wfm.core.health_parts import CHECK_AGAIN_ACTION
 from wfm.core.home import ADD_PROJECT_ACTION, START_ACTION, home_page, start_task
@@ -30,6 +30,12 @@ class Page:
 def page(app: App, path: str) -> Page:
     if path == urls.HOME:
         return Page(HTTPStatus.OK, home_page(app, app.health.known(), task_pages.side_list(app)), text("page.title"))
+
+    if path.startswith(urls.HOME_OF_PREFIX):
+        project = app.projects.find(path[len(urls.HOME_OF_PREFIX):])
+        if project:
+            home_data = home_page(app, app.health.known(), task_pages.side_list(app), project)
+            return Page(HTTPStatus.OK, home_data, text("page.title"))
 
     if path == urls.CLOSED_TASKS:
         return Page(HTTPStatus.OK, task_pages.closed_page(app), text("page.title"))
@@ -62,11 +68,11 @@ def _find_folder(app: App, path_text: str) -> tuple[Project, bool]:
 
 
 def open_folder(app: App, path_text: str) -> tuple[str, str]:
-    """What `wfm` in a folder does: the project's name, and the page to open (Home for a project the user has, the
-    trust question for a new folder). Raises ApiError when the path is not a folder."""
+    """What `wfm` in a folder does: the project's name, and the page to open (Home with a project the
+    user has, the trust question for a new folder). Raises ApiError when the path is not a folder."""
     project, is_trusted = _find_folder(app, path_text)
 
-    return project.name, urls.HOME if is_trusted else urls.setup(project.id, setup.TRUST_PAGE)
+    return project.name, urls.home_of(project.id) if is_trusted else urls.setup(project.id, setup.TRUST_PAGE)
 
 
 def _add_project(app: App, data: dict) -> dict:
@@ -113,6 +119,11 @@ ACTIONS: dict[str, Callable[[App, dict], dict]] = {
     chat_page.ANSWER_ACTION: task_pages.answer_question,
     chat_page.SAY_ACTION: task_pages.say,
     chat_page.STOP_BACKGROUND_ACTION: task_pages.stop_background,
+    chat_controls.SET_PROJECT_ACTION: chat_controls.set_project,
+    chat_controls.SET_AI_ACTION: chat_controls.set_ai,
+    chat_controls.SET_EFFORT_ACTION: chat_controls.set_effort,
+    chat_controls.SET_MODE_ACTION: chat_controls.set_mode,
+    chat_controls.CONTINUE_WITH_ACTION: chat_controls.continue_with,
     task_pages.CONTINUE_ACTION: task_pages.continue_task,
     chat_page.STOP_ACTION: task_pages.stop_task,
     task_pages.CLOSE_ACTION: task_pages.close_task,

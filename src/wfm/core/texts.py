@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from pathlib import Path
 
 from wfm.core import paths, storage
 
@@ -24,9 +25,16 @@ _languages: dict[str, dict[str, str]] = {
 _request = threading.local()
 
 
+def add_texts(prefix: str, locales_folder: Path) -> None:
+    """Adds the language files of a part. Their keys get the prefix, so no part can change another one's texts."""
+    for locale_file in sorted(locales_folder.glob("*.json")):
+        own_texts = {f"{prefix}.{key}": value for key, value in storage.read_json(locale_file).items()}
+        _languages.setdefault(locale_file.stem, {}).update(own_texts)
+
+
 def available_languages() -> dict[str, str]:
     """Every language with a file, by code, with its own name ("cs": "Čeština")."""
-    return {code: texts.get(LANGUAGE_NAME_KEY, code) for code, texts in _languages.items()}
+    return {code: texts[LANGUAGE_NAME_KEY] for code, texts in _languages.items() if LANGUAGE_NAME_KEY in texts}
 
 
 def use_language(language: str) -> None:

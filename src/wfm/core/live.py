@@ -26,13 +26,18 @@ ALIVE = "alive"
 
 def page_parts(app: App, data: dict) -> dict:
     """The live parts of the page at "path". "looking": the user has this tab in front, so an answer there is seen.
-    A page of a deleted task leads Home."""
+    A page of a deleted task leads Home, and so does Home with a project that was removed."""
     path = text_value(data, "path")
     running_count = sum(1 for task in app.tasks.all() if task.is_active or app.chats.has_background(task.id))
     live_parts = {shell.STOP_ICON_PART: shell.stop_button(running_count=running_count),
                   shell.STOP_BUTTON_PART: shell.stop_button(icon_only=False, running_count=running_count)}
     if path == urls.HOME:
         live_parts |= task_pages.side_list_part(app) | home.live_parts(app, app.health.known())
+    elif path.startswith(urls.HOME_OF_PREFIX):
+        project = app.projects.find(path[len(urls.HOME_OF_PREFIX):])
+        if not project:
+            return {"go": urls.HOME}
+        live_parts |= task_pages.side_list_part(app) | home.live_parts(app, app.health.known(), project)
     elif path == urls.CLOSED_TASKS:
         live_parts |= task_pages.side_list_part(app) | task_pages.closed_part(app)
     elif path.startswith(urls.TASKS_PREFIX):

@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 from pathlib import Path
 
 from wfm import __version__
 from wfm.core import ai, diffs
-from wfm.core.ai import AiInfo, Answer, AskedQuestion, ChatOptions, Choice, CommandNotSupported, Model, Question
+from wfm.core.ai import (AiInfo, Answer, AskedQuestion, ChatOptions, Choice, Command, Mode, Model, Outcome,
+                         Question)
 from wfm.core.processes import IS_WINDOWS
 
-COMMAND = ["codex", "app-server"]
+log = logging.getLogger(__name__)
+
+PROGRAM = "codex"
+COMMAND = [PROGRAM, "app-server"]
 PERMISSION_FIELDS = {
     ai.FOLLOW_AI: {},
     ai.ALWAYS_ASK: {"approvalPolicy": "untrusted", "approvalsReviewer": "user"},
@@ -25,12 +30,28 @@ MESSAGE_QUESTIONS = "messageQuestions"
 """Codex asks in two ways: a request that waits, or questions on its last message, answered by the next one."""
 DEFAULT_MODE = "default"
 IMPLEMENT_PLAN = "Implement the plan."
-KEEP_PLANNING = "Keep planning. Ask me what to change."
 METHOD_NOT_FOUND = -32601
 SANDBOX_NOT_SET_UP = "notConfigured"
 FULL_PERCENT = 100
 REASON_OF_ERROR = {"usageLimitExceeded": ai.LIMIT, "unauthorized": ai.LOGIN, "modelNotFound": ai.MODEL}
-COMMANDS = {"compact": "Summarize the conversation to free context", "review": "Review the uncommitted changes"}
+COMMAND_PREFIX = "/"
+SKILL_PREFIX = "$"
+COMPACT_COMMAND = "/compact"
+REVIEW_COMMAND = "/review"
+PLAN_COMMAND = "/plan"
+STOP_COMMAND = "/stop"
+COMMANDS = (
+    Command(COMPACT_COMMAND, "summarize conversation to prevent hitting the context limit"),
+    Command(REVIEW_COMMAND, "review my current changes and find issues"),
+    Command(PLAN_COMMAND, "switch to Plan mode"),
+    Command(STOP_COMMAND, "stop all background terminals"),
+)
+"""The commands of Codex's own terminal wfm can run, in Codex's words: it doesn't list them for other programs."""
+SKILL_SOURCES = ("repo",)
+"""Where a skill comes from, when the user should know it."""
+PERSIST = "persist"
+CHOICE_OF_PERSIST = {"session": ai.ALLOW_FOR_SESSION, "always": ai.ALLOW_ALWAYS}
+"""How long Codex can remember a yes for a tool of an MCP server."""
 
 COMMAND_APPROVAL = "item/commandExecution/requestApproval"
 FILE_APPROVAL = "item/fileChange/requestApproval"
@@ -51,16 +72,25 @@ BACKGROUND_LIST = "thread/backgroundTerminals/list"
 BACKGROUND_STOP = "thread/backgroundTerminals/terminate"
 STEER = "turn/steer"
 START_TURN = "turn/start"
+RULES_CONTEXT = "wfm.projectRules"
 
-INFO_METHODS = ("model/list", "skills/list", "windowsSandbox/readiness")
+MODEL_LIST = "model/list"
+SKILL_LIST = "skills/list"
+MODE_LIST = "collaborationMode/list"
+SANDBOX_STATE = "windowsSandbox/readiness"
+COMPACT = "thread/compact/start"
+REVIEW = "review/start"
+INFO_METHODS = (MODEL_LIST, SKILL_LIST, MODE_LIST, SANDBOX_STATE)
+COMMAND_METHODS = (COMPACT, REVIEW)
 START_METHODS = ("initialize", "thread/start", "thread/resume", "turn/start")
 TOOL_ITEMS = ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall", "imageView",
               "imageGeneration")
+HELPER_TOOL = "collabAgentToolCall"
 QUIET_ITEMS = ("userMessage", "hookPrompt", "functionCallOutput", "enteredReviewMode", "exitedReviewMode", "sleep",
-               "collabAgentToolCall")
+               HELPER_TOOL)
 QUIET_METHODS = (
     "thread/started", "thread/status/changed", "thread/name/updated", "thread/settings/updated",
-    "thread/readState/changed", "thread/closed", "thread/compacted", "thread/goal/cleared", "turn/diff/updated", "skills/changed",
+    "thread/readState/changed", "thread/closed", "thread/compacted", "thread/goal/cleared", "turn/diff/updated",
     "hook/started", "hook/completed", "item/plan/delta", "item/reasoning/summaryTextDelta",
     "item/reasoning/summaryPartAdded", "item/reasoning/textDelta", "item/commandExecution/outputDelta",
     "item/commandExecution/terminalInteraction", "item/fileChange/outputDelta", "item/fileChange/patchUpdated",
@@ -165,19 +195,51 @@ def _efforts(model: dict) -> tuple[str, ...]:
     return tuple(option["reasoningEffort"] for option in model.get("supportedReasoningEfforts") or [])
 
 
+def _skills(answer: dict) -> tuple[Command, ...]:
+    """A skill works as its name with a "$" in the text, as in Codex's own terminal."""
+    found = {}
+    for entry in answer.get("data") or []:
+        for skill in entry.get("skills") or []:
+            if skill.get("enabled"):
+                detail = (skill.get("interface") or {}).get("shortDescription") or skill.get("description") or ""
+                source = skill.get("pluginId") or (skill.get("scope") if skill.get("scope") in SKILL_SOURCES else "")
+                found[skill["name"]] = Command(f"{SKILL_PREFIX}{skill['name']}", str(detail), str(source or ""))
+
+    return tuple(found.values())
+
+
+def _modes(answer: dict) -> tuple[Mode, ...]:
+    """Default first: Shift+Tab goes through them in this order."""
+    modes = [Mode(str(listed["mode"]), str(listed.get("name") or listed["mode"]),
+                  f"mode.{listed['mode']}" if listed["mode"] in (DEFAULT_MODE, PLAN_MODE) else None,
+                  is_plan=listed["mode"] == PLAN_MODE)
+             for listed in answer.get("data") or [] if listed.get("mode")]
+
+    return tuple(sorted(modes, key=lambda mode: mode.id != DEFAULT_MODE))
+
+
+def _default_model(answer: dict) -> dict:
+    return next((model for model in answer.get("data") or [] if model.get("isDefault")), {})
+
+
 def _info(answers: dict[str, dict]) -> AiInfo:
-    listed = answers["model/list"].get("data") or []
+    listed = answers[MODEL_LIST].get("data") or []
     models = tuple(
         Model(model["model"], model.get("displayName") or model["model"], model.get("description") or "", _efforts(model))
         for model in listed if not model.get("hidden")
     )
-    default = next((model for model in listed if model.get("isDefault")), {})
-    skills = [(skill["name"], skill.get("description") or "")
-              for entry in answers["skills/list"].get("data") or [] for skill in entry.get("skills") or []
-              if skill.get("enabled")]
-    needs_sandbox = answers.get("windowsSandbox/readiness", {}).get("status") == SANDBOX_NOT_SET_UP
+    needs_sandbox = answers.get(SANDBOX_STATE, {}).get("status") == SANDBOX_NOT_SET_UP
 
-    return AiInfo(models, _efforts(default), (*COMMANDS.items(), *skills), needs_sandbox)
+    return AiInfo(models, _efforts(_default_model(answers[MODEL_LIST])), (*COMMANDS, *_skills(answers[SKILL_LIST])),
+                  modes=_modes(answers[MODE_LIST]), default_mode=DEFAULT_MODE,
+                  notes=("noSandbox",) if needs_sandbox else ())
+
+
+def _split_command(text: str) -> tuple[str, str]:
+    """The first word, and everything after it, also when that begins on a new line."""
+    parts = text.split(None, 1)
+
+    return "".join(parts[:1]), "".join(parts[1:]).strip()
 
 
 class CodexAdapter:
@@ -185,16 +247,20 @@ class CodexAdapter:
 
     def __init__(self, options: ChatOptions):
         self._options = options
-        self._mode = options.mode
+        self._mode = options.mode or DEFAULT_MODE
+        self._has_planned = self._mode == PLAN_MODE
         self._model = options.model
+        self._started_model: str | None = None
         self._effort = options.effort
         self._numbers = itertools.count(1)
         self._own_requests: dict[int, str] = {}
-        self._steered: dict[int, list[dict]] = {}
+        self._steered: dict[int, str] = {}
         self._background: list[dict] = []
         self._subagent_turns: dict[str, str] = {}
+        self._working_helpers: dict[str, bool] = {}
         self._is_turn_starting = False
         self._is_interrupt_wanted = False
+        self._is_turn_ending = False
         self._stopped_items: set[str] = set()
         self._left_items: set[str] = set()
         self._asked: dict[str, dict] = {}
@@ -207,6 +273,7 @@ class CodexAdapter:
         self._plan: str | None = None
         self._message_questions: list[dict] = []
         self._wants_only_info = False
+        self._wanted_info = set(INFO_METHODS if IS_WINDOWS else INFO_METHODS[:-1])
         self._info_answers: dict[str, dict] = {}
         self.info: AiInfo | None = None
 
@@ -250,50 +317,91 @@ class CodexAdapter:
             parameters["runtimeWorkspaceRoots"] = [str(folder) for folder in (options.folder, *options.extra_folders)]
         if options.model:
             parameters["model"] = options.model
-        if options.extra_rules:
-            parameters["developerInstructions"] = options.extra_rules
         if options.conversation:
             return self._request("thread/resume", {**parameters, "threadId": options.conversation, "excludeTurns": True})
 
         return self._request("thread/start", parameters)
 
-    def say(self, text: str) -> list[dict]:
-        """Before the thread is open, or while a turn is starting, the text waits; during a turn it goes into that turn."""
-        if not self._thread or self._is_turn_starting:
+    def say(self, text: str) -> Outcome:
+        """Codex's own commands are requests of their own."""
+        name, arguments = _split_command(text)
+        if name == PLAN_COMMAND and arguments:
+            return self._to_mode(PLAN_MODE), self._say(arguments)
+        if name == PLAN_COMMAND:
+            return [*self._to_mode(PLAN_MODE), *self._nothing_to_answer()], []
+        if name == STOP_COMMAND:
+            stops = [self._stop_terminal(terminal["id"]) for terminal in self._background]
+            return self._nothing_to_answer(), [*stops, self._ask_background()] if stops else []
+
+        return [], self._say(text)
+
+    def _nothing_to_answer(self) -> list[dict]:
+        """For a command that starts no turn; a turn that runs already goes on."""
+        return [] if self._turn or self._is_turn_starting or self._waiting_texts else [{"kind": "turnEnded", "state": ai.DONE}]
+
+    def _say(self, text: str) -> list[dict]:
+        """Before the thread is open, and while a turn is starting or being stopped, the text waits; during a turn it
+        goes into that turn."""
+        if not self._thread or self._is_turn_starting or self._is_turn_ending:
             self._waiting_texts.append(text)
             return []
+        name, arguments = _split_command(text)
+        if name == COMPACT_COMMAND and not self._turn:
+            return [self._start_command(COMPACT, {})]
+        if name == REVIEW_COMMAND and not self._turn:
+            target = {"type": "custom", "instructions": arguments} if arguments else {"type": "uncommittedChanges"}
+            return [self._start_command(REVIEW, {"target": target})]
         user_input = [{"type": "text", "text": text}]
         if self._turn:
             steer = self._request(STEER, {"threadId": self._thread, "input": user_input, "expectedTurnId": self._turn})
-            self._steered[steer["id"]] = user_input
+            self._steered[steer["id"]] = text
             return [steer]
 
         return [self._start_turn(user_input)]
 
+    def _say_waiting(self) -> list[dict]:
+        """The first of them may start a turn; the others then wait again, until it has started."""
+        texts, self._waiting_texts = self._waiting_texts, []
+
+        return [message for text in texts for message in self._say(text)]
+
+    def _start_command(self, method: str, parameters: dict) -> dict:
+        """Codex works on it in a turn, like on a message."""
+        self._is_turn_starting = True
+
+        return self._request(method, {"threadId": self._thread, **parameters})
+
     def _start_turn(self, user_input: list[dict]) -> dict:
         parameters = {"threadId": self._thread, "input": user_input}
+        if self._options.extra_rules:
+            rules = {"kind": "application", "value": self._options.extra_rules}
+            parameters["additionalContext"] = {RULES_CONTEXT: rules}
         if self._model:
             parameters["model"] = self._model
         if self._effort:
             parameters["effort"] = self._effort
-        had_plan_mode = self._options.mode == ai.PLAN_MODE or self._mode == ai.PLAN_MODE
-        if self._model and had_plan_mode:
+        is_mode_needed = self._mode != DEFAULT_MODE or self._has_planned
+        if self._model and is_mode_needed:
             settings = {"model": self._model, "reasoning_effort": self._effort, "developer_instructions": None}
-            mode = PLAN_MODE if self._mode == ai.PLAN_MODE else DEFAULT_MODE
-            parameters["collaborationMode"] = {"mode": mode, "settings": settings}
+            parameters["collaborationMode"] = {"mode": self._mode, "settings": settings}
 
         self._is_turn_starting = True
 
         return self._request(START_TURN, parameters)
 
     def interrupt(self) -> list[dict] | None:
-        """A turn that is only starting has no id yet, so it is interrupted once it has. Codex lets the turn's commands run
-        on, so wfm ends them after it."""
+        """Codex refuses to end a turn that is only starting, so wfm waits until it has started. Codex lets the turn's
+        commands run on, so wfm ends them after it. What the user wrote before the stop is stopped too."""
+        self._waiting_texts.clear()
+        self._steered.clear()
         if self._is_turn_starting:
             self._is_interrupt_wanted = True
             return []
-        if not self._turn:
-            return None
+
+        return self._interrupt_turn() if self._turn else None
+
+    def _interrupt_turn(self) -> list[dict]:
+        self._is_turn_ending = True
         self._stopped_items = set(self._running_items) - self._left_items
 
         return [self._request("turn/interrupt", {"threadId": self._thread, "turnId": self._turn})]
@@ -302,44 +410,47 @@ class CodexAdapter:
         if item_id in self._subagent_turns:
             return [self._request("turn/interrupt", {"threadId": item_id, "turnId": self._subagent_turns[item_id]})]
 
-        return [self._request(BACKGROUND_STOP, {"threadId": self._thread, "processId": item_id}), self._ask_background()]
+        return [self._stop_terminal(item_id), self._ask_background()]
+
+    def _stop_terminal(self, process_id: str) -> dict:
+        return self._request(BACKGROUND_STOP, {"threadId": self._thread, "processId": process_id})
 
     def _ask_background(self) -> dict:
         return self._request(BACKGROUND_LIST, {"threadId": self._thread})
 
-    def set_mode(self, mode: str) -> list[dict]:
-        """Counts from the next message."""
-        self._mode = mode
+    def set_mode(self, mode: str) -> Outcome:
+        """Counts from the next turn: one that runs goes on in the mode it began in."""
+        is_late = mode != self._mode and bool(self._turn or self._is_turn_starting)
 
-        return []
+        return [*self._to_mode(mode), *([{"kind": "modeWaits", "mode": mode}] if is_late else [])], []
+
+    def _to_mode(self, mode: str) -> list[dict]:
+        self._mode = mode
+        self._has_planned = self._has_planned or mode == PLAN_MODE
+
+        return [{"kind": "mode", "mode": mode}]
 
     def set_model(self, model: str | None, effort: str | None) -> list[dict]:
         """Counts from the next message."""
-        self._model = model or self._model
+        own_default = _default_model(self._info_answers.get(MODEL_LIST, {})).get("model")
+        self._model = model or own_default or self._started_model
         self._effort = effort
 
         return []
 
-    def run_command(self, name: str, arguments: str = "") -> list[dict]:
-        if name == "compact":
-            return [self._request("thread/compact/start", {"threadId": self._thread})]
-        if name == "review":
-            target = {"type": "custom", "instructions": arguments} if arguments else {"type": "uncommittedChanges"}
-            return [self._request("review/start", {"threadId": self._thread, "target": target})]
-
-        raise CommandNotSupported(name)
-
-    def answer(self, question_id: str, answer: Answer) -> list[dict]:
+    def answer(self, question_id: str, answer: Answer) -> Outcome:
         asked = self._asked.pop(question_id)
         if asked["method"] == MESSAGE_QUESTIONS:
-            return self.say("\n".join(f"{title}: {', '.join(picked)}" for title, picked in answer.answers.items()))
+            answers = "\n".join(f"{title}: {', '.join(picked)}" for title, picked in answer.answers.items())
+            return [], self._say(answers)
         if asked["method"] != PLAN_MODE:
-            return [{"id": asked["id"], "result": self._result_for(asked, answer)}]
-        if answer.choice == ai.DENY:
-            return self.say(answer.why or KEEP_PLANNING)
-        self._mode = ai.NORMAL_MODE
+            return [], [{"id": asked["id"], "result": self._result_for(asked, answer)}]
+        if answer.choice != ai.DENY:
+            return self._to_mode(DEFAULT_MODE), self._say(IMPLEMENT_PLAN)
+        if answer.why:
+            return [], self._say(answer.why)
 
-        return self.say(IMPLEMENT_PLAN)
+        return self._nothing_to_answer(), []
 
     @staticmethod
     def _result_for(asked: dict, answer: Answer) -> dict:
@@ -347,14 +458,16 @@ class CodexAdapter:
         if asked["method"] == USER_INPUT:
             return {"answers": {name: {"answers": picked} for name, picked in answer.answers.items()}}
         if asked["method"] == MCP_QUESTION:
-            return {"action": DECLINE if is_denied else ACCEPT, "content": None if is_denied else {}}
+            persist = next((name for name, choice in CHOICE_OF_PERSIST.items() if choice == answer.choice), None)
+            return {"action": DECLINE if is_denied else ACCEPT, "content": None if is_denied else {},
+                    **({"_meta": {PERSIST: persist}} if persist else {})}
         if asked["method"] == PERMISSIONS_APPROVAL:
             scope = "session" if answer.choice == ai.ALLOW_FOR_SESSION else "turn"
             return {"permissions": {} if is_denied else asked["params"]["permissions"], "scope": scope}
 
         return {"decision": asked["decisions"][answer.choice]}
 
-    def read(self, message: dict) -> tuple[list[dict], list[dict]]:
+    def read(self, message: dict) -> Outcome:
         happened, replies = self._read(message)
         if self._turn and self._is_turn_starting:
             replies = replies + self._on_turn_started()
@@ -362,17 +475,15 @@ class CodexAdapter:
         return happened, replies
 
     def _on_turn_started(self) -> list[dict]:
-        """Sends what waited for the turn's id."""
+        """Does what waited for the start."""
         self._is_turn_starting = False
-        texts, self._waiting_texts = self._waiting_texts, []
-        messages = [message for text in texts for message in self.say(text)]
         if self._is_interrupt_wanted:
             self._is_interrupt_wanted = False
-            messages += self.interrupt() or []
+            return self._interrupt_turn()
 
-        return messages
+        return self._say_waiting()
 
-    def _read(self, message: dict) -> tuple[list[dict], list[dict]]:
+    def _read(self, message: dict) -> Outcome:
         if "method" in message and "id" in message:
             return self._read_request(message)
         if "method" in message:
@@ -381,9 +492,12 @@ class CodexAdapter:
 
         method = self._own_requests.pop(message.get("id"), None)
         steered = self._steered.pop(message.get("id"), None)
-        if "error" in message and steered:
-            self._turn = None
-            return [], [self._start_turn(steered)]
+        if "error" in message and method == STEER:
+            self._waiting_texts += [steered] if steered else []
+            return [], [] if self._turn else self._say_waiting()
+        is_stopped_start = method == START_TURN and self._is_interrupt_wanted
+        if "error" in message and (method in COMMAND_METHODS or is_stopped_start):
+            return self._on_start_refused(method, message["error"] or {})
         if "error" in message:
             return self._read_refusal(method, message["error"] or {}), []
 
@@ -393,13 +507,15 @@ class CodexAdapter:
         """Codex doesn't tell which commands run on by themselves, so wfm asks after each turn and when one ends."""
         is_between_turns = self._thread is not None and self._turn is None
         if method == "turn/completed" and is_between_turns:
-            return [self._ask_background()]
+            return [*self._say_waiting(), self._ask_background()]
         if method == "item/completed" and is_between_turns and self._background:
             return [self._ask_background()]
+        if method == "skills/changed":
+            return [self._ask_skills()]
 
         return []
 
-    def _read_background(self, result: dict) -> tuple[list[dict], list[dict]]:
+    def _read_background(self, result: dict) -> Outcome:
         """During a turn the list also holds the commands of that turn, which aren't left running yet."""
         terminals = result.get("data") or []
         stopped = [terminal for terminal in terminals if terminal.get("itemId") in self._stopped_items]
@@ -410,15 +526,27 @@ class CodexAdapter:
         self._background = [{"id": terminal["processId"], "title": terminal.get("command") or "",
                              "tool": terminal.get("itemId")} for terminal in left]
         self._stopped_items = set()
-        stops = [self._request(BACKGROUND_STOP, {"threadId": self._thread, "processId": terminal["processId"]})
-                 for terminal in stopped]
+        stops = [self._stop_terminal(terminal["processId"]) for terminal in stopped]
 
         return [{"kind": "background", "items": self._background}], stops
+
+    def _on_start_refused(self, method: str, error: dict) -> Outcome:
+        """For a command, or a turn the user has stopped already. What they wrote meanwhile goes on without it."""
+        was_stopped = self._is_interrupt_wanted
+        self._is_turn_starting = self._is_interrupt_wanted = False
+        messages = self._say_waiting()
+        refused = _note(f"Codex refused {method}: {error.get('message') or error}")
+
+        ended = {"kind": "turnEnded", "state": ai.INTERRUPTED if was_stopped else ai.DONE}
+
+        return [refused, *([ended] if was_stopped or not messages else [])], messages
 
     def _read_refusal(self, method: str | None, error: dict) -> list[dict]:
         text = str(error.get("message") or error)
         if method in INFO_METHODS:
+            log.warning("Codex doesn't answer %s: %s", method, text)
             self._add_info(method, {})
+            return []
         if method == BACKGROUND_LIST:
             return []
         if method == START_TURN:
@@ -429,39 +557,45 @@ class CodexAdapter:
 
         return [_note(f"Codex refused {method}: {text}")]
 
-    def _read_result(self, method: str | None, result: dict) -> tuple[list[dict], list[dict]]:
+    def _read_result(self, method: str | None, result: dict) -> Outcome:
         if method == "initialize":
-            requests = self._info_requests() if self._wants_only_info else [self._open_thread()]
+            requests = self._info_requests()
+            if not self._wants_only_info:
+                requests.insert(0, self._open_thread())
             return [], [{"method": "initialized"}, *requests]
         if method in ("thread/start", "thread/resume"):
             self._thread = result["thread"]["id"]
-            self._model = self._model or result.get("model")
-            texts, self._waiting_texts = self._waiting_texts, []
-            started = {"kind": "started", "conversation": self._thread, "model": result.get("model")}
-            return [started], self.say("\n\n".join(texts)) if texts else []
+            self._started_model = result.get("model")
+            self._model = self._model or self._started_model
+            started = [{"kind": "started", "conversation": self._thread, "model": result.get("model")},
+                       {"kind": "mode", "mode": self._mode}]
+            return started, self._say_waiting()
         if method in INFO_METHODS:
             self._add_info(method, result)
         if method == BACKGROUND_LIST:
             return self._read_background(result)
-        if method == START_TURN and not self._turn:
-            self._turn = (result.get("turn") or {}).get("id")
 
         return [], []
 
     def _info_requests(self) -> list[dict]:
-        requests = [self._request("model/list"), self._request("skills/list", {"cwds": [str(self._options.folder)]})]
-        if IS_WINDOWS:
-            requests.append(self._request("windowsSandbox/readiness"))
+        requests = [self._request(MODEL_LIST), self._ask_skills(), self._request(MODE_LIST)]
+        if SANDBOX_STATE in self._wanted_info:
+            requests.append(self._request(SANDBOX_STATE))
 
         return requests
+
+    def _ask_skills(self) -> dict:
+        folders = [str(folder) for folder in (self._options.folder, *self._options.extra_folders)]
+
+        return self._request(SKILL_LIST, {"cwds": folders})
 
     def _add_info(self, method: str, result: dict) -> None:
         """Keeps one answer; `info` is there once every question has its answer."""
         self._info_answers[method] = result
-        if not self._own_requests:
+        if self._wanted_info <= set(self._info_answers):
             self.info = _info(self._info_answers)
 
-    def _read_request(self, message: dict) -> tuple[list[dict], list[dict]]:
+    def _read_request(self, message: dict) -> Outcome:
         """What Codex wants to know. What wfm can't show is refused at once, so Codex never waits for nothing."""
         method, parameters = message["method"], message.get("params") or {}
         asked = {"id": message["id"], "method": method, "params": parameters}
@@ -485,8 +619,10 @@ class CodexAdapter:
                 return [_refused(server, text)], [{"id": message["id"], "result": {"action": DECLINE, "content": None}}]
             about = parameters.get("_meta") or {}
             detail = "\n\n".join(part for part in (text, ai.fields_text(about.get("tool_params") or about)) if part)
+            offered = about.get(PERSIST) or ()
+            remembered = [Choice(choice) for name, choice in CHOICE_OF_PERSIST.items() if name in offered]
             question = Question(str(message["id"]), ai.PERMISSION, server, detail,
-                                choices=(Choice(ai.ALLOW), Choice(ai.DENY)))
+                                choices=(Choice(ai.ALLOW), *remembered, Choice(ai.DENY)))
         else:
             error = {"code": METHOD_NOT_FOUND, "message": "wfm doesn't support this request"}
             return [_unknown(method)], [{"id": message["id"], "error": error}]
@@ -534,13 +670,16 @@ class CodexAdapter:
             return [_refused("auto_review", str(review.get("rationale") or ""))] if is_denied else []
         if method == "turn/started" and not self._is_own_thread(parameters):
             self._subagent_turns[parameters["threadId"]] = parameters["turn"]["id"]
-            return []
-        if method in QUIET_METHODS or not self._is_own_thread(parameters):
+            return self._helper_works(parameters["threadId"])
+        if method in ("turn/completed", "thread/closed") and not self._is_own_thread(parameters):
+            return self._helper_ended(parameters["threadId"])
+        if method == "skills/changed" or method in QUIET_METHODS or not self._is_own_thread(parameters):
             return []
 
         return self._read_own_thread(method, parameters)
 
     def _read_own_thread(self, method: str, parameters: dict) -> list[dict]:
+        """A review works in a turn inside its own turn: only the inner one, which Codex says has started, can be stopped."""
         if method == "turn/started":
             self._turn = parameters["turn"]["id"]
             self._last_error = None
@@ -588,6 +727,9 @@ class CodexAdapter:
             return [ended | ({"changes": _changes(item)} if kind == "fileChange" else {})]
         if kind == "subAgentActivity":
             return self._read_subagent(item) if is_completed else []
+        if kind == HELPER_TOOL and item.get("tool") == "spawnAgent" and item.get("status") == "completed":
+            return [event for thread in item.get("receiverThreadIds") or []
+                    for event in self._helper_appeared(thread, str(item.get("prompt") or ""))]
         if kind in QUIET_ITEMS or not is_completed or not is_own:
             return []
         if kind == "agentMessage":
@@ -604,17 +746,35 @@ class CodexAdapter:
 
         return [_unknown(f"item {kind}")]
 
-    @staticmethod
-    def _read_subagent(item: dict) -> list[dict]:
-        kinds = {"started": "subagentStarted", "completed": "subagentEnded", "interrupted": "subagentEnded"}
-        kind = kinds.get(item.get("kind"))
-        if not kind:
-            return []
+    def _read_subagent(self, item: dict) -> list[dict]:
+        """Some models tell about their helpers this way, others only with the tool that starts one."""
+        helper = item.get("agentThreadId") or item["id"]
+        if item.get("kind") == "started":
+            return self._helper_appeared(helper, str(item.get("agentPath") or ""))
 
-        return [{"kind": kind, "id": item.get("agentThreadId") or item["id"], "title": str(item.get("agentPath") or "")}]
+        return self._helper_ended(helper) if item.get("kind") in ("completed", "interrupted") else []
+
+    def _helper_appeared(self, helper: str, title: str) -> list[dict]:
+        """Codex may say it twice, also when the helper has ended already."""
+        return [] if helper in self._working_helpers else self._helper_works(helper, title)
+
+    def _helper_works(self, helper: str, title: str = "") -> list[dict]:
+        if self._working_helpers.get(helper):
+            return []
+        self._working_helpers[helper] = True
+
+        return [{"kind": "subagentStarted", "id": helper, "title": title}]
+
+    def _helper_ended(self, helper: str) -> list[dict]:
+        if not self._working_helpers.get(helper):
+            return []
+        self._working_helpers[helper] = False
+
+        return [{"kind": "subagentEnded", "id": helper, "title": ""}]
 
     def _read_turn_end(self, turn: dict) -> list[dict]:
         self._turn = None
+        self._is_turn_ending = False
         status = turn.get("status")
         if status == "completed" and self._message_questions:
             questions = tuple(AskedQuestion(asked["title"], asked["title"],
@@ -623,13 +783,15 @@ class CodexAdapter:
             question = Question(f"questions-{turn['id']}", ai.QUESTIONS, questions=questions)
             self._asked[question.id] = {"id": question.id, "method": MESSAGE_QUESTIONS, "params": {}}
             return [{"kind": "asks", "question": question}]
-        if status == "completed" and self._plan is not None and self._mode == ai.PLAN_MODE:
-            question = Question(f"plan-{turn['id']}", ai.PLAN, detail=self._plan, can_say_why=True,
-                                choices=(Choice(ai.ALLOW), Choice(ai.DENY)))
+        if status == "completed" and self._plan is not None and self._mode == PLAN_MODE:
+            question = Question(f"plan-{turn['id']}", ai.PLAN, detail=self._plan, can_say_why=True, title_key="plan.title",
+                                choices=(Choice(ai.ALLOW, text_key="plan.implement", detail_key="plan.implementDetail"),
+                                         Choice(ai.DENY, text_key="plan.stay")))
             self._asked[question.id] = {"id": question.id, "method": PLAN_MODE, "params": {}}
             return [{"kind": "asks", "question": question}]
         if status == "completed":
-            return [{"kind": "turnEnded", "state": ai.DONE}]
+            left_plan = [{"kind": "text", "text": self._plan}] if self._plan else []
+            return [*left_plan, {"kind": "turnEnded", "state": ai.DONE}]
         if status == "interrupted":
             return [{"kind": "turnEnded", "state": ai.INTERRUPTED}]
 

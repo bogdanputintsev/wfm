@@ -4,18 +4,35 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 import re
+from dataclasses import replace
 
 from wfm.core import ai, diffs
-from wfm.core.ai import AiInfo, Answer, AskedQuestion, ChatOptions, Choice, Model, Question
+from wfm.core.ai import (AiInfo, Answer, AskedQuestion, ChatOptions, Choice, Command, Mode, Model, Outcome,
+                         Question)
+
+log = logging.getLogger(__name__)
 
 PROGRAM = "claude"
 CHAT_COMMAND = [PROGRAM, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--include-partial-messages", "--permission-prompt-tool", "stdio"]
 PERMISSION_FLAGS = {ai.ALWAYS_ASK: "manual", ai.AUTO: "auto"}
-PLAN_FLAG = "plan"
-DEFAULT_MODE = "default"
+MANUAL_MODE = "default"
+ACCEPT_EDITS_MODE = "acceptEdits"
+PLAN_MODE = "plan"
+AUTO_MODE = "auto"
+MODES = (Mode(MANUAL_MODE, "Manual", "mode.manual"), Mode(ACCEPT_EDITS_MODE, "Accept edits", "mode.acceptEdits"),
+         Mode(PLAN_MODE, "Plan", "mode.plan", is_plan=True), Mode(AUTO_MODE, "Auto", "mode.auto"))
+"""The names from Claude Code's own menu; it doesn't list them for other programs."""
+MODE_FLAGS = {MANUAL_MODE: "manual"}
+"""Where the command line has another name for a mode."""
 DEFAULT_MODEL = "default"
+SET_MODE = "set_permission_mode"
+CAN_ENTER_AUTO = "auto_mode_offered"
+COMMAND_PREFIX = "/"
+HIDDEN_COMMAND_PREFIX = "_"
+PLUGIN_SEPARATOR = ":"
 ENVIRONMENT = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
 LEFT_OUT_VARIABLES = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ID")
 """What Claude Code sets for the programs it starts: wfm may have been started from a chat, and isn't part of it."""
@@ -46,8 +63,8 @@ EXIT_CODE = re.compile(r"\AExit code (\d+)\n?")
 SUBAGENT_TASKS = ("local_agent", "remote_agent")
 QUIET_TYPES = ("keep_alive", "tool_progress", "tool_use_summary", "auth_status")
 QUIET_SUBTYPES = ("task_started", "task_progress", "task_updated", "hook_started",
-                  "hook_progress", "hook_response", "status", "session_state_changed", "files_persisted",
-                  "thinking_tokens", "commands_changed")
+                  "hook_progress", "hook_response", "session_state_changed", "files_persisted",
+                  "thinking_tokens")
 
 
 def _title(tool_input: dict) -> str:
@@ -153,6 +170,14 @@ def _questions(tool_input: dict) -> tuple[AskedQuestion, ...]:
     )
 
 
+def _plan_choices(request: dict) -> tuple[Choice, ...]:
+    """The same answers as in Claude Code's own terminal. The id of a yes is the mode Claude goes on in."""
+    first = Choice(AUTO_MODE, text_key="plan.auto", detail_key="mode.auto") if request.get(CAN_ENTER_AUTO) \
+        else Choice(ACCEPT_EDITS_MODE, text_key="plan.acceptEdits")
+
+    return first, Choice(MANUAL_MODE, text_key="plan.manual"), Choice(ai.DENY, text_key="plan.keepPlanning")
+
+
 def _question(request_id: str, request: dict) -> Question:
     tool = str(request.get("tool_name"))
     tool_input = request.get("input") or {}
@@ -160,7 +185,7 @@ def _question(request_id: str, request: dict) -> Question:
         return Question(request_id, ai.QUESTIONS, questions=_questions(tool_input))
     if tool == PLAN_TOOL:
         return Question(request_id, ai.PLAN, detail=str(tool_input.get("plan") or ""), can_say_why=True,
-                        choices=(Choice(ai.ALLOW), Choice(ai.DENY)))
+                        title_key="plan.title", choices=_plan_choices(request))
 
     suggestions = request.get("permission_suggestions") or []
     always = [Choice(ai.ALLOW_ALWAYS, "; ".join(_suggestion_text(one) for one in suggestions))] if suggestions else []
@@ -182,18 +207,31 @@ def _tokens_sent(usage: dict) -> int:
     return sum(usage.get(name) or 0 for name in names)
 
 
+def _command(listed: dict) -> Command:
+    """A plugin's command has the plugin's name in front of its own, and a description that says where it comes from."""
+    name = str(listed["name"])
+    plugin = name.partition(PLUGIN_SEPARATOR)[0] if PLUGIN_SEPARATOR in name else ""
+    source = "" if listed.get("builtin") else plugin or str(listed.get("source") or "")
+    detail = str(listed.get("description") or "").removesuffix(str(listed.get("descriptionEnding") or ""))
+
+    return Command(f"{COMMAND_PREFIX}{name}", detail.removeprefix(f"({plugin}) "), source)
+
+
+def _commands(answer: dict) -> tuple[Command, ...]:
+    return tuple(_command(listed) for listed in answer.get("commands") or []
+                 if listed.get("name") and not str(listed["name"]).startswith(HIDDEN_COMMAND_PREFIX))
+
+
 def _info(answer: dict) -> AiInfo:
     models = tuple(
         Model(model["value"], model.get("displayName") or model["value"], model.get("description") or "",
               tuple(model.get("supportedEffortLevels") or ()))
         for model in answer.get("models") or [] if model.get("value") and model["value"] != DEFAULT_MODEL
     )
-    commands = tuple((command["name"], command.get("description") or "")
-                     for command in answer.get("commands") or [] if command.get("name"))
-
     default = next((model for model in answer.get("models") or [] if model.get("value") == DEFAULT_MODEL), {})
 
-    return AiInfo(models, tuple(default.get("supportedEffortLevels") or ()), commands)
+    return AiInfo(models, tuple(default.get("supportedEffortLevels") or ()), _commands(answer), modes=MODES,
+                  default_mode=answer.get("current_permission_mode"))
 
 
 class ClaudeAdapter:
@@ -203,7 +241,8 @@ class ClaudeAdapter:
         self._options = options
         self._numbers = itertools.count(1)
         self._asked: dict[str, dict] = {}
-        self._own_requests: dict[str, str] = {}
+        self._own_requests: dict[str, dict] = {}
+        self._effort = options.effort
         self._failure: str | None = None
         self._resets_at: int | None = None
         self._was_interrupted = False
@@ -217,8 +256,8 @@ class ClaudeAdapter:
     def command(self) -> list[str]:
         options = self._options
         command = list(CHAT_COMMAND)
-        if options.mode == ai.PLAN_MODE:
-            command += ["--permission-mode", PLAN_FLAG]
+        if options.mode:
+            command += ["--permission-mode", MODE_FLAGS.get(options.mode, options.mode)]
         elif options.permissions in PERMISSION_FLAGS:
             command += ["--permission-mode", PERMISSION_FLAGS[options.permissions]]
         if options.model:
@@ -242,9 +281,9 @@ class ClaudeAdapter:
 
     def _request(self, subtype: str, **values) -> dict:
         request_id = f"wfm-{next(self._numbers)}"
-        self._own_requests[request_id] = subtype
+        request = self._own_requests[request_id] = {"subtype": subtype, **values}
 
-        return {"type": "control_request", "request_id": request_id, "request": {"subtype": subtype, **values}}
+        return {"type": "control_request", "request_id": request_id, "request": request}
 
     def begin(self) -> list[dict]:
         return [self._request("initialize", hooks=None)]
@@ -258,10 +297,11 @@ class ClaudeAdapter:
     def has_lost_conversation(self, errors: str) -> bool:
         return NO_CONVERSATION_WORDS in errors
 
-    def say(self, text: str) -> list[dict]:
+    def say(self, text: str) -> Outcome:
+        """A command goes as text too."""
         message = {"role": "user", "content": [{"type": "text", "text": text}]}
 
-        return [{"type": "user", "message": message, "parent_tool_use_id": None}]
+        return [], [{"type": "user", "message": message, "parent_tool_use_id": None}]
 
     def interrupt(self) -> list[dict] | None:
         self._was_interrupted = True
@@ -271,19 +311,18 @@ class ClaudeAdapter:
     def stop_background(self, item_id: str) -> list[dict]:
         return [self._request("stop_task", task_id=item_id)]
 
-    def set_mode(self, mode: str) -> list[dict]:
-        usual_mode = PERMISSION_FLAGS.get(self._options.permissions, DEFAULT_MODE)
-
-        return [self._request("set_permission_mode", mode=PLAN_FLAG if mode == ai.PLAN_MODE else usual_mode)]
+    def set_mode(self, mode: str) -> Outcome:
+        return [], [self._request(SET_MODE, mode=mode)]
 
     def set_model(self, model: str | None, effort: str | None) -> list[dict]:
-        """Claude takes the effort only when it starts, so a new effort counts from the next start."""
-        return [self._request("set_model", model=model or DEFAULT_MODEL)]
+        requests = [self._request("set_model", model=model or DEFAULT_MODEL)]
+        if effort != self._effort:
+            self._effort = effort
+            requests.append(self._request("apply_flag_settings", settings={"effortLevel": effort}))
 
-    def run_command(self, name: str, arguments: str = "") -> list[dict]:
-        return self.say(f"/{name} {arguments}".strip())
+        return requests
 
-    def answer(self, question_id: str, answer: Answer) -> list[dict]:
+    def answer(self, question_id: str, answer: Answer) -> Outcome:
         request = self._asked.pop(question_id)
         tool = request.get("tool_name")
         tool_input = request.get("input") or {}
@@ -296,10 +335,12 @@ class ClaudeAdapter:
             decision = {"behavior": "allow", "updatedInput": tool_input}
             if answer.choice == ai.ALLOW_ALWAYS:
                 decision["updatedPermissions"] = request.get("permission_suggestions") or []
+            elif tool == PLAN_TOOL:
+                decision["updatedPermissions"] = [{"type": "setMode", "mode": answer.choice, "destination": "session"}]
 
-        return [_response(question_id, decision)]
+        return [], [_response(question_id, decision)]
 
-    def read(self, message: dict) -> tuple[list[dict], list[dict]]:
+    def read(self, message: dict) -> Outcome:
         kind = message.get("type")
         if kind == "control_request":
             return self._read_request(message)
@@ -313,7 +354,7 @@ class ClaudeAdapter:
 
         return ([] if kind in QUIET_TYPES else [_unknown(str(kind))]), []
 
-    def _read_request(self, message: dict) -> tuple[list[dict], list[dict]]:
+    def _read_request(self, message: dict) -> Outcome:
         request_id = message["request_id"]
         request = message.get("request") or {}
         if request.get("subtype") != "can_use_tool":
@@ -331,13 +372,25 @@ class ClaudeAdapter:
 
     def _read_response(self, message: dict) -> list[dict]:
         response = message.get("response") or {}
-        subtype = self._own_requests.pop(response.get("request_id"), None)
+        request = self._own_requests.pop(response.get("request_id"), {})
+        subtype, answer = request.get("subtype"), response.get("response") or {}
+        if response.get("subtype") == "error" and subtype == SET_MODE:
+            log.warning("Claude Code refused the mode %s: %s", request["mode"], response.get("error"))
+            return [{"kind": "modeRefused", "mode": request["mode"]}]
         if response.get("subtype") == "error":
             return [{"kind": "note", "text": f"Claude Code refused {subtype}: {response.get('error')}"}]
+        if subtype == SET_MODE:
+            return [{"kind": "mode", "mode": answer.get("mode") or request["mode"]}]
         if subtype == "initialize":
-            self.info = _info(response.get("response") or {})
+            self.info = _info(answer)
 
         return []
+
+    @staticmethod
+    def _mode_event(message: dict) -> list[dict]:
+        mode = message.get("permissionMode")
+
+        return [{"kind": "mode", "mode": mode}] if isinstance(mode, str) else []
 
     def _read_system(self, message: dict) -> list[dict]:
         subtype = message.get("subtype")
@@ -345,7 +398,15 @@ class ClaudeAdapter:
             is_new = message.get("session_id") != self._conversation
             self._conversation = message.get("session_id")
             started = {"kind": "started", "conversation": self._conversation, "model": message.get("model")}
-            return [*([started] if is_new else []), {"kind": "turnStarted"}]
+            if self.info:
+                self.info = replace(self.info, terminal_commands=tuple(message.get("terminal_slash_commands") or ()))
+            return [*([started] if is_new else []), *self._mode_event(message), {"kind": "turnStarted"}]
+        if subtype == "status":
+            return self._mode_event(message)
+        if subtype == "commands_changed":
+            if self.info and message.get("commands"):
+                self.info = replace(self.info, commands=_commands(message))
+            return []
         if subtype == "task_started" and message.get("task_type") in SUBAGENT_TASKS:
             self._subagents.add(message.get("task_id"))
             return [{"kind": "subagentStarted", "id": message.get("task_id"), "title": message.get("description") or "",

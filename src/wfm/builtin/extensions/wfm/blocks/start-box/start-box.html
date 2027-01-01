@@ -1,4 +1,5 @@
 <div class="start-box-frame">
+  <div class="start-box-suggestions" data-hook="suggestions"></div>
   <form class="start-box" data-class="is-chat: chat" data-fields data-behavior>
     <textarea class="start-box-input" name="text" data-hook="input" data-attr="rows: rows; placeholder: placeholder; aria-label: label"></textarea>
     <div class="start-box-bar">
@@ -12,8 +13,9 @@
       </span>
     </div>
   </form>
-  <div class="start-box-footer" data-if="chat">
-    <span data-text="chat.hint"></span>
-    <template data-part="chat.facts"></template>
+  <div class="start-box-footer">
+    <span data-hook="hint" data-text="hint"></span>
+    <span class="start-box-problem" role="alert" data-hook="problem" hidden></span>
+    <template data-part="facts"></template>
   </div>
 </div>

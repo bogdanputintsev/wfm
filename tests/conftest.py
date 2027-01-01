@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from wfm.core import agents, processes
-from wfm.core.ai import AiInfo, Model
+from wfm.core.ai import AiInfo, Command, Mode, Model
 from wfm.core.app import App
 from wfm.core.server import API_ACTION_PATH, BIND_HOST, COMMAND_KEY_HEADER, COMMAND_OPEN_PATH
 from wfm.core.tasks import AiChoice
@@ -28,6 +28,8 @@ class SilentRunner:
         self.stopped = []
         self.answers = []
         self.said = []
+        self.models = []
+        self.modes = []
 
     def start(self, task, run):
         self.runs.append(run)
@@ -46,6 +48,17 @@ class SilentRunner:
         return False
 
     def stop_background(self, task, run, item_id):
+        return True
+
+    def set_model(self, task, run, model, effort):
+        self.models.append((model, effort))
+
+        return True
+
+    def set_mode(self, task, run, mode):
+        self.modes.append(mode)
+        run.has_mode(mode)
+
         return True
 
     def stop(self, task, run):
@@ -79,7 +92,9 @@ def no_programs(monkeypatch):
     """Every outside program is installed but answers nothing, so no test depends on this computer's git or logins."""
     monkeypatch.setattr(processes, "run", lambda *arguments, **options: None)
     monkeypatch.setattr(processes, "is_installed", lambda program: True)
-    info = AiInfo((Model("big", "Big", efforts=("low", "high")), Model("small", "Small")), ("high",), needs_sandbox=True)
+    info = AiInfo((Model("big", "Big", efforts=("low", "high")), Model("small", "Small")), ("high",),
+                  commands=(Command("/compact", "Compact"), Command("/tools:deploy", "Ship it", "tools")),
+                  modes=(Mode("normal", "Normal"), Mode("plan", "Plan", is_plan=True)), default_mode="normal")
     monkeypatch.setattr(agents, "ask_info", lambda ai, folder: info)
 
 

@@ -1,6 +1,6 @@
 """Stands in for Claude Code and Codex: speaks their protocols and does what the user's message says.
 
-Started as `python fake_ai.py claude|codex ...`. The message picks the behavior: ask, questions, two-questions (Claude only), message-questions (Codex only), hang, limit, login,
+Started as `python fake_ai.py claude|codex ...`. The message picks the behavior: ask, questions, two-questions (Claude only), message-questions and mcp (Codex only), plan, state (its mode, model, effort and folders), hang, limit, login,
 crash, orphan, nonsense, half-emoji, subagent, silent-subagent, lone-subagent (works until it is stopped), wait (until the next message or an interrupt), long (a command until an interrupt), background,
 wake (one more turn by itself), work (reads, edits, a to-do list and commands, slowly with FAKE_AI_STEP_SECONDS);
 anything else is answered with "Done: <message>".
@@ -55,19 +55,64 @@ class Claude:
         if self.conversation == GONE_CONVERSATION:
             print(f"No conversation found with session ID: {GONE_CONVERSATION}", file=sys.stderr)
             raise SystemExit(1)
+        self.mode, self.model, self.effort = [
+            arguments[arguments.index(flag) + 1] if flag in arguments else None
+            for flag in ("--permission-mode", "--model", "--effort")]
+        self.mode = {"manual": "default", None: "default"}.get(self.mode, self.mode)
+        self.folders = [os.getcwd(), *[arguments[place + 1] for place, flag in enumerate(arguments) if flag == "--add-dir"]]
+
+    def control(self, message):
+        """What the user changes between and during answers. It can't work in the mode auto here."""
+        request = message["request"]
+        response = {"subtype": "success", "response": {}, "request_id": message["request_id"]}
+        if request["subtype"] == "set_permission_mode" and request["mode"] == "auto":
+            response |= {"subtype": "error", "error": "auto is not available"}
+        elif request["subtype"] == "set_permission_mode":
+            self.mode = request["mode"]
+            response["response"] = {"mode": self.mode}
+        elif request["subtype"] == "set_model":
+            self.model = request["model"]
+        elif request["subtype"] == "apply_flag_settings":
+            self.effort = request["settings"]["effortLevel"]
+        else:
+            return False
+        send({"type": "control_response", "response": response})
+
+        return True
+
+    def plan(self):
+        answer = self._ask("ExitPlanMode", {"plan": "1. Do it"})
+        if answer["behavior"] == "deny":
+            return f"Still planning: {answer['message']}"
+        self.mode = answer["updatedPermissions"][0]["mode"]
+        send({"type": "system", "subtype": "status", "status": None, "permissionMode": self.mode})
+
+        return f"Built it in {self.mode}"
 
     def next_message(self):
         while True:
             message = receive()
             if message["type"] == "user":
                 return message["message"]["content"][0]["text"]
+            if message["type"] == "control_request" and self.control(message):
+                continue
             if message["type"] == "control_request" and message["request"]["subtype"] == "stop_task":
-                self.end_subagent() if message["request"]["task_id"] == "sub-1" else self.background([])
+                if message["request"]["task_id"] == "sub-1":
+                    self.end_subagent()
+                    self.begin()
+                    said = self.wait()
+                    if said:
+                        self.say(f"Done: {said}")
+                        self.end()
+                else:
+                    self.background([])
             elif message["type"] == "control_request":
                 answer = {"models": [{"value": "default", "displayName": "Default"},
                                      {"value": "big", "displayName": "Big", "supportedEffortLevels": ["low", "high"]},
                                      {"value": "small", "displayName": "Small"}],
-                          "commands": [{"name": "compact", "description": "Compact"}]}
+                          "current_permission_mode": "default",
+                          "commands": [{"name": "compact", "description": "Compact", "builtin": True},
+                                       {"name": "tools:deploy", "description": "(tools) Ship it", "source": "plugin"}]}
                 send({"type": "control_response", "response": {"subtype": "success", "response": answer,
                                                                "request_id": message["request_id"]}})
 
@@ -77,6 +122,8 @@ class Claude:
             message = receive()
             if message["type"] == "user":
                 return message["message"]["content"][0]["text"]
+            if message["type"] == "control_request" and self.control(message):
+                continue
             if message["type"] == "control_request" and message["request"]["subtype"] == "interrupt":
                 if self.running_tool:
                     block = {"type": "tool_result", "tool_use_id": self.running_tool, "content": "STOP", "is_error": True}
@@ -126,7 +173,8 @@ class Claude:
         send({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks})
 
     def begin(self):
-        send({"type": "system", "subtype": "init", "session_id": self.conversation, "model": "big"})
+        send({"type": "system", "subtype": "init", "session_id": self.conversation, "model": "big",
+              "permissionMode": self.mode, "terminal_slash_commands": ["theme"]})
 
     def say(self, text):
         send({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
@@ -189,6 +237,7 @@ class Claude:
 class Codex:
     def __init__(self, arguments):
         self.conversation = "codex-chat"
+        self.mode, self.model, self.effort, self.folders = "default", None, None, []
         self.left_running = []
 
     def next_message(self):
@@ -197,12 +246,29 @@ class Codex:
             method = message.get("method")
             if method == "turn/start":
                 self.reply(message, {"turn": {"id": "turn-1"}})
-                return message["params"]["input"][0]["text"]
+                wanted = message["params"]
+                self.mode = wanted.get("collaborationMode", {"mode": self.mode})["mode"]
+                self.model, self.effort = wanted.get("model", self.model), wanted.get("effort")
+                return wanted["input"][0]["text"]
+            if method in ("thread/compact/start", "review/start"):
+                self.reply(message, {} if "compact" in method else {"turn": {"id": "turn-1"}})
+                self.begin()
+                done = {"type": "contextCompaction", "id": "compact-1"}
+                self.notify("item/completed", item=done) if "compact" in method else self.say("Reviewed")
+                self.end()
+                continue
             if method == "thread/resume" and message["params"]["threadId"] == GONE_CONVERSATION:
                 send({"id": message["id"], "error": {"code": -32600, "message": "no rollout found"}})
             elif method in ("thread/start", "thread/resume"):
                 self.conversation = message["params"].get("threadId", self.conversation)
+                self.folders = message["params"].get("runtimeWorkspaceRoots", [message["params"]["cwd"]])
                 self.reply(message, {"thread": {"id": self.conversation}, "model": "big"})
+            elif method == "collaborationMode/list":
+                self.reply(message, {"data": [{"name": "Plan", "mode": "plan"}, {"name": "Default", "mode": "default"}]})
+            elif method == "skills/list":
+                skills = [{"name": "deploy", "description": "Ship it", "enabled": True, "scope": "repo"},
+                          {"name": "off", "description": "Off", "enabled": False, "scope": "repo"}]
+                self.reply(message, {"data": [{"cwd": message["params"]["cwds"][0], "skills": skills}]})
             elif method == "model/list":
                 efforts = [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}]
                 self.reply(message, {"data": [{"model": "big", "displayName": "Big", "supportedReasoningEfforts": efforts},
@@ -323,6 +389,16 @@ class Codex:
 
         return {"accept": "allow", "decline": "deny"}[decision]
 
+    def plan(self):
+        self.notify("item/completed", item={"type": "plan", "id": "plan-1", "text": "1. Do it"})
+
+    def mcp(self):
+        about = {"persist": ["session", "always"], "tool_params": {"channel": "team"}}
+        answer = self._ask("mcpServer/elicitation/request", serverName="chat", message="Run send?",
+                           requestedSchema={"type": "object", "properties": {}}, _meta=about)
+
+        return f"{answer['action']} {(answer.get('_meta') or {}).get('persist')}"
+
     def questions(self):
         asked = {"id": "color", "question": "Which color?", "options": [{"label": "Red"}, {"label": "Blue"}]}
         answer = self._ask("item/tool/requestUserInput", questions=[asked])
@@ -394,6 +470,15 @@ def other_answer(fake, text):
         fake.say(f"The user said {fake.ask('npm test')}")
     elif text == "questions":
         fake.say(f"The user picked {fake.questions()}")
+    elif text == "plan":
+        said = fake.plan()
+        if said:
+            fake.say(said)
+    elif text == "mcp":
+        fake.say(f"The user said {fake.mcp()}")
+    elif text == "state":
+        folders = ",".join(os.path.basename(folder) for folder in fake.folders)
+        fake.say(f"mode={fake.mode} model={fake.model} effort={fake.effort} folders={folders}")
     elif text == "two-questions":
         fake.say(f"The user picked {fake.two_questions()}")
     elif text == "message-questions":

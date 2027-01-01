@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 HOME = "/"
+HOME_OF_PREFIX = "/home/"
 SETTINGS = "/settings/"
 SETUP_PREFIX = "/setup/"
 PROJECTS_GROUP = "projects"
 TASKS_PREFIX = "/tasks/"
 CLOSED_TASKS = "/tasks/closed"
+
+
+def home_of(project_id: str) -> str:
+    """Home with this project picked."""
+    return f"{HOME_OF_PREFIX}{project_id}"
 
 
 def task(task_id: str) -> str:

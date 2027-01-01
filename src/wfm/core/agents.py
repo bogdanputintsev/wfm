@@ -17,11 +17,12 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import IO, Callable
 
-from wfm.connectors.ai import ADAPTERS, adapter_for
-from wfm.core import ai
-from wfm.core.ai import Adapter, AiInfo, Answer, ChatOptions, Question
+from wfm.core import ai, handover
+from wfm.core.ai import Adapter, AiInfo, Answer, ChatOptions, Outcome, Question
+from wfm.core.ai_infos import AiInfos
 from wfm.core.chat_log import EVENTS_FILE_NAME, ChatLog, ChatLogs
 from wfm.core.config import Config
+from wfm.core.connectors import AIS
 from wfm.core.process_tree import ProcessTree, ProgramMissing
 from wfm.core.projects import Project
 from wfm.core.tasks import Run, Task
@@ -37,23 +38,25 @@ NEXT_TURN_WAIT_SECONDS = 2
 """How long the AI may take to start a turn for a message that came during the last one."""
 STOP_WAIT_SECONDS = 10
 INFO_WAIT_SECONDS = 20
-RULES_FILE_NAMES = ("AGENTS.md", "CLAUDE.md")
 WORK_EVENTS = ("text", "toolStarted")
 TURN_LIMITS = ("turnStarted", "turnEnded", "stopped", "ended")
 ALL_READ_EVENT = "answered"
 """wfm's own event: the AI has finished with everything the user said."""
+MODE_NOTES = ("modeRefused", "modeWaits")
 CONTINUE_TEXT = "Continue where you left off."
 STOPPED_TEXT = "I stopped this before you began. It is only context; do it only if what I want now asks for it:"
 WANTED_TEXT = "What I want now:"
+SEVERAL_TEXT = "I wrote these messages one after another:"
 HALF_CHARACTER_MARK = b"\\ud"
 
 
 @dataclass
 class _Unread:
-    """A message of the user the AI hasn't begun to work on."""
+    """A message of the user the AI hasn't begun to work on. number: how many events came before it."""
 
     text: str
     was_stopped: bool = False
+    number: int = 0
 
 
 def _work_left(events: list[dict]) -> tuple[list[_Unread], list[str]]:
@@ -62,7 +65,7 @@ def _work_left(events: list[dict]) -> tuple[list[_Unread], list[str]]:
     twice is better than losing it."""
     readable, late, running, helper_tools = [], [], {}, set()
     is_in_turn = is_new_message = False
-    for event in events:
+    for number, event in enumerate(events):
         kind = event.get("kind")
         if event.get("subagent"):
             helper_tools.add(event.get("id"))
@@ -70,7 +73,7 @@ def _work_left(events: list[dict]) -> tuple[list[_Unread], list[str]]:
         if kind == "message":
             is_new_message = True
             if not event.get("isFromWfm"):
-                (late if is_in_turn or readable else readable).append(_Unread(event.get("text") or ""))
+                (late if is_in_turn or readable else readable).append(_Unread(event.get("text") or "", number=number))
             continue
         if kind in (*WORK_EVENTS, "turnEnded") and is_new_message:
             running, is_new_message = {}, False
@@ -82,7 +85,7 @@ def _work_left(events: list[dict]) -> tuple[list[_Unread], list[str]]:
         if kind in TURN_LIMITS:
             is_in_turn = kind == "turnStarted"
         if kind == "stopped":
-            readable = [_Unread(message.text, was_stopped=True) for message in readable]
+            readable = [replace(message, was_stopped=True) for message in readable]
         if kind in WORK_EVENTS:
             readable = []
         if kind == ALL_READ_EVENT:
@@ -95,12 +98,24 @@ def _work_left(events: list[dict]) -> tuple[list[_Unread], list[str]]:
     return readable + late, list(running.values())
 
 
+def has_unread(events: list[dict]) -> bool:
+    return bool(_work_left(events)[0])
+
+
+def known_events(events: list[dict]) -> int:
+    """How many events of the chat the AI knows: all before the first message it never began to work on."""
+    return min((message.number for message in _work_left(events)[0]), default=len(events))
+
+
 def _said_again(messages: list[_Unread]) -> str:
-    """Unread messages as one text. One the user stopped is only context once they wrote something after it."""
+    """Unread messages as one text. One the user stopped is only context once they wrote something after it. Several
+    never begin with a command: the AI would take the others as what the command is about."""
     stopped = [message.text for message in messages if message.was_stopped]
     wanted = [message.text for message in messages if not message.was_stopped]
     if stopped and wanted:
         stopped = [STOPPED_TEXT, *stopped, WANTED_TEXT]
+    elif len(messages) > 1:
+        stopped = [SEVERAL_TEXT, *stopped]
 
     return "\n\n".join(stopped + wanted)
 
@@ -137,11 +152,11 @@ def _read_message(line: bytes) -> dict | None:
     return message if isinstance(message, dict) else None
 
 
-def _rules_of(projects: tuple[Project, ...]) -> str:
+def _rules_of(projects: tuple[Project, ...], file_names: tuple[str, ...]) -> str:
     """The rules files of the projects, for an AI that reads only the ones of the folder it starts in."""
     rules = []
     for project in projects:
-        rules_file = next((project.folder / name for name in RULES_FILE_NAMES if (project.folder / name).is_file()), None)
+        rules_file = next((project.folder / name for name in file_names if (project.folder / name).is_file()), None)
         if not rules_file:
             continue
         try:
@@ -156,11 +171,14 @@ class Agent:
     """The AI's program of one chat, from its start until it is closed: it stays open between the messages, so the
     commands it left running go on. All its changes happen under its own lock."""
 
-    def __init__(self, task: Task, run: Run, options: ChatOptions, chat: ChatLog):
+    def __init__(self, task: Task, run: Run, options: ChatOptions, chat: ChatLog, on_info: Callable[[AiInfo], None]):
         self._task = task
         self._run = run
         self._options = options
         self._chat = chat
+        self._on_info = on_info
+        self._info: AiInfo | None = None
+        self._is_taking_over = task.handover_from is not None
         self._lock = threading.RLock()
         self._adapter: Adapter | None = None
         self._tree: ProcessTree | None = None
@@ -184,8 +202,10 @@ class Agent:
 
     def start(self, text: str, is_from_wfm: bool = False, unread: list[_Unread] | None = None) -> None:
         """unread: earlier messages of the user the AI never got to, said again before this one."""
+        handed_over = handover.of(self._chat.events(), self._task.handover_from) if self._is_taking_over else None
         self._chat.add({"kind": "message", "text": text, "isFromWfm": is_from_wfm})
-        self._first_texts.append(_said_again([*(unread or []), _Unread(text)]))
+        said = _said_again([*(unread or []), _Unread(text)])
+        self._first_texts.append(f"{handed_over.text}\n\n{said}" if handed_over else said)
         self._launch(self._options)
 
     def _launch(self, options: ChatOptions) -> None:
@@ -193,7 +213,7 @@ class Agent:
         if not options.folder.is_dir():
             self._fail(None, ai.FOLDER_MISSING)
             return
-        adapter = adapter_for(self._task.choice.ai, options)
+        adapter = AIS[self._task.choice.ai].adapter(options)
         self._errors.clear()
         try:
             tree = ProcessTree(adapter.command(), options.folder, adapter.environment(), adapter.left_out_variables)
@@ -214,8 +234,25 @@ class Agent:
             error_reader.start()
             threading.Thread(target=self._read, args=(tree, error_reader), daemon=True, name="ai").start()
             self._send(adapter.begin())
+            self._catch_up(options)
             texts, self._first_texts = self._first_texts, []
-            self._send(adapter.say("\n\n".join(texts)))
+            self._has_unread_message = len(texts) > 1
+            for text in texts:
+                self._react(adapter.say(text))
+
+    def _catch_up(self, started_with: ChatOptions) -> None:
+        """Tells the AI what the user changed while its program was starting."""
+        wanted = self._options
+        if (wanted.model, wanted.effort) != (started_with.model, started_with.effort):
+            self._send(self._adapter.set_model(wanted.model, wanted.effort))
+        if wanted.mode and wanted.mode != started_with.mode:
+            self._react(self._adapter.set_mode(wanted.mode))
+
+    def _react(self, outcome: Outcome) -> None:
+        happened, messages = outcome
+        self._send(messages)
+        for event in happened:
+            self._handle(event)
 
     def _send(self, messages: list[dict]) -> None:
         for message in messages:
@@ -257,9 +294,10 @@ class Agent:
             if self._adapter.must_be_understood(message):
                 self._fail(traceback.format_exc(), None)
             return
-        self._send(replies)
-        for event in happened:
-            self._handle(event)
+        if self._adapter.info is not self._info:
+            self._info = self._adapter.info
+            self._on_info(self._info)
+        self._react((happened, replies))
 
     def _note_unknown(self, what: str, line: bytes) -> None:
         """The line itself goes only to the task's folder: it may hold the user's code."""
@@ -285,11 +323,17 @@ class Agent:
         if self._is_over:
             return
         kind = event["kind"]
-        self._chat.add(event)
+        self._chat.add({**event, "ai": self._task.choice.ai} if kind in MODE_NOTES else event)
         if event.get("unknown"):
             log.warning("The task %s: %s", self._task.id, event["text"])
 
-        if kind == "started":
+        if kind in WORK_EVENTS and self._is_taking_over:
+            self._is_taking_over = False
+            self._run.has_taken_over()
+        if kind == "mode":
+            self._options = replace(self._options, mode=event["mode"])
+            self._run.has_mode(event["mode"])
+        elif kind == "started":
             self._run.has_conversation(event["conversation"])
         elif kind == "text":
             self._answer_text = event["text"]
@@ -306,6 +350,7 @@ class Agent:
             self._subagents.discard(event["id"])
             if self._is_stopping and self._has_turn_ended and not self._subagents:
                 self._finish_stopped()
+                self._unwanted_turn_until = time.monotonic() + NEXT_TURN_WAIT_SECONDS
             else:
                 self._settle(SUBAGENT_RESULT_WAIT_SECONDS)
         elif kind == "turnEnded":
@@ -397,6 +442,9 @@ class Agent:
         log.warning("The AI of the task %s lost its conversation; a new one begins", self._task.id)
         events = self._chat.events()
         text = _said_again(_work_left(events)[0]) or _last_message(events) or self._task.message
+        handed_over = handover.of(events, 0) if self._is_taking_over else None
+        if handed_over:
+            text = f"{handed_over.text}\n\n{text}"
         self._chat.add({"kind": "startedOver"})
         self._run.has_conversation(None)
         old_tree, self._tree = self._tree, None
@@ -430,8 +478,10 @@ class Agent:
             if self._is_over or question_id not in self._questions:
                 return False
             self._chat.add({"kind": "answer", "id": ais_id, **asdict(answer)})
-            self._send(self._adapter.answer(ais_id, answer))
+            happened, messages = self._adapter.answer(ais_id, answer)
+            self._send(messages)
             self._remove_question(question_id)
+            self._react((happened, []))
             self._settle(SUBAGENT_RESULT_WAIT_SECONDS)
 
         return True
@@ -441,6 +491,9 @@ class Agent:
         with self._lock:
             if self._is_over:
                 return False
+            is_only_helper_stopping = self._is_stopping and self._has_turn_ended
+            if is_only_helper_stopping:
+                self._finish_stopped()
             is_from_wfm = text is None
             text = _continue_text(self._chat.events()) if is_from_wfm else text
             self._chat.add({"kind": "message", "text": text, "isFromWfm": is_from_wfm})
@@ -455,7 +508,29 @@ class Agent:
             if self._is_waiting_for_user:
                 self._is_waiting_for_user = False
                 self._run.works()
-            self._send(self._adapter.say(text))
+            self._react(self._adapter.say(text))
+
+        return True
+
+    def set_model(self, model: str | None, effort: str | None) -> bool:
+        with self._lock:
+            if self._is_over:
+                return False
+            self._options = replace(self._options, model=model, effort=effort)
+            if self._tree:
+                self._send(self._adapter.set_model(model, effort))
+
+        return True
+
+    def set_mode(self, mode: str) -> bool:
+        with self._lock:
+            if self._is_over:
+                return False
+            if self._tree:
+                self._react(self._adapter.set_mode(mode))
+            else:
+                self._options = replace(self._options, mode=mode)
+                self._run.has_mode(mode)
 
         return True
 
@@ -544,9 +619,10 @@ class Agent:
 class AgentRunner:
     """Does the work of tasks with the AI each one picked (`tasks.Runner`)."""
 
-    def __init__(self, config: Config, chats: ChatLogs):
+    def __init__(self, config: Config, chats: ChatLogs, infos: AiInfos):
         self._config = config
         self._chats = chats
+        self._infos = infos
         self._lock = threading.Lock()
         self._agents: dict[str, Agent] = {}
 
@@ -555,7 +631,9 @@ class AgentRunner:
 
     def resume(self, task: Task, run: Run, text: str | None) -> None:
         events = self._chats.of(task.id).events()
-        if text is None:
+        if text is None and task.handover_from is not None:
+            self._begin(task, run, handover.CONTINUE_TEXT, is_from_wfm=True)
+        elif text is None:
             self._begin(task, run, _continue_text(events), is_from_wfm=True)
         else:
             self._begin(task, run, text, unread=_work_left(events)[0])
@@ -564,18 +642,20 @@ class AgentRunner:
                unread: list[_Unread] | None = None) -> None:
         """An AI that failed may still be closing: two of them can't hold one conversation."""
         first, extra = task.projects[0], task.projects[1:]
+        ai_name = task.choice.ai
         chat = self._chats.of(task.id)
         options = ChatOptions(
             folder=first.folder,
             extra_folders=tuple(project.folder for project in extra),
-            extra_rules=_rules_of(extra),
+            extra_rules=_rules_of(extra, AIS[ai_name].rules_files),
             model=task.choice.model,
             effort=task.choice.effort,
-            permissions=self._config.value(f"{task.choice.ai}.permissions", first.id),
+            permissions=self._config.value(f"{ai_name}.permissions", first.id),
+            mode=task.choice.mode,
             conversation=task.step.conversation,
             todo=tuple(chat.todo),
         )
-        agent = Agent(task, run, options, chat)
+        agent = Agent(task, run, options, chat, lambda info: self._infos.keep_of_chat(ai_name, first.id, task.id, info))
         with self._lock:
             previous = self._agents.pop(task.id, None)
             self._agents = {task_id: known for task_id, known in self._agents.items() if not known.has_ended}
@@ -603,6 +683,16 @@ class AgentRunner:
 
         return agent is not None and agent.stop_background(item_id)
 
+    def set_model(self, task: Task, run: Run, model: str | None, effort: str | None) -> bool:
+        agent = self._agent(task)
+
+        return agent is not None and agent.set_model(model, effort)
+
+    def set_mode(self, task: Task, run: Run, mode: str) -> bool:
+        agent = self._agent(task)
+
+        return agent is not None and agent.set_mode(mode)
+
     def stop(self, task: Task, run: Run) -> None:
         with self._lock:
             agent = self._agents.pop(task.id, None)
@@ -624,7 +714,7 @@ class AgentRunner:
 def ask_info(ai_name: str, folder: Path) -> AiInfo:
     """What the AI says about its models and commands. Starts no chat, so it costs nothing.
     Raises ProgramMissing, or OSError when the AI doesn't say."""
-    adapter = ADAPTERS[ai_name](ChatOptions(folder))
+    adapter = AIS[ai_name].adapter(ChatOptions(folder))
     tree = ProcessTree(adapter.info_command(), folder, adapter.environment(), adapter.left_out_variables)
     timer = threading.Timer(INFO_WAIT_SECONDS, tree.end)
     timer.daemon = True

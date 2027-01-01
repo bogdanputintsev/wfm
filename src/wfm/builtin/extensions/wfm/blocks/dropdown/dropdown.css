@@ -23,6 +23,11 @@
   left: auto;
 }
 
+.dropdown.is-up .menu {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+
 .dropdown.is-open .menu {
   display: block;
   animation: menu-in var(--motion-fast) ease-out;
@@ -92,6 +97,22 @@
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu-heading {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+}
+
+.menu-note {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--panel-border);
 }
 
 @keyframes menu-in {

@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 from wfm.core import git, parts, processes, shell, urls
 from wfm.core.api import ApiError, list_not_saved, save_settings, text_value, trusted_project
-from wfm.core.config import AIS, HOSTS
-from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
+from wfm.core.config import HOSTS
+from wfm.core.connectors import AIS, HOST_NAMES, NO_HOST
 from wfm.core.health_parts import check_again_button, check_again_data, check_row
 from wfm.core.projects import Project
 from wfm.core.settings_pages import host_rows, look_rows, permission_row, value_labels
@@ -47,12 +47,12 @@ def _guessed_host(guess: git.HostGuess) -> str | None:
 
 
 def _picked_ai(app: App, project: Project) -> str:
-    """The AI as it applies to the project; when it isn't installed and the other one is, the other one."""
+    """The AI as it applies to the project; when it isn't installed and another one is, that one."""
     current = app.config.value("ai", project.id)
-    if processes.is_installed(current):
+    if processes.is_installed(AIS[current].program):
         return current
 
-    return next((ai for ai in AIS if processes.is_installed(ai)), current)
+    return next((ai for ai, connector in AIS.items() if processes.is_installed(connector.program)), current)
 
 
 def _buttons(project: Project, page: int, can_continue: bool = True, picked: str | None = None) -> dict:
@@ -61,7 +61,7 @@ def _buttons(project: Project, page: int, can_continue: bool = True, picked: str
         row.append(parts.button(text("setup.back"), look="ghost", href=urls.setup(project.id, page - 1)))
     if page == LOOK_PAGE:
         row.append(parts.button(text("setup.finish"), icon="arrow-right", icon_after=True, look="primary",
-                                href=urls.HOME))
+                                href=urls.home_of(project.id)))
     else:
         row.append(parts.button(text("setup.continue"), look="primary", action=CONTINUE_ACTION,
                                 send={"project": project.id, "page": page, "picked": picked},
@@ -126,9 +126,10 @@ def ai_page(app: App, project: Project) -> dict:
     picked = _picked_ai(app, project)
     app.health.start(project, picked, app.config.local_value(project.id, "host"))
     items = [
-        parts.choice(name, text("setup.aiFound") if processes.is_installed(ai) else text("setup.aiNotFound"),
+        parts.choice(connector.name,
+                     text("setup.aiFound") if processes.is_installed(connector.program) else text("setup.aiNotFound"),
                      ai == picked, CHOOSE_ACTION, {"project": project.id, "key": "ai", "value": ai})
-        for ai, name in AI_NAMES.items()
+        for ai, connector in AIS.items()
     ]
     page_text = text("setup.aiText") if _is_first_project(app) else text("setup.aiTextLater", project=project.name)
 

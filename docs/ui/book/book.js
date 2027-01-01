@@ -731,12 +731,13 @@
           block: "start-box",
           text: "Where the user writes to the AI, the same box on Home and in a chat: the text and the choices under it. Enter sends, Shift+Enter starts a new line. While the AI works, Stop takes Send's place until something is typed.",
           draw: function () {
-            const choices = [mock.chat.projectChoice(["MyGame"]), mock.chat.modelChoice("Opus"), mock.chat.effortChoice, mock.chat.modeChoice("Ask first")];
+            const choices = [mock.chat.projectChoice(["MyGame"]), mock.chat.modelChoice("Opus"), mock.chat.effortChoice, mock.chat.modeChoice("claude", "Manual")];
 
             return [
               example("Home", ui.use("start-box", { placeholder: "Describe a bug, a feature or a question", choices: choices.concat([mock.chat.worktreeChoice]) })),
               example("In a chat", ui.use("start-box", { chat: true, rows: 1, placeholder: "Reply to Claude", label: "Message", choices: choices, hint: "/ for commands, @ for files", facts: "38% of context used" })),
-              example("In a chat, while the AI works", ui.use("start-box", { chat: true, rows: 1, stop: true, placeholder: "Reply to Claude", label: "Message", choices: choices }))
+              example("In a chat, while the AI works", ui.use("start-box", { chat: true, rows: 1, stop: true, placeholder: "Reply to Claude", label: "Message", choices: choices })),
+              example("After a command that can't work here", ui.use("start-box", { chat: true, rows: 1, text: "/theme", label: "Message", choices: choices, problem: "/theme works only in Claude Code's own terminal.", facts: "38% of context used" }))
             ];
           }
         },

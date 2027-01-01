@@ -1,5 +1,6 @@
 /* A drop-down's behavior: opens a menu under its button; a pick follows the row's link or shows on the button.
  * A drop-down with a name sends the pick with an action, and says "wfm-picked" to the block around it.
+ * One with check boxes stays open and sends everything that is on, in the order it was turned on; the last one stays on.
  * A row with an action changes nothing here: the page shows the new value once the server has saved it. */
 (function () {
   "use strict";
@@ -27,15 +28,67 @@
     });
   }
 
+  function setPicked(dropdown, label, value) {
+    dropdown.querySelector(BUTTON_SELECTOR + " " + LABEL_SELECTOR).textContent = label;
+    const picked = dropdown.querySelector(PICKED_SELECTOR);
+    if (picked) {
+      picked.value = value;
+      picked.dispatchEvent(new CustomEvent("wfm-picked", { bubbles: true }));
+    }
+  }
+
   function choose(dropdown, item) {
     dropdown.querySelectorAll(ITEM_SELECTOR).forEach(function (other) {
       other.classList.toggle("is-current", other === item);
     });
-    dropdown.querySelector(BUTTON_SELECTOR + " " + LABEL_SELECTOR).textContent = item.dataset.value;
-    const picked = dropdown.querySelector(PICKED_SELECTOR);
-    if (picked) {
-      picked.value = item.dataset.pick || "";
-      picked.dispatchEvent(new CustomEvent("wfm-picked", { bubbles: true }));
+    setPicked(dropdown, item.dataset.value, item.dataset.pick || "");
+  }
+
+  /** Turns on exactly these rows, as far as they can be picked. */
+  function check(dropdown, wanted) {
+    const items = enabledItems(dropdown);
+    const picks = wanted.filter(function (pick) {
+      return items.some(function (item) {
+        return item.dataset.pick === pick;
+      });
+    });
+    if (!picks.length) {
+      return;
+    }
+    const names = new Map();
+    items.forEach(function (item) {
+      const isOn = picks.includes(item.dataset.pick);
+      item.classList.toggle("is-current", isOn);
+      if (item.hasAttribute("aria-checked")) {
+        item.setAttribute("aria-checked", isOn ? "true" : "false");
+      }
+      names.set(item.dataset.pick, item.dataset.value);
+    });
+    setPicked(dropdown, picks.map(function (pick) {
+      return names.get(pick);
+    }).join(", "), picks.join(" "));
+  }
+
+  function turnOver(dropdown, item) {
+    const picked = dropdown.querySelector(PICKED_SELECTOR).value.split(" ");
+    const others = picked.filter(function (pick) {
+      return pick !== item.dataset.pick;
+    });
+    check(dropdown, others.length < picked.length ? others : picked.concat(item.dataset.pick));
+  }
+
+  /** What a click on that row would do, for the block around it. value: what the drop-down sends then. */
+  function pickValue(dropdown, isMany, value) {
+    if (isMany) {
+      check(dropdown, value.split(" "));
+
+      return;
+    }
+    const item = enabledItems(dropdown).find(function (candidate) {
+      return !candidate.dataset.href && (candidate.dataset.pick || "") === value;
+    });
+    if (item) {
+      choose(dropdown, item);
     }
   }
 
@@ -82,6 +135,11 @@
 
       return;
     }
+    if (item.hasAttribute("aria-checked") && !item.dataset.action) {
+      turnOver(dropdown, item);
+
+      return;
+    }
     if (dropdown.dataset.choose !== undefined && !item.dataset.action) {
       choose(dropdown, item);
     }
@@ -118,7 +176,9 @@
     } else if (PICK_KEYS.includes(event.key) && index >= 0) {
       event.preventDefault();
       items[index].click();
-      dropdown.querySelector(BUTTON_SELECTOR).focus();
+      if (!dropdown.classList.contains(OPEN_CLASS)) {
+        dropdown.querySelector(BUTTON_SELECTOR).focus();
+      }
     } else if (event.key === "Escape") {
       setOpen(dropdown, false);
       dropdown.querySelector(BUTTON_SELECTOR).focus();
@@ -143,6 +203,9 @@
       if (data.choose) {
         dropdown.dataset.choose = "";
       }
+      dropdown.wfmPick = function (value) {
+        pickValue(dropdown, data.many, value);
+      };
       dropdown.addEventListener("click", onClick);
       dropdown.addEventListener("keydown", onKeyDown);
     }

@@ -18,11 +18,13 @@ log = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
-    """A refused call; the message is a sentence for the user."""
+    """A refused call; the message is a sentence for the user. is_about_text: it is about what they wrote in the
+    message box, so it shows there."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, is_about_text: bool = False):
         super().__init__(message)
         self.status = status
+        self.is_about_text = is_about_text
 
 
 def text_value(data: dict, name: str) -> str:
@@ -43,6 +45,19 @@ def save_settings(save: Callable[[], None]) -> None:
     except OSError as error:
         log.error("The settings couldn't be saved: %s", error)
         raise ApiError(HTTPStatus.CONFLICT, text("settings.notSaved")) from None
+
+
+def saved_task_change(change: Callable[[], bool | None]) -> dict:
+    """Runs what a button of a task asked for; the page then asks for its live parts, which show the result."""
+    try:
+        worked = change()
+    except OSError as error:
+        log.error("A task couldn't be changed: %s", error)
+        raise ApiError(HTTPStatus.CONFLICT, text("task.notSaved")) from None
+    if worked is False:
+        raise ApiError(HTTPStatus.CONFLICT, text("task.changedMeanwhile"))
+
+    return {}
 
 
 def list_not_saved(error: OSError) -> ApiError:
