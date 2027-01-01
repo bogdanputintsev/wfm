@@ -23,6 +23,8 @@ TAG = "wfm.blocks.tag"
 SWITCH = "wfm.blocks.switch"
 NOTIFICATION_PERMISSION = "wfm.blocks.notification-permission"
 NOTICE = "wfm.blocks.notice"
+FIELD = "wfm.blocks.field"
+QUESTION_LIST = "wfm.blocks.question-list"
 DIALOG = "wfm.shells.default.dialog"
 
 BUTTON_LOOKS = ("primary", "secondary", "ghost", "danger")
@@ -89,6 +91,7 @@ def menu_item(
     value: str | None = None,
     detail: str | None = None,
     icon: str | None = None,
+    pick: str = "",
     current: bool = False,
     disabled: bool = False,
     tip: str | None = None,
@@ -97,10 +100,12 @@ def menu_item(
     send: dict | None = None,
 ) -> dict:
     """One row of a drop-down. value: what the button shows once this row is picked (default: the label).
+    pick: what a drop-down with a name sends for this row.
     action: sent to the server when the row is picked, with the send values."""
     return {
         "label": label,
         "value": value or label,
+        "pick": pick,
         "detail": detail,
         "icon": icon,
         "current": current,
@@ -118,11 +123,14 @@ def dropdown(
     items: list[dict],
     choose: bool = False,
     width: int = DEFAULT_MENU_WIDTH_PX,
+    name: str | None = None,
 ) -> dict:
-    """A button that opens a menu under it. choose: a pick becomes the current row and shows on the button."""
+    """A button that opens a menu under it. choose: a pick becomes the current row and shows on the button.
+    name: the field an action around it sends, with the current row's pick."""
     opener = dict(button_part, menu=True, menuPopup="menu", menuExpanded="false", hook=DROPDOWN_BUTTON_HOOK)
 
-    return {"template": DROPDOWN, "button": opener, "items": items, "choose": choose, "width": width}
+    return {"template": DROPDOWN, "button": opener, "items": items, "choose": choose, "width": width,
+            "name": name, "picked": next((item["pick"] for item in items if item["current"]), "")}
 
 
 def status(state: str, label: str) -> dict:
@@ -145,9 +153,24 @@ def task_list(groups: list[dict], empty: str) -> dict:
     return {"template": TASK_LIST, "groups": shown_groups, "isEmpty": not shown_groups, "empty": empty}
 
 
-def start_box(placeholder: str, label: str, choices: list[dict], start: dict) -> dict:
-    """Where a task starts: the user's words, the choices (drop-down parts) and the Start button."""
-    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "start": start}
+def start_box(placeholder: str, label: str, choices: list[dict], efforts: list[dict], start: dict,
+              project_ais: dict[str, str]) -> dict:
+    """Where a task starts: the user's words, the choices (drop-down parts) and the Start button.
+    efforts: a drop-down per AI and model, [{ai, part}]; only the picked one's shows. project_ais: what a project
+    starts with, until the user picks an AI."""
+    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "efforts": efforts,
+            "start": start, "projectAis": project_ais}
+
+
+def field(name: str, label: str, placeholder: str = "") -> dict:
+    """A few lines to write in, sent with the action of a button around it."""
+    return {"template": FIELD, "name": name, "label": label, "placeholder": placeholder}
+
+
+def question_list(questions: list[dict]) -> dict:
+    """The AI's questions: [{text, options, own}]. options: [{type, name, value, detail}], radio buttons or check
+    boxes; own: a field part for the user's own words."""
+    return {"template": QUESTION_LIST, "questions": questions}
 
 
 def page_header(title: str, eyebrow: str | None = None, text: str | None = None, meta: list[dict] | None = None) -> dict:

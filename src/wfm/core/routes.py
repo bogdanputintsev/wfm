@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Callable
 from wfm.core import events, settings_pages, setup, shell, task_pages, urls
 from wfm.core.api import ApiError, text_value, trusted_project
 from wfm.core.health_parts import CHECK_AGAIN_ACTION
-from wfm.core.home import ADD_PROJECT_ACTION, home_page
+from wfm.core.home import ADD_PROJECT_ACTION, START_ACTION, home_page, start_task
 from wfm.core.projects import Project
 from wfm.core.texts import text
 
@@ -30,7 +30,7 @@ class Page:
 def page(app: App, path: str) -> Page:
     if path == urls.HOME:
         checks = app.health.report()
-        return Page(HTTPStatus.OK, home_page(app.projects.all(), checks, task_pages.side_list(app)), text("page.title"))
+        return Page(HTTPStatus.OK, home_page(app, checks, task_pages.side_list(app)), text("page.title"))
 
     if path == urls.CLOSED_TASKS:
         return Page(HTTPStatus.OK, task_pages.closed_page(app), text("page.title"))
@@ -98,6 +98,7 @@ def _check_again(app: App, data: dict) -> dict:
 ACTIONS: dict[str, Callable[[App, dict], dict]] = {
     shell.STOP_APP_ACTION: _stop_app,
     ADD_PROJECT_ACTION: _add_project,
+    START_ACTION: start_task,
     CHECK_AGAIN_ACTION: _check_again,
     settings_pages.SET_ACTION: settings_pages.set_setting,
     settings_pages.REMOVE_PROJECT_ACTION: settings_pages.remove_project,
@@ -106,6 +107,7 @@ ACTIONS: dict[str, Callable[[App, dict], dict]] = {
     setup.NOT_NOW_ACTION: setup.not_now,
     setup.CHOOSE_ACTION: setup.choose,
     setup.CONTINUE_ACTION: setup.go_on,
+    task_pages.ANSWER_ACTION: task_pages.answer_question,
     task_pages.CONTINUE_ACTION: task_pages.continue_task,
     task_pages.STOP_ACTION: task_pages.stop_task,
     task_pages.CLOSE_ACTION: task_pages.close_task,

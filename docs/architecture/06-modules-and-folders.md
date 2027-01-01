@@ -70,7 +70,7 @@ Phoenix LiveView has the same three: `mount`, `render`, `handle_event`. `page` i
 | `session.` | Gives |
 |---|---|
 | `task` | the task's folder, branch, project |
-| `level`, `uses`, `with_` | the step's settings from the workflow (`with_` holds the checked options) |
+| `ai`, `model`, `effort`, `uses`, `with_` | the step's settings from the workflow (`with_` holds the checked options) |
 | `state` | a small dict the app saves after every change; the module keeps no state files of its own |
 | `ai.job(prompt, inputs)` | an AI job: prompt in, result file out, then our checks (vision: "AI work is a job") |
 | `actions.run(name, **parameters)` | runs an action |
@@ -119,7 +119,7 @@ Live agent-to-agent messages (AutoGen's group chat) are rejected: the user canno
 - **The chat** is such a step, started by Home's box (decided on 2026-12-31): the user's own AI with everything they have, changing files itself, at the model the user picked (`02-agents-and-actions.md`, "The chat"). It replaces the read-only Auto chat for now.
 - **The Auto chat (with workflows, later)** adds to the chat one more fixed-form answer: *start a workflow* (which one, from the workflows' `about` lines, and the task in a few lines). Our code checks that the workflow exists and can run, and it **starts without asking**: the chat says in one message what it starts ("I'll run Fix a bug: fix, then you check the diff"), like the Auto lead below. The user can say "stop" or "do it differently" in the box at any time, and nothing ends without the diff. The workflow's steps are added after the chat in the same task, each at its own level, and the first one gets a summary of the chat as input.
 - **The Auto lead (a dynamic workflow; roadmap step 9).** When the user asks for work that no single workflow fits (the next step depends on what an earlier one finds), the Auto chat leads the task itself, **without asking first**: it says in one message that it leads and how it starts, and goes. A question stays a chat; only a request for work starts the lead. It is the same agent as the chat, not a new one. The user can talk to it at any time to change the plan, or Stop. It never edits code itself; each turn it gives one fixed-form answer that our code checks:
-  - *run steps*: one or more steps of the seven kinds (a custom step with its instructions and level, Questions, Spec, Explain, Diff, Try, Review), each with one line on why. Several at once run at the same time,
+  - *run steps*: one or more steps of the seven kinds (a custom step with its instructions, Questions, Spec, Explain, Diff, Try, Review), each with one line on why. Several at once run at the same time,
   - *ask the user*: a question between steps, shown as its own item on the overview ("Go further?"), or *needs you* like any custom step,
   - *done*, with a short summary.
 
@@ -145,7 +145,7 @@ Each sketch proves the base holds the module without changes.
 | **diff** | reads the changes from git; the same Explain it as review | **the same structure as review**: Files or Explanation, then Finish | comments | Finish: `done` with no comments, `back(comments)` with comments |
 | **spec** | an AI job writes a draft | one section per part of the spec, growing live | `spec.md` | the user approves |
 | **agent** | starts the agent with the task, earlier results and memory notes | no left list: the conversation, what the agent does now, approvals | the AI's conversation ID, the log | the agent is done and checks pass, or the user (chat) |
-| **try** | a `fast` AI job writes what to try from the diff (one line each; after Still broken, also the user's note) and names the project's action that starts what to try, if one fits | what to try, that action with Run, Done, Still broken with a note | the note | Done: `done`; Still broken: `back(note)` |
+| **try** | a small AI job writes what to try from the diff (one line each; after Still broken, also the user's note) and names the project's action that starts what to try, if one fits | what to try, that action with Run, Done, Still broken with a note | the note | Done: `done`; Still broken: `back(note)` |
 | **questions** | an AI job reads the related code and writes the questions, or none when the task is clear | the questions one at a time, the box to ask about them | the answers | Send answers: `done` with the answers; Skip the questions or no questions: `done` without |
 | **explain** | an AI job reads the code (with the memory map) and writes an explanation | one section per part, with code views and "ask about this line" | `explain.md` | the user closes |
 
@@ -507,9 +507,9 @@ The setup pages belong to the core and can never be replaced (topic 5). **Every 
    - a server we cannot recognize: nothing preselected; picking "Not listed" shows the same calm "not supported" text without a name,
    - an installed host connector extension adds its host to the list.
    - **No git repository:** "This folder is not a git repository." and **Create a git repository here** (`git init`, as VS Code's Source Control offers). wfm needs git; it does not need a host. The button shows only when git itself says so; when git isn't installed or can't open the folder, the page says that instead.
-3. **AI.** Claude Code or Codex: the one wfm uses, the same one Settings › AI shows. Each says whether it was found on this computer; one that was found is picked. A task picks only its level.
+3. **AI.** Claude Code or Codex: the default one; Settings › AI can turn on more. Each says whether it was found on this computer; one that was found is picked. Each chat can pick another.
 4. **Health check.** Only what was chosen: git, the chosen AI and its login, the chosen host's CLI and login. Each missing thing has its exact fix. **Check again**, and it checks again by itself when the user comes back to the tab. Continue is possible only when git and the AI work; a missing host login only turns reviews and merge requests off.
-5. **Actions** (decided on 2026-12-12). When the health check passes, a `fast` AI job reads the project's CLAUDE.md and AGENTS.md and the list of its script files, and suggests actions: a title, the command and its parameters, in the action format of `05-config-and-extensions.md`. Our code keeps only those whose command exists. While the job runs, the page shows a skeleton. The page lists them with switches, all on; the ones left on are saved for this project (local layer), like actions the user made, and change later in This project › Actions. None found: one line says so, and Continue. Nothing is made before Trust (`05-config-and-extensions.md`, "Trust").
+5. **Actions** (decided on 2026-12-12). When the health check passes, a small AI job reads the project's CLAUDE.md and AGENTS.md and the list of its script files, and suggests actions: a title, the command and its parameters, in the action format of `05-config-and-extensions.md`. Our code keeps only those whose command exists. While the job runs, the page shows a skeleton. The page lists them with switches, all on; the ones left on are saved for this project (local layer), like actions the user made, and change later in This project › Actions. None found: one line says so, and Continue. Nothing is made before Trust (`05-config-and-extensions.md`, "Trust").
 6. **Look, language and notifications.** Theme, page language, AI writing language, and Allow for browser notifications (the browser asks; `04-page.md`). The page itself changes as the theme is picked, so no separate preview is needed.
 
 - **How answers are saved** (topic 5's rule): on the first project they become the user's settings for all projects. On a later project, a page left as it is saves nothing ("Same as all projects"); a change is saved for this project only (local layer), and Settings shows it as "Codex (this project only)".
@@ -551,7 +551,7 @@ src/wfm/
         modules/      review, diff, spec, agent, try, questions, explain
         panels/       actions, memory
         services/     config, git, host, ai, actions, memory, changes, threads, health
-        connectors/   ai/claude, ai/codex, hosts/github, hosts/gitlab, hosts/azure-devops
+        connectors/   ai/claude, ai/codex, hosts/github, hosts/gitlab, hosts/azure-devops  (until packages can load connectors, the AIs are in src/wfm/connectors/ai/)
         shells/default/
         blocks/
         theme/

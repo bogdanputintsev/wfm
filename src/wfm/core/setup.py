@@ -206,7 +206,10 @@ def not_now(app: App, data: dict) -> dict:
 
 
 def _save_ai(app: App, project: Project, ai: str) -> None:
-    """First project: for all projects. Later: for this project only, unless it is the same as for all projects."""
+    """First project: for all projects. Later: for this project only, unless it is the same as for all projects.
+    An AI the user picks is on."""
+    if ai not in app.config.ais_on():
+        app.config.set_user(f"{ai}.on", True)
     if _is_first_project(app):
         app.config.set_user("ai", ai)
         app.config.set_local(project.id, "ai", None)

@@ -11,9 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from wfm.core import processes
+from wfm.core import agents, processes
+from wfm.core.ai import AiInfo, Model
 from wfm.core.app import App
 from wfm.core.server import API_ACTION_PATH, BIND_HOST, COMMAND_KEY_HEADER, COMMAND_OPEN_PATH
+from wfm.core.tasks import AiChoice
 
 SERVER_STOP_SECONDS = 5
 
@@ -24,6 +26,7 @@ class SilentRunner:
     def __init__(self):
         self.runs = []
         self.stopped = []
+        self.answers = []
 
     def start(self, task, run):
         self.runs.append(run)
@@ -33,6 +36,19 @@ class SilentRunner:
 
     def stop(self, task, run):
         self.stopped.append(task.id)
+
+    def stop_all(self):
+        pass
+
+    def answer(self, task, run, question_id, answer):
+        self.answers.append((question_id, answer))
+        run.works()
+
+        return True
+
+
+def new_task(app: App, title: str, projects: list):
+    return app.tasks.create(title, projects, AiChoice("claude"), title)
 
 
 @pytest.fixture
@@ -49,6 +65,8 @@ def no_programs(monkeypatch):
     """Every outside program is installed but answers nothing, so no test depends on this computer's git or logins."""
     monkeypatch.setattr(processes, "run", lambda *arguments, **options: None)
     monkeypatch.setattr(processes, "is_installed", lambda program: True)
+    info = AiInfo((Model("big", "Big", efforts=("low", "high")), Model("small", "Small")), ("high",), needs_sandbox=True)
+    monkeypatch.setattr(agents, "ask_info", lambda ai, folder: info)
 
 
 @pytest.fixture

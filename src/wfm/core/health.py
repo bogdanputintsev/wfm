@@ -8,12 +8,15 @@ import logging
 import threading
 import time
 from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from wfm.core import git, processes, urls
+from wfm.core import agents, git, processes, urls
+from wfm.core.ai import AiInfo
 from wfm.core.config import Config
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, HOST_PROGRAMS, NO_HOST
+from wfm.core.process_tree import ProgramMissing
 from wfm.core.projects import Project, ProjectList
 from wfm.core.tasks import Tasks
 
@@ -21,11 +24,14 @@ log = logging.getLogger(__name__)
 
 CLI_TIMEOUT_SECONDS = 20
 ANSWER_MAX_AGE_SECONDS = 5 * 60
+INFO_SHOWN_WAIT_SECONDS = 5
+"""How long a page waits for what an AI can do; without it the page offers only the AI's defaults."""
 OK = "ok"
 ERROR = "error"
 INFO = "info"
 
 AI_LOGIN_COMMANDS = {"claude": "claude auth login", "codex": "codex login"}
+CODEX_SANDBOX_GUIDE = "https://learn.chatgpt.com/docs/windows/windows-sandbox"
 AZURE_GIT_LOGIN_FIX = "git config --global credential.azreposCredentialType oauth"
 
 
@@ -44,6 +50,9 @@ class Check:
     @property
     def ok(self) -> bool:
         return self.state == OK
+
+
+CRASHED = Check("", ERROR, "health.checkFailed")
 
 
 def check_git() -> Check:
@@ -80,6 +89,17 @@ def check_ai(ai: str) -> Check:
         return Check(name, ERROR, "health.ai.notLoggedIn", command=AI_LOGIN_COMMANDS[ai])
 
     return Check(name, OK, "health.ai.ok")
+
+
+def read_ai_info(ai: str) -> AiInfo | None:
+    """What the AI can do, None when it doesn't say; the AI's own check tells the user why."""
+    try:
+        return agents.ask_info(ai, Path.home())
+    except ProgramMissing:
+        return None
+    except OSError as error:
+        log.warning("%s", error)
+        return None
 
 
 def _no_answer(subject: str, result: processes.Result, command: list[str]) -> Check:
@@ -153,17 +173,18 @@ class HealthCheck:
         self._answers: dict[tuple, KeptAnswer] = {}
 
     def report(self) -> list[Check]:
-        """Every check of the whole app: git, each AI in use, each project's host, and wfm's own files."""
+        """Every check of the whole app: git, each AI that is on, each project's host, and wfm's own files."""
         projects = self._projects.all()
-        ais = sorted({self._config.value("ai", project.id) for project in projects} | {self._config.user_value("ai")})
+        ais = self._config.ais_on()
         hosts = {project.id: self._config.local_value(project.id, "host") for project in projects}
         for ai in ais:
             self._start_ai(ai)
+            self._start_info(ai)
         for project in projects:
             if hosts[project.id] in HOST_PROGRAMS and not project.is_missing:
                 self._start_host(project, hosts[project.id])
 
-        checks = [self.git()] + [self.ai(ai) for ai in ais]
+        checks = [self.git()] + [self.ai(ai) for ai in ais] + [self._sandbox(ai) for ai in ais]
         for project in projects:
             subject = f"{project.name} · {HOST_NAMES.get(hosts[project.id], '')}".rstrip(" ·")
             checks.append(self.host(project, hosts[project.id], subject))
@@ -182,6 +203,20 @@ class HealthCheck:
 
     def ai(self, ai: str) -> Check:
         return replace(self._start_ai(ai).result(), settings_url=urls.settings_group("ai"))
+
+    def ai_info(self, ai: str) -> AiInfo:
+        """What the AI can do; empty while it doesn't say."""
+        try:
+            return self._start_info(ai).result(INFO_SHOWN_WAIT_SECONDS) or AiInfo()
+        except FutureTimeout:
+            log.warning("%s hasn't said yet what it can do", AI_NAMES[ai])
+            return AiInfo()
+
+    def _sandbox(self, ai: str) -> Check | None:
+        if not self.ai_info(ai).needs_sandbox:
+            return None
+
+        return Check(AI_NAMES[ai], INFO, "health.ai.noSandbox", {"guide": CODEX_SANDBOX_GUIDE})
 
     def host(self, project: Project, host: str | None, subject: str) -> Check | None:
         """The project's host line: None when it has no host on purpose (local only or not supported)."""
@@ -210,12 +245,15 @@ class HealthCheck:
     def _start_ai(self, ai: str) -> Future:
         return self._answer(("ai", ai), AI_NAMES[ai], lambda: check_ai(ai))
 
+    def _start_info(self, ai: str) -> Future:
+        return self._answer(("info", ai), AI_NAMES[ai], lambda: read_ai_info(ai), on_crash=None)
+
     def _start_host(self, project: Project, host: str) -> Future:
         key = ("host", host, str(project.folder))
 
         return self._answer(key, HOST_NAMES[host], lambda: check_host(host, project.folder))
 
-    def _answer(self, key: tuple, subject: str, check) -> Future:
+    def _answer(self, key: tuple, subject: str, check, on_crash: Check | None = CRASHED) -> Future:
         """The kept answer, or a new run in its own thread; until that is done, the old answer if there is one."""
         with self._lock:
             kept = self._answers.get(key)
@@ -225,18 +263,19 @@ class HealthCheck:
             self._answers[key] = KeptAnswer(time.monotonic(), answer, kept.answer if kept else None)
             shown = self._answers[key].shown
 
-        threading.Thread(target=self._run, args=(key, subject, check, answer), daemon=True, name="health").start()
+        threading.Thread(target=self._run, args=(key, subject, check, answer, on_crash), daemon=True, name="health").start()
 
         return shown
 
-    def _run(self, key: tuple, subject: str, check, answer: Future) -> None:
+    def _run(self, key: tuple, subject: str, check, answer: Future, on_crash: Check | None) -> None:
         """A check that fails is a red line on the page, never a broken page."""
         try:
             result = check()
         except Exception:
             log.exception("The health check %s failed", key)
-            result = Check(subject, ERROR, "health.checkFailed")
-        log.info("Health check %s: %s", " ".join(key), result.state)
+            result = replace(on_crash, subject=subject) if on_crash else None
+        if isinstance(result, Check):
+            log.info("Health check %s: %s", " ".join(key), result.state)
         answer.set_result(result)
 
     def _file_problems(self, project_ids: list[str]) -> list[Check]:

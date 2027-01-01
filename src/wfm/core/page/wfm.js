@@ -32,7 +32,8 @@
   const behaviors = new Map();
   const elementData = new WeakMap();
   const FIELDS_SELECTOR = "[data-fields]";
-  const FIELD_SELECTOR = "input[name], textarea[name], select[name]";
+  const FIELD_SELECTOR = "input[name]:enabled, textarea[name]:enabled, select[name]:enabled";
+  const PICK_TYPES = ["radio", "checkbox"];
   let pageTexts = {};
   let openDialog = null;
 
@@ -397,13 +398,18 @@
     return answer;
   }
 
-  /** What an action sends: the values of the named fields around the button, then the button's own "send" values. */
+  /** What an action sends: the values of the named fields around the button, then the button's own "send" values.
+   * Radio buttons and check boxes send a list of what is picked. */
   function actionData(button, data) {
     const values = {};
     const fields = button.closest(FIELDS_SELECTOR);
     if (fields) {
       fields.querySelectorAll(FIELD_SELECTOR).forEach(function (field) {
-        values[field.name] = field.value;
+        if (!PICK_TYPES.includes(field.type)) {
+          values[field.name] = field.value;
+        } else if (field.checked) {
+          values[field.name] = (values[field.name] || []).concat(field.value);
+        }
       });
     }
 

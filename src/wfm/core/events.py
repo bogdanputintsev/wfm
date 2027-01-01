@@ -13,7 +13,8 @@ APP_STOPPED = "stopped"
 ASKS = "asks"
 FINISHED = "finished"
 FAILED = "failed"
-NOTICE_KINDS = (ASKS, FINISHED, FAILED)
+PAUSED = "paused"
+NOTICE_KINDS = (ASKS, FINISHED, FAILED, PAUSED)
 """What a browser notification can be about."""
 
 

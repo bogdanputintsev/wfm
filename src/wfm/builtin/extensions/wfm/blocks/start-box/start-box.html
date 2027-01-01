@@ -1,7 +1,10 @@
-<form class="start-box" data-behavior>
-  <textarea class="start-box-input" rows="3" data-hook="input" data-attr="placeholder: placeholder; aria-label: label"></textarea>
+<form class="start-box" data-fields data-behavior>
+  <textarea class="start-box-input" rows="3" name="text" data-hook="input" data-attr="placeholder: placeholder; aria-label: label"></textarea>
   <div class="start-box-bar">
-    <span class="start-box-choices" data-part="choices"></span>
+    <span class="start-box-choices">
+      <template data-part="choices"></template>
+      <span data-each="efforts" data-hook="effort" data-attr="data-ai: ai"><template data-part="part"></template></span>
+    </span>
     <template data-part="start"></template>
   </div>
 </form>

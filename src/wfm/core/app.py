@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 COMMAND_KEY_BYTES = 32
 START_ID_BYTES = 8
 LOGIN_FILE_NAME = "login.json"
+PAUSE_CHECK_SECONDS = 30
 
 
 class App:
@@ -34,6 +35,7 @@ class App:
         self.home = paths.app_home()
         self.config = Config()
         self.projects = ProjectList()
+        self._has_stopped = threading.Event()
         self.start_id = secrets.token_hex(START_ID_BYTES)
         self.server = AppServer(self, port)
         self.events = Events()
@@ -53,15 +55,24 @@ class App:
         run_file.write(paths.run_folder(), self.run_info)
         log.info("wfm %s runs at %s with its files in %s", __version__, self.url, self.home)
         threading.Thread(target=self._first_health_check, daemon=True).start()
+        threading.Thread(target=self._continue_paused_tasks, daemon=True).start()
         try:
             self.server.serve_forever()
         finally:
+            self._has_stopped.set()
             run_file.remove_if_ours(paths.run_folder(), self.run_info)
             self.tasks.interrupt_all()
             self.events.close()
             self.server.server_close()
             processes.stop_all()
             log.info("wfm stopped")
+
+    def _continue_paused_tasks(self) -> None:
+        while not self._has_stopped.wait(PAUSE_CHECK_SECONDS):
+            try:
+                self.tasks.continue_due()
+            except Exception:
+                log.exception("Paused tasks couldn't be checked")
 
     def _first_health_check(self) -> None:
         """Runs the health check once at start, so Home doesn't wait for it."""

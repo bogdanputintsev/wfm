@@ -1,10 +1,17 @@
-<section class="request" data-behavior>
+<section class="request" data-fields data-behavior>
   <p class="request-title" data-text="title"></p>
   <p class="request-text" data-if="text" data-text="text"></p>
+  <pre class="request-code" data-if="code" data-text="code"></pre>
+  <p class="request-prose" data-if="prose" data-text="prose"></p>
+  <template data-part="body"></template>
   <details class="request-details" data-if="details">
     <summary data-text="detailsLabel"></summary>
     <pre class="request-details-text" data-text="details"></pre>
     <template data-part="copy"></template>
   </details>
-  <template data-part="buttons"></template>
+  <div data-hook="answers"><template data-part="buttons"></template></div>
+  <div class="request-follow" data-if="follow" data-hook="follow-up" hidden>
+    <template data-part="follow.field"></template>
+    <div><template data-part="follow.button"></template></div>
+  </div>
 </section>

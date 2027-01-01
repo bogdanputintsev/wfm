@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 from wfm.core import events, paths, storage, texts
+from wfm.core.ai import PERMISSION_MODES
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
 
 log = logging.getLogger(__name__)
@@ -25,11 +27,19 @@ AIS = tuple(AI_NAMES)
 HOSTS = (*HOST_NAMES, NO_HOST)
 
 NO_NOTIFICATIONS = "none"
-NOTICE_SETTINGS = {events.ASKS: "notifyAsks", events.FINISHED: "notifyFinished", events.FAILED: "notifyFailed"}
+NOTICE_SETTINGS = {events.ASKS: "notifyAsks", events.FINISHED: "notifyFinished", events.FAILED: "notifyFailed",
+                   events.PAUSED: "notifyFailed"}
 """The setting that turns each kind of browser notification on or off."""
-ON_OFF_KEYS = tuple(NOTICE_SETTINGS.values())
+NOTICE_KEYS = tuple(dict.fromkeys(NOTICE_SETTINGS.values()))
+AI_ON_KEYS = tuple(f"{ai}.on" for ai in AIS)
+ON_OFF_KEYS = (*NOTICE_KEYS, *AI_ON_KEYS)
+AI_NAME_KEYS = tuple(f"{ai}.{name}" for ai in AIS for name in ("model", "effort"))
+"""A model or an effort as the AI names it; without one the AI uses its own default."""
+AI_PERMISSION_KEYS = tuple(f"{ai}.permissions" for ai in AIS)
+AI_OWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}")
+"""It goes on the AI's command line, so it can't begin like an option."""
 
-USER_KEYS = ("port", "theme", "language", "aiLanguage", "ai", *ON_OFF_KEYS)
+USER_KEYS = ("port", "theme", "language", "aiLanguage", "ai", *ON_OFF_KEYS, *AI_NAME_KEYS, *AI_PERMISSION_KEYS)
 """What the user layer may set."""
 PROJECT_KEYS = ("ai", "host", "notifications")
 """What a project's local layer may set: "ai" may differ from all projects, "host" exists only per project, and
@@ -64,8 +74,14 @@ def _allowed_values(key: str) -> tuple | None:
         return HOSTS
     if key == "notifications":
         return (NO_NOTIFICATIONS,)
+    if key in AI_PERMISSION_KEYS:
+        return PERMISSION_MODES
 
     return None
+
+
+def is_ai_own_name(value) -> bool:
+    return isinstance(value, str) and AI_OWN_NAME.fullmatch(value) is not None
 
 
 def allowed_text(key: str) -> str:
@@ -74,6 +90,8 @@ def allowed_text(key: str) -> str:
         return f"{LOWEST_PORT}-{HIGHEST_PORT}"
     if key in ON_OFF_KEYS:
         return "true, false"
+    if key in AI_NAME_KEYS:
+        return "a name the AI knows"
 
     return ", ".join(_allowed_values(key) or ())
 
@@ -84,6 +102,8 @@ def is_allowed(key: str, value) -> bool:
         return is_number and LOWEST_PORT <= value <= HIGHEST_PORT
     if key in ON_OFF_KEYS:
         return isinstance(value, bool)
+    if key in AI_NAME_KEYS:
+        return is_ai_own_name(value)
 
     allowed = _allowed_values(key)
 
@@ -161,6 +181,18 @@ class Config:
                 return local
 
         return self.user_value(key)
+
+    def ai_for(self, project_id: str) -> str:
+        """The project's AI; when the user turned that one off, the default one."""
+        wanted = self.value("ai", project_id)
+
+        return wanted if wanted in self.ais_on() else self.user_value("ai")
+
+    def ais_on(self) -> list[str]:
+        """The AIs the user works with, the default one first; it is always on."""
+        default = self.user_value("ai")
+
+        return [default, *(ai for ai in AIS if ai != default and self.user_value(f"{ai}.on"))]
 
     def port(self) -> int:
         """The port, strict: a broken user file or a wrong port stops wfm with the reason, never a quiet default."""

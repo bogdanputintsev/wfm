@@ -11,6 +11,7 @@ import logging
 import secrets
 import shutil
 import threading
+import time
 import traceback
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -18,6 +19,8 @@ from pathlib import Path
 from typing import Protocol
 
 from wfm.core import events, paths, storage
+from wfm.core.ai import Answer, Question
+from wfm.core.connectors import AI_NAMES
 from wfm.core.events import Events, Notice
 from wfm.core.projects import Project
 
@@ -34,11 +37,12 @@ ANSWERED = "answered"
 FAILED = "failed"
 STOPPED = "stopped"
 INTERRUPTED = "interrupted"
-STATES = (RUNNING, ASKS, ANSWERED, FAILED, STOPPED, INTERRUPTED)
-"""STOPPED: by the user. INTERRUPTED: because wfm stopped or crashed."""
+PAUSED = "paused"
+STATES = (RUNNING, ASKS, ANSWERED, FAILED, STOPPED, INTERRUPTED, PAUSED)
+"""STOPPED: by the user. INTERRUPTED: because wfm stopped or crashed. PAUSED: the plan's limit or a login."""
 ACTIVE_STATES = (RUNNING, ASKS)
 """The AI's process is alive: it works, or it waits for an answer."""
-RESUMABLE_STATES = (FAILED, STOPPED, INTERRUPTED)
+RESUMABLE_STATES = (FAILED, STOPPED, INTERRUPTED, PAUSED)
 
 NEEDS_YOU_GROUP = "needsYou"
 RUNNING_GROUP = "running"
@@ -46,23 +50,41 @@ OPEN_GROUP = "open"
 CLOSED_GROUP = "closed"
 GROUPS = (NEEDS_YOU_GROUP, RUNNING_GROUP, OPEN_GROUP, CLOSED_GROUP)
 
-NOTICE_OF_STATE = {ASKS: events.ASKS, ANSWERED: events.FINISHED, FAILED: events.FAILED}
+NOTICE_OF_STATE = {ASKS: events.ASKS, ANSWERED: events.FINISHED, FAILED: events.FAILED,
+                   PAUSED: events.PAUSED}
+LIMIT_MARGIN_SECONDS = 30
+"""How long after its reset a plan's limit is tried again, so a clock that differs a little doesn't matter."""
+LATE_RESET_WAIT_SECONDS = 15 * 60
+
+
+@dataclass(frozen=True)
+class AiChoice:
+    """Which AI works on a task. model and effort: None is the AI's own default."""
+
+    ai: str
+    model: str | None = None
+    effort: str | None = None
 
 
 @dataclass(frozen=True)
 class Step:
-    """One stage of a task. text: the question or what went wrong, in a sentence; details: the raw error."""
+    """One stage of a task. text: the AI's answer, or what went wrong in a sentence; details: the raw error;
+    reason: a failure or pause wfm knows (ai.REASONS); resumes_at: when a pause ends by itself, in Unix seconds;
+    conversation: the AI's own id of the chat, to go on with it."""
 
     id: str
     run: str
     state: str
     text: str | None = None
     details: str | None = None
+    reason: str | None = None
+    resumes_at: float | None = None
+    conversation: str | None = None
 
 
 @dataclass(frozen=True)
 class Task:
-    """is_seen: the user has opened the last answer."""
+    """message: what the user asked for. is_seen: the user has opened the last answer."""
 
     id: str
     title: str
@@ -70,6 +92,8 @@ class Task:
     steps: tuple[Step, ...]
     created_at: str
     changed_at: str
+    message: str
+    choice: AiChoice
     is_closed: bool = False
     is_seen: bool = False
 
@@ -113,6 +137,12 @@ class Runner(Protocol):
 
     def stop(self, task: Task, run: Run) -> None: ...
 
+    def stop_all(self) -> None:
+        """Ends everything, also what is only finishing after its task was answered: wfm stops."""
+
+    def answer(self, task: Task, run: Run, question_id: str, answer: Answer) -> bool:
+        """Gives the user's answer to the AI; False when the AI doesn't wait for it any more."""
+
 
 class Run:
     """One run of a task, for its runner to say how it goes. Once it ended or was stopped, what it says is ignored."""
@@ -126,14 +156,22 @@ class Run:
         """Goes on after a question."""
         self._tasks.report(self, self._task_id, RUNNING)
 
-    def asks(self, text: str) -> None:
-        self._tasks.report(self, self._task_id, ASKS, text)
+    def asks(self, question: Question) -> None:
+        self._tasks.report(self, self._task_id, ASKS, question=question)
 
-    def answered(self) -> None:
-        self._tasks.report(self, self._task_id, ANSWERED)
+    def answered(self, text: str | None = None) -> None:
+        self._tasks.report(self, self._task_id, ANSWERED, text)
 
-    def failed(self, text: str | None, details: str | None) -> None:
-        self._tasks.report(self, self._task_id, FAILED, text, details)
+    def failed(self, text: str | None, details: str | None, reason: str | None = None) -> None:
+        self._tasks.report(self, self._task_id, FAILED, text, details, reason)
+
+    def paused(self, reason: str, details: str | None, resumes_at: float | None) -> None:
+        """Can't go on for a reason outside the work. With resumes_at it goes on by itself then."""
+        self._tasks.report(self, self._task_id, PAUSED, None, details, reason, resumes_at)
+
+    def has_conversation(self, conversation: str | None) -> None:
+        """The AI's own id of the chat, saved at once so a crash doesn't lose it."""
+        self._tasks.keep_conversation(self, self._task_id, conversation)
 
 
 def _now() -> str:
@@ -146,8 +184,13 @@ def _to_json(task: Task) -> dict:
         "title": task.title,
         "projects": [{"id": project.id, "name": project.name, "folder": str(project.folder)}
                      for project in task.projects],
-        "steps": [{"id": step.id, "run": step.run, "state": step.state, "text": step.text, "details": step.details}
+        "steps": [{"id": step.id, "run": step.run, "state": step.state, "text": step.text, "details": step.details,
+                   "reason": step.reason, "resumesAt": step.resumes_at, "conversation": step.conversation}
                   for step in task.steps],
+        "message": task.message,
+        "ai": task.choice.ai,
+        "model": task.choice.model,
+        "effort": task.choice.effort,
         "createdAt": task.created_at,
         "changedAt": task.changed_at,
         "closed": task.is_closed,
@@ -167,15 +210,39 @@ def _checked_optional_text(value) -> str | None:
     return None if value is None else _checked_text(value)
 
 
+def _checked_time(value) -> float | None:
+    if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+        raise ValueError(f"{value!r} must be a time")
+
+    return _possible_time(value)
+
+
+def _possible_time(value: float | None) -> float | None:
+    """None for a time no clock can show, which an AI may send."""
+    if value is None:
+        return None
+    try:
+        datetime.fromtimestamp(value)
+    except (TypeError, ValueError, OverflowError, OSError) as error:
+        log.error("%r isn't a possible time: %s", value, error)
+        return None
+
+    return value
+
+
 def _from_json(data: dict) -> Task:
     """Raises KeyError, TypeError or ValueError when the data isn't a task."""
     steps = tuple(
         Step(_checked_text(step["id"]), _checked_text(step["run"]), step["state"],
-             _checked_optional_text(step.get("text")), _checked_optional_text(step.get("details")))
+             _checked_optional_text(step.get("text")), _checked_optional_text(step.get("details")),
+             _checked_optional_text(step.get("reason")), _checked_time(step.get("resumesAt")),
+             _checked_optional_text(step.get("conversation")))
         for step in data["steps"]
     )
     if not steps or any(step.state not in STATES for step in steps):
         raise ValueError("the steps are missing or have an unknown state")
+    if data["ai"] not in AI_NAMES:
+        raise ValueError(f"wfm doesn't know the AI {data['ai']!r}")
     projects = tuple(
         Project(_checked_text(project["id"]), _checked_text(project["name"]), Path(_checked_text(project["folder"])))
         for project in data["projects"]
@@ -188,9 +255,18 @@ def _from_json(data: dict) -> Task:
         steps=steps,
         created_at=_checked_text(data["createdAt"]),
         changed_at=_checked_text(data["changedAt"]),
+        message=_checked_text(data["message"]),
+        choice=AiChoice(data["ai"], _checked_optional_text(data.get("model")), _checked_optional_text(data.get("effort"))),
         is_closed=data["closed"] is True,
         is_seen=data["seen"] is True,
     )
+
+
+def _next_try(resets_at: float | None) -> float | None:
+    """A reset that is over already, after a wrong clock for example, mustn't lead to a try every few seconds."""
+    resets_at, now = _possible_time(resets_at), time.time()
+
+    return now + LATE_RESET_WAIT_SECONDS if resets_at is not None and resets_at <= now else resets_at
 
 
 def _writable(text: str | None) -> str | None:
@@ -198,8 +274,10 @@ def _writable(text: str | None) -> str | None:
     return text.encode("utf-8", "replace").decode("utf-8") if text else text
 
 
-def _with_state(task: Task, state: str, text: str | None = None, details: str | None = None) -> Task:
-    step = replace(task.step, state=state, text=_writable(text), details=_writable(details))
+def _with_state(task: Task, state: str, text: str | None = None, details: str | None = None, reason: str | None = None,
+                resumes_at: float | None = None) -> Task:
+    step = replace(task.step, state=state, text=_writable(text), details=_writable(details), reason=reason,
+                   resumes_at=_next_try(resumes_at))
 
     return replace(task, steps=(*task.steps[:-1], step), changed_at=_now(), is_seen=False)
 
@@ -213,15 +291,13 @@ class Tasks:
         self._runner = runner
         self._lock = threading.RLock()
         self._runs: dict[str, Run] = {}
+        self._questions: dict[str, Question] = {}
         self._runner_locks: dict[str, threading.Lock] = {}
         self._runs_to_stop: dict[str, list[Run]] = {}
+        self._is_stopping = False
         self.broken_files: list[Path] = []
         self.unreadable_folder: Path | None = None
         self._tasks = self._load()
-
-    @property
-    def can_run(self) -> bool:
-        return self._runner is not None
 
     def all(self) -> list[Task]:
         """Every task, the last changed first."""
@@ -236,15 +312,23 @@ class Tasks:
         with self._lock:
             return sum(1 for task in self._tasks.values() if task.is_active)
 
-    def create(self, title: str, projects: list[Project]) -> Task:
+    def question(self, task_id: str) -> Question | None:
+        """What the task's AI waits for now."""
+        with self._lock:
+            return self._questions.get(task_id)
+
+    def create(self, title: str, projects: list[Project], choice: AiChoice, message: str) -> Task:
         """Starts a new chat on the projects; the first one is where the agent starts."""
         if not self._runner:
             raise RuntimeError("There is no runner to start a task with")
 
         now = _now()
         step = Step(CHAT_STEP_ID, AGENT_MODULE, RUNNING)
-        task = Task(secrets.token_hex(ID_BYTES), _writable(title), tuple(projects), (step,), now, now)
+        task = Task(secrets.token_hex(ID_BYTES), _writable(title), tuple(projects), (step,), now, now,
+                    _writable(message), choice)
         with self._lock:
+            if self._is_stopping:
+                raise RuntimeError("wfm is stopping")
             self._save(task)
             run = self._runs[task.id] = Run(self, task.id)
         log.info("Started the task %s", task.id)
@@ -256,7 +340,7 @@ class Tasks:
         """Continue after a stop, or Try again after an error."""
         with self._lock:
             task = self._tasks.get(task_id)
-            if not self._runner or not task or task.is_closed or task.state not in RESUMABLE_STATES:
+            if not self._runner or self._is_stopping or not task or task.is_closed or task.state not in RESUMABLE_STATES:
                 return False
             task = _with_state(task, RUNNING)
             self._save(task)
@@ -299,7 +383,8 @@ class Tasks:
             except Exception:
                 log.exception("The runner couldn't stop the task %s", task.id)
 
-    def report(self, run: Run, task_id: str, state: str, text: str | None = None, details: str | None = None) -> None:
+    def report(self, run: Run, task_id: str, state: str, text: str | None = None, details: str | None = None,
+               reason: str | None = None, resumes_at: float | None = None, question: Question | None = None) -> None:
         """What a run says about its task. The state counts also when it can't be saved: the page shows the truth."""
         with self._lock:
             task = self._tasks.get(task_id)
@@ -308,18 +393,53 @@ class Tasks:
                 return
             if state not in ACTIVE_STATES:
                 del self._runs[task_id]
+            if question:
+                self._questions[task_id] = question
             notice = Notice(task_id, NOTICE_OF_STATE[state]) if state in NOTICE_OF_STATE else None
-            self._save_or_log(_with_state(task, state, text, details), notice)
+            self._save_or_log(_with_state(task, state, text, details, reason, resumes_at), notice)
         log.info("The task %s: %s", task_id, state)
+
+    def keep_conversation(self, run: Run, task_id: str, conversation: str | None) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task and self._runs.get(task_id) is run:
+                step = replace(task.step, conversation=_writable(conversation))
+                self._save_or_log(replace(task, steps=(*task.steps[:-1], step)))
+
+    def answer(self, task_id: str, question_id: str, answer: Answer) -> bool:
+        """The runner is told outside the lock: it reports how the task goes on."""
+        with self._lock:
+            task, run, question = self._tasks.get(task_id), self._runs.get(task_id), self._questions.get(task_id)
+            if not task or not run or not question or question.id != question_id:
+                return False
+        log.info("Answered the task %s", task_id)
+
+        return self._runner.answer(task, run, question_id, answer)
+
+    def continue_due(self) -> None:
+        """Continues every task whose pause is over."""
+        now = time.time()
+        for task in self.all():
+            resumes_at = task.step.resumes_at
+            if task.state != PAUSED or resumes_at is None or now < resumes_at + LIMIT_MARGIN_SECONDS:
+                continue
+            try:
+                self.resume(task.id)
+            except OSError as error:
+                log.error("The paused task %s couldn't continue: %s", task.id, error)
 
     def stop(self, task_id: str) -> bool:
         return self._end_run(task_id, STOPPED)
 
     def interrupt_all(self) -> None:
-        """Stops everything that runs, because wfm stops."""
+        """Stops everything that runs, because wfm stops. Nothing starts after this."""
+        with self._lock:
+            self._is_stopping = True
         for task in self.all():
             if task.is_active:
                 self._end_run(task.id, INTERRUPTED)
+        if self._runner:
+            self._runner.stop_all()
 
     def _end_run(self, task_id: str, state: str) -> bool:
         """The runner is told outside the lock: it may wait for its threads, and they may be reporting."""
@@ -401,6 +521,8 @@ class Tasks:
 
     def _keep(self, task: Task, notice: Notice | None) -> None:
         self._tasks[task.id] = task
+        if task.state != ASKS:
+            self._questions.pop(task.id, None)
         self._events.publish(events.TASKS_CHANGED, notice)
 
     def _load(self) -> dict[str, Task]:

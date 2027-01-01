@@ -126,10 +126,10 @@ One file per workflow, for example `workflows/fix-bug.json`:
   "title": "Fix a bug",
   "about": "A bug with known steps to reproduce it.",
   "steps": [
-    { "id": "fix", "run": "wfm.modules.agent", "name": "Fix", "level": "strong",
+    { "id": "fix", "run": "wfm.modules.agent", "name": "Fix", "effort": "high",
       "instructions": "Find the root cause before you change anything, then fix it.",
       "uses": ["edit", "actions.tests"] },
-    { "id": "tests", "run": "wfm.modules.agent", "name": "Run tests", "level": "fast",
+    { "id": "tests", "run": "wfm.modules.agent", "name": "Run tests", "effort": "low",
       "instructions": "Run the tests with the Importer filter. If any fail, say which ones and why.",
       "uses": ["actions.tests"], "backTo": "fix" },
     { "id": "diff", "run": "wfm.modules.diff", "backTo": "fix" }
@@ -142,11 +142,11 @@ One file per workflow, for example `workflows/fix-bug.json`:
 | Kind | Module | What it does |
 |---|---|---|
 | Custom | `wfm.modules.agent` | an agent does what the step's instructions say: fix, build, plan, run the tests, check, or just talk |
-| Questions | `wfm.modules.questions` | an AI job (`balanced` by default) reads the related code first and asks only what the project can't answer and what would change what gets built, the why included (the instructions say what to ask about); the user answers or skips; the answers go to the next steps |
+| Questions | `wfm.modules.questions` | an AI job reads the related code first and asks only what the project can't answer and what would change what gets built, the why included (the instructions say what to ask about); the user answers or skips; the answers go to the next steps |
 | Spec | `wfm.modules.spec` | the user writes a spec together with the AI |
 | Explain | `wfm.modules.explain` | the AI explains a hard part of the project |
 | Diff | `wfm.modules.diff` | the user reads the changes and comments |
-| Try it yourself | `wfm.modules.try` | a fast AI job writes what to try from the changes and picks the action that starts it; the user checks by hand: Done or Still broken |
+| Try it yourself | `wfm.modules.try` | a small AI job writes what to try from the changes and picks the action that starts it; the user checks by hand: Done or Still broken |
 | Review | `wfm.modules.review` | the user reviews a merge request; a workflow of its own |
 
 Any custom step can also ask the user to do something by hand, or ask questions, at any time, with no setting (`06-modules-and-folders.md`). Actions are not steps for now. A custom step runs them (`"uses": ["actions.tests"]`) and, when they fail, sends the work back like any other check. Actions as steps may come later.
@@ -155,9 +155,9 @@ Any custom step can also ask the user to do something by hand, or ask questions,
 
 | Workflow | Steps |
 |---|---|
-| Fix a bug (`wfm.workflows.fix-bug`) | **Fix** (custom, `strong`), with systematic-debugging's phases as its instructions: find the root cause before any fix (read the errors, reproduce, check recent changes, trace where the bad value comes from), compare with similar code that works, test one idea at a time with the smallest change, write a failing test first when the project has tests, make one fix and run the tests. It can't reproduce the bug: *needs you* for the steps. Three fixes failed: it stops with *needs you*, because the design itself may be wrong. One step, not one per phase: the phases need the same context. → **Try it yourself** → **Diff** |
-| New feature (`wfm.workflows.new-feature`) | **Questions** (`balanced`), as brainstorming asks: the why, goals and non-goals, only what changes what gets built, nothing when the request is already clear → **Spec** (`strong`): first two or three ways to build it, with trade-offs and a recommendation, for the user to pick; then the design (the why, goals, non-goals, constraints, the approaches, what the user decided, what is left to the builder); a fresh agent reads it as the builder would and its questions come back once; the user approves → **Implement** (custom, `strong`): plans for itself first, then builds what the spec says → **Diff** |
-| Small tweak (`wfm.workflows.small-tweak`) | **Implement** (custom, `balanced`) → **Diff** |
+| Fix a bug (`wfm.workflows.fix-bug`) | **Fix** (custom), with systematic-debugging's phases as its instructions: find the root cause before any fix (read the errors, reproduce, check recent changes, trace where the bad value comes from), compare with similar code that works, test one idea at a time with the smallest change, write a failing test first when the project has tests, make one fix and run the tests. It can't reproduce the bug: *needs you* for the steps. Three fixes failed: it stops with *needs you*, because the design itself may be wrong. One step, not one per phase: the phases need the same context. → **Try it yourself** → **Diff** |
+| New feature (`wfm.workflows.new-feature`) | **Questions**, as brainstorming asks: the why, goals and non-goals, only what changes what gets built, nothing when the request is already clear → **Spec**: first two or three ways to build it, with trade-offs and a recommendation, for the user to pick; then the design (the why, goals, non-goals, constraints, the approaches, what the user decided, what is left to the builder); a fresh agent reads it as the builder would and its questions come back once; the user approves → **Implement** (custom): plans for itself first, then builds what the spec says → **Diff** |
+| Small tweak (`wfm.workflows.small-tweak`) | **Implement** (custom) → **Diff** |
 | Review a merge request (`wfm.workflows.review`) | **Review** |
 | Look at my changes (`wfm.workflows.my-changes`) | **Diff** of the project folder's uncommitted changes (the old tool's local review) |
 | Chat (`wfm.workflows.chat`) | the chat: one custom step with everything the user's own AI has, which ends when the user closes it (`06-modules-and-folders.md`, "The Auto chat"); what Home starts, not in the workflow list |
@@ -173,7 +173,7 @@ Any custom step can also ask the user to do something by hand, or ask questions,
   - Diff has none: the user does the work there. On Try it yourself it steers the list ("always test on the Development build"), on Questions what to ask about ("ask what the player sees and what can be turned off").
   - wfm always adds the task, the spec and plan if earlier steps made them, the changes so far, the safety rules for untrusted text, and how to use `wfm`; instructions can't remove them.
   - A workflow never replaces a step's whole prompt. That is done, for every workflow at once, with a file of the same name in a layer's `prompts/` folder (`06-modules-and-folders.md`, "Names").
-- **`level`**: `fast`, `balanced` or `strong`, never a model (`02-agents-and-actions.md`).
+- **`ai`**, **`model`** and **`effort`**: with the AI's own names; each one left out is the user's default (`02-agents-and-actions.md`, "Models").
 - **`uses`**: what a custom step can use besides reading: `edit` (change files), `commands` (run any command) and actions by name (`actions.tests`). Without `uses`, nothing is taken away. It only takes powers away (`02-agents-and-actions.md`, "Permissions"):
   - **what it leaves out, the agent does not get at all** (Claude's tool list, Codex's sandbox), so nothing in a prompt or a file can talk the agent into it;
   - **what it lists still follows the user's own AI permissions**, so the agent asks on the page unless the user's settings allow it.
@@ -188,7 +188,7 @@ Any custom step can also ask the user to do something by hand, or ask questions,
 
 **Skipping a step:**
 
-- `skip` says in plain words when a step is not needed. Before the step starts, a quick AI on the `fast` level answers yes or no from the task so far.
+- `skip` says in plain words when a step is not needed. Before the step starts, a small AI job answers yes or no from the task so far.
 - When it is skipped, the page says so in one calm line with the reason and **Run it anyway**.
 - Facts plain code can check are written as a rule instead, with no AI: `"skip": { "filesChanged": "<=1" }`.
 - The user can always skip any step with a button.

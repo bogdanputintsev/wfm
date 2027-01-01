@@ -273,3 +273,19 @@ Conclusions for the design:
 - Codex's and Claude's own tools for the app (`dynamicTools`, `--mcp-config`) as a way to run actions without a shell.
 - With the Codex sandbox set up on Windows: does reading run without asking under `on-request` and the read-only sandbox, and how does `wfm action run` reach the app from inside the sandbox (`05-config-and-extensions.md`, `uses`).
 - A Claude step with `edit` but without `commands`: `--restricted` with `--permission-prompt-tool stdio` (`05-config-and-extensions.md`, `uses`).
+
+## The AI connector, live
+
+Run on 2027-01-01 through the real connector code: Claude Code 2.1.358 on `haiku`, Codex CLI 0.172.0 on its default model with low effort, Windows 11 with the Codex sandbox not set up.
+
+- **Works on both:** a plain answer, allow and deny, the AI's own question, a plan to approve, Stop in the middle of a command (the command ends too) and Continue (the AI knows what was interrupted), a subagent, auto mode, a model that doesn't exist, and the list of models with their efforts (1 to 3 seconds, no model turn).
+- **Codex lists only `accept`, a rule and `cancel` for a command**, but takes `decline` too. `cancel` ends its whole turn; after `decline` it goes on. wfm always sends `decline`.
+- **Codex asks the user in two ways:** the request `item/tool/requestUserInput`, or `questions` on its last message (`delivery: "async"`), after which the turn ends and the next message is the answer. The same prompt gave both.
+- **Claude takes a bare reason for a deny as an error of the tool.** The text must say that the user said no.
+- **Claude's effort can change in the same conversation** with a new process: `--resume` with another `--effort` remembers what was said.
+- **An approved plan is not a permission:** after it both AIs still ask for each change, as their own settings say.
+- Messages not seen before: Claude `system/thinking_tokens` and `system/commands_changed`; Codex `turn/moderationMetadata`, `thread/goal/cleared`. They hold nothing for the page.
+- **Codex says "no rollout found"** when the conversation to resume is gone. Any other refusal (a broken config, for example) says nothing about the conversation, so wfm keeps it.
+- **Notifications:** a real Windows popup appears for a real task, and a click on it brings the browser to the front and opens the task's page, also from another page.
+- **Stop on macOS and Linux:** by its source, Codex gives each command a session of its own, so ending its process group isn't enough; wfm also ends the groups of everything below it. Checked with the fake AI only. When the AI or wfm itself crashes there, a command it started can go on; on Windows the job object ends it.
+- Not tested live: a used-up plan, an expired login, a Codex question about an MCP tool, macOS and Linux.

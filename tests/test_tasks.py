@@ -8,9 +8,10 @@ import threading
 
 import pytest
 
-from conftest import log_in, origin_of, request, send_action
+from conftest import log_in, new_task, origin_of, request, send_action
 
-from wfm.core import live, paths, storage, task_pages, tasks, urls
+from wfm.core import ai, live, paths, storage, task_pages, tasks, urls
+from wfm.core.ai import Choice, Question
 from wfm.core.app import App
 from wfm.core.events import Events
 from wfm.core.server import API_EVENTS_PATH, API_PARTS_PATH, BIND_HOST
@@ -29,7 +30,7 @@ def project(app, project_folder):
 
 
 def answered_task(app, runner, project):
-    task = app.tasks.create("Fix it", [project])
+    task = new_task(app, "Fix it", [project])
     runner.runs[-1].answered()
 
     return task
@@ -42,9 +43,9 @@ def events_since(app, number: int) -> list[dict]:
 
 
 def test_tasks_survive_a_restart_and_the_ones_that_ran_can_continue(app, runner, project):
-    running = app.tasks.create("Running", [project])
-    asking = app.tasks.create("Asking", [project])
-    runner.runs[-1].asks("Which one?")
+    running = new_task(app, "Running", [project])
+    asking = new_task(app, "Asking", [project])
+    runner.runs[-1].asks(Question("1", ai.PERMISSION, choices=(Choice(ai.ALLOW),)))
     closed = answered_task(app, runner, project)
     app.tasks.close(closed.id)
 
@@ -59,7 +60,7 @@ def test_tasks_survive_a_restart_and_the_ones_that_ran_can_continue(app, runner,
 
 
 def test_a_second_wfm_on_the_same_port_leaves_running_tasks_alone(app, runner, project):
-    task = app.tasks.create("Running", [project])
+    task = new_task(app, "Running", [project])
     app.server.server_close()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as first_wfm:
         first_wfm.bind((BIND_HOST, 0))
@@ -72,7 +73,7 @@ def test_a_second_wfm_on_the_same_port_leaves_running_tasks_alone(app, runner, p
 
 
 def test_what_a_stopped_run_still_says_is_ignored(app, runner, project):
-    task = app.tasks.create("Fix it", [project])
+    task = new_task(app, "Fix it", [project])
     old_run = runner.runs[-1]
     app.tasks.stop(task.id)
     old_run.answered()
@@ -113,7 +114,7 @@ def test_a_task_with_a_value_no_page_can_show_is_reported_as_broken(app, runner,
 
 def test_deleting_stops_the_task_and_removes_only_its_files(app, runner, project):
     other = answered_task(app, runner, project)
-    task = app.tasks.create("Running", [project])
+    task = new_task(app, "Running", [project])
 
     assert app.tasks.delete(task.id)
     runner.runs[-1].answered()
@@ -129,7 +130,7 @@ def test_a_change_that_cant_be_saved_is_refused_but_stop_always_works(app, runne
         raise OSError("disk full")
 
     answered = answered_task(app, runner, project)
-    running = app.tasks.create("Running", [project])
+    running = new_task(app, "Running", [project])
     monkeypatch.setattr(storage, "write_json_atomic", refuse)
 
     with pytest.raises(OSError):
@@ -145,7 +146,7 @@ def test_a_runner_that_cant_start_fails_the_task(app, runner, project, monkeypat
 
     monkeypatch.setattr(runner, "start", break_down)
 
-    task = app.tasks.find(app.tasks.create("Fix it", [project]).id)
+    task = app.tasks.find(new_task(app, "Fix it", [project]).id)
 
     assert task.state == tasks.FAILED
     assert "no such program" in task.step.details
@@ -162,7 +163,7 @@ def test_continue_waits_until_the_old_run_has_ended(app, runner, project, monkey
 
     monkeypatch.setattr(runner, "stop", slow_stop)
     monkeypatch.setattr(runner, "resume", lambda task, run: calls.append(("resume", run)))
-    task = app.tasks.create("Fix it", [project])
+    task = new_task(app, "Fix it", [project])
     old_run = runner.runs[-1]
     stopping = threading.Thread(target=app.tasks.stop, args=(task.id,))
     stopping.start()
@@ -189,7 +190,7 @@ def test_stop_while_the_runner_still_starts_ends_that_run(app, runner, project, 
 
     monkeypatch.setattr(runner, "start", slow_start)
     monkeypatch.setattr(runner, "stop", lambda task, run: calls.append(("stop", run)))
-    starting = threading.Thread(target=app.tasks.create, args=("Fix it", [project]))
+    starting = threading.Thread(target=new_task, args=(app, "Fix it", [project]))
     starting.start()
     assert is_starting.wait(WAIT_SECONDS)
     task = app.tasks.all()[0]
@@ -206,7 +207,7 @@ def test_stop_while_the_runner_still_starts_ends_that_run(app, runner, project, 
 
 
 def test_text_that_isnt_valid_utf8_doesnt_leave_the_task_running(app, runner, project):
-    task = app.tasks.create("Half an emoji \ud83d", [project])
+    task = new_task(app, "Half an emoji \ud83d", [project])
     runner.runs[-1].failed(None, "bad \udce9 byte")
 
     assert app.tasks.find(task.id).state == tasks.FAILED
@@ -225,7 +226,7 @@ def test_an_answer_needs_the_user_until_they_look_at_it(app, runner, project):
 
 
 def test_a_browser_that_lost_the_connection_gets_what_it_missed(app, runner, project):
-    task = app.tasks.create("Fix it", [project])
+    task = new_task(app, "Fix it", [project])
     seen = events_since(app, 0)[-1]["number"]
     runner.runs[-1].answered()
 
@@ -264,7 +265,7 @@ def test_live_updates_need_the_cookie_and_this_origin(running_app, project_folde
 
 def test_a_click_on_a_task_another_tab_changed_says_so(running_app, runner, project_folder):
     cookie = log_in(running_app, project_folder)
-    task = running_app.tasks.create("Fix it", [])
+    task = new_task(running_app, "Fix it", [])
 
     assert send_action(running_app, cookie, task_pages.STOP_ACTION, {"task": task.id}).status == 200
     assert send_action(running_app, cookie, task_pages.STOP_ACTION, {"task": task.id}).status == 409

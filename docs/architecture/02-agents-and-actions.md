@@ -53,25 +53,26 @@ Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machi
 **Principle: the app never says yes for the user. It may only take powers away.**
 
 - Every question the AI would ask in the user's own chat appears on the page, and only the user answers it. While nobody answers, the task waits ("waiting for you"). How the page shows it, calmly: `04-page.md`.
-- **The AI's own mode applies.** By default agents use the permission mode the user set in Claude or Codex (for Claude: manual, auto and so on). The user may override it for the app in the user layer, or for one project in the local layer: "follow the AI's setting" (default), "always ask" or "auto". **The app never changes Claude's or Codex's own files.**
+- **The AI's own mode applies.** By default agents use the permission mode the user set in Claude or Codex (for Claude: manual, auto and so on). The user may override it for each AI in the user layer: "follow the AI's setting" (default), "always ask" (Claude `--permission-mode manual`, Codex approval policy `untrusted`) or "auto" (Claude `auto`, Codex `approvalsReviewer: auto_review`). **The app never changes Claude's or Codex's own files.**
 - **Plan mode works in the chat** as in the user's own chat (decided on 2026-12-31). Workflow steps don't use it: planning is a step, and a read-only step gets only read tools.
 - **Workflow steps can only limit.** A step may give its agent fewer tools (a review step gets only read tools, so there is nothing to approve). A step can never let an agent do more than the user's own AI settings allow. In the workflow file this is the step's `uses` (`05-config-and-extensions.md`, "Workflows"); on the page it is "What it can use", switches that only take away.
-- **Codex on Windows without its sandbox asks before every command, even reading a file** (`test-findings.md` section 8). The health check warns plainly ("Codex will ask you before every command, even reading files, until its sandbox is set up") with the fix; the user may go on (decided on 2026-12-12). It is the same in the user's own Codex chat.
+- **Codex on Windows without its sandbox asks before every command, even reading a file** (`test-findings.md` section 8). The health check says so plainly, with the address of Codex's own guide (Codex has several ways to set it up, not one command); the user may go on (decided on 2026-12-12). It is the same in the user's own Codex chat.
 - **Permission questions in the chat offer exactly the choices the AI's own terminal offers**, "don't ask again" included; when the user picks one that saves a rule, the AI saves it in its own settings, as in the terminal. wfm itself still never writes to Claude's or Codex's files.
 - For the app's own jobs and workflow steps, the user's allow-list reaches the agent without loading all their plugins: **those Claude agents start with `--safe-mode`**, which keeps the user's permission rules and default mode and turns off plugins' skills, hooks, MCP servers and CLAUDE.md (about 13k tokens for a small task instead of 99k). Safe mode also drops the user's own `~/.claude/CLAUDE.md`, so our code hands the agent both the user's own rules and the project's (`--append-system-prompt`; `test-findings.md`, section 8).
-- **In Claude's auto mode nothing reaches our approval handling.** A refused action arrives as a `permission_denied` event and in the result's list of refused calls; the page shows it as one line on the step. Codex has no such mode of its own; its `auto_review` reviewer is not used by default.
+- **In Claude's auto mode nothing reaches our approval handling.** A refused action arrives as a `permission_denied` event and in the result's list of refused calls; the page shows it as one line on the step. Codex has no such mode of its own; its `auto_review` reviewer is used only when the user picks "auto" for Codex; Settings says there what it approved in our test.
 - **Auto modes trust what the prompt asks for.** Codex's reviewer approved a risky command because the prompt asked for it. A step that reads untrusted content (an MR, a diff) gets its limits from its tools, never from an auto mode.
 
 ## Models
 
-- **The chat names a model**, picked by the user as in their own chat, from the list the AI reports (Claude's `initialize`, Codex's `model/list`). The rest of this section is for workflows and the app's own jobs.
-- **Workflows never name a model. They name a level:** `fast`, `balanced` or `strong`.
-- Each AI connector maps a level to a real model. The maps ship in the built-in layer and change with app updates; the user may change them in the user layer.
-- Where the AI has short names that always point to its newest model (Claude: `opus`, `sonnet`, `haiku`), the map uses them, so new versions need no update.
-- **Codex has no short names.** Its `model/list` gives the models of the user's plan, marks the default one and names a newer model to move to (`upgrade`). The Codex map is therefore filled from `model/list` when the app starts, not from fixed names. A name Codex does not know fails only on the first turn (`modelNotFound`); the app checks names against the list before.
-- A user with only one AI gets that AI's model for each level; workflows stay AI-neutral.
-- If a level's model is not on the user's plan, the app takes the next lower level and says so in one line.
-- An exact model may be set only in the user's settings. A workflow, also one from an extension, may only name a level.
+Changed on 2026-12-31: several AIs at once, and the AI's own names instead of our levels.
+
+- **Several AIs can be on at the same time.** Settings › AI lists every AI wfm supports, each with a switch, its login, its default model, effort and permission mode. One is the default AI and is always on. The health check looks only at the ones that are on.
+- **A chat picks its AI, model and effort** in Home's box; without a pick, the defaults from Settings apply. An AI is picked when the chat starts; switching to another AI inside a chat starts that one fresh with a summary.
+- **Models and efforts have the AI's own names.** The lists come from the AI (Claude's `initialize`, Codex's `model/list`), so new models need no update of wfm. The page offers only the efforts the picked model supports. "The AI's own default" sends no name at all.
+- **Codex** takes the model and effort with every turn. **Claude** changes its model during a chat (`set_model`), but takes the effort only when its process starts.
+- **A workflow step** may name an AI, a model and an effort, or leave them empty for the user's default. When a named one is missing on this computer or not on the user's plan, the app uses the default and says so in one line.
+- **The app's own small jobs** use one setting, "Model for small jobs": Haiku on Claude, the default model with low effort on Codex. The setting comes with the first small job.
+- Each connector says what its AI can do, so later the lead of a task can pick the right AI for each piece of work.
 
 ## Subagents
 
@@ -82,7 +83,7 @@ Decided on 2026-12-31, after the tests in `test-findings.md`, "The chat in machi
 ## Interrupt and stop
 
 - **Interrupt** works like Esc in a chat: the AI ends its turn, nothing is killed, background work keeps running. **On the page this is Stop** on a running step and on the Implement page: the agent and its helpers stop and listen, and the user tells it something, lets it go on, or skips the step (`../ui/README.md`, "Implement").
-- **Ask** on the Implement page asks how it goes without stopping the agent: the answer comes while the work goes on. **Codex:** the question goes into the running turn (`turn/steer`); it answered in 2 seconds while its command kept running. **Claude:** a message to the running agent waits until its current command ends, so a separate small AI job (fast level, no tools, the log fenced as data) answers from the log instead, in about 3 seconds.
+- **Ask** on the Implement page asks how it goes without stopping the agent: the answer comes while the work goes on. **Codex:** the question goes into the running turn (`turn/steer`); it answered in 2 seconds while its command kept running. **Claude:** a message to the running agent waits until its current command ends, so a separate small AI job (the model for small jobs, no tools, the log fenced as data) answers from the log instead, in about 3 seconds.
 - **Stop** ends the agent's process tree and the actions its task started. It is used:
   - for a stuck agent: when the agent has not stopped 10 seconds after the user pressed Stop (for example a command waiting for input), our code ends its process tree itself, with no second button; the step shows as stopped and Continue resumes it (below),
   - when a task is deleted,

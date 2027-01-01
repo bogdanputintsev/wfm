@@ -1,4 +1,5 @@
 /* A drop-down's behavior: opens a menu under its button; a pick follows the row's link or shows on the button.
+ * A drop-down with a name sends the pick with an action, and says "wfm-picked" to the block around it.
  * A row with an action changes nothing here: the page shows the new value once the server has saved it. */
 (function () {
   "use strict";
@@ -8,6 +9,7 @@
   const BUTTON_SELECTOR = "[data-hook='dropdown-button']";
   const MENU_SELECTOR = "[data-hook='menu']";
   const ITEM_SELECTOR = "[data-hook='menu-item']";
+  const PICKED_SELECTOR = "[data-hook='picked']";
   const LABEL_SELECTOR = "[data-hook='label']";
   const OPEN_KEYS = ["ArrowDown", "ArrowUp"];
   const PICK_KEYS = ["Enter", " "];
@@ -30,6 +32,11 @@
       other.classList.toggle("is-current", other === item);
     });
     dropdown.querySelector(BUTTON_SELECTOR + " " + LABEL_SELECTOR).textContent = item.dataset.value;
+    const picked = dropdown.querySelector(PICKED_SELECTOR);
+    if (picked) {
+      picked.value = item.dataset.pick || "";
+      picked.dispatchEvent(new CustomEvent("wfm-picked", { bubbles: true }));
+    }
   }
 
   function enabledItems(dropdown) {

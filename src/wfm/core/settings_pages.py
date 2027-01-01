@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from wfm import __version__
 from wfm.core import config, git, parts, processes, shell, texts, urls
 from wfm.core.api import ApiError, list_not_saved, save_settings, text_value, trusted_project
+from wfm.core.ai import PERMISSION_MODES
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, NO_HOST
 from wfm.core.health_parts import check_again_button, check_again_data, check_row
 from wfm.core.home import add_project_form
@@ -25,6 +26,7 @@ SET_ACTION = "wfm.settings.set"
 REMOVE_PROJECT_ACTION = "wfm.projects.remove"
 CREATE_REPOSITORY_ACTION = "wfm.projects.createRepository"
 SAME_AS_ALL_PROJECTS = ""
+AI_DEFAULT = ""
 GIT_STATUS_COMMAND = "git status"
 GENERAL = "general"
 AI = "ai"
@@ -43,6 +45,8 @@ def value_labels(key: str) -> dict[str, str]:
         return texts.available_languages()
     if key == "ai":
         return dict(AI_NAMES)
+    if key in config.AI_PERMISSION_KEYS:
+        return {mode: text(f"permissions.{mode}") for mode in PERMISSION_MODES}
     if key == "host":
         return {**HOST_NAMES, NO_HOST: text("host.none")}
     if key == "notifications":
@@ -159,7 +163,7 @@ def permission_row() -> dict:
 
 
 def _is_kind_on(app: App) -> list[bool]:
-    return [app.config.user_value(key) for key in config.ON_OFF_KEYS]
+    return [app.config.user_value(key) for key in config.NOTICE_KEYS]
 
 
 def _notifications_summary(app: App) -> str:
@@ -176,7 +180,7 @@ def notifications_page(app: App) -> dict:
         parts.setting_item(text(f"notifications.{key}"),
                            control=parts.switch(text(f"notifications.{key}"), is_on, SET_ACTION,
                                                 {"key": key, "value": not is_on}))
-        for key, is_on in zip(config.ON_OFF_KEYS, _is_kind_on(app))
+        for key, is_on in zip(config.NOTICE_KEYS, _is_kind_on(app))
     ]
     header = parts.page_header(text("settings.notifications"), eyebrow=text("settings.allProjects"),
                                text=text("notifications.text"))
@@ -185,13 +189,54 @@ def notifications_page(app: App) -> dict:
     return _page(app, NOTIFICATIONS, header, body)
 
 
+def _ai_name_choice(key: str, current: str | None, labels: dict[str, str]) -> dict:
+    """A model or effort of an AI. A saved one the AI doesn't list stays in the menu, so it is never hidden."""
+    if current and current not in labels:
+        labels = {**labels, current: current}
+    items = [
+        parts.menu_item(label, current=value == (current or AI_DEFAULT), action=SET_ACTION,
+                        send={"key": key, "value": value})
+        for value, label in {AI_DEFAULT: text("ai.default"), **labels}.items()
+    ]
+    shown = next(item["label"] for item in items if item["current"])
+
+    return parts.dropdown(parts.button(shown, small=True), items, choose=True)
+
+
+def _ai_rows(app: App, ai: str) -> list[dict]:
+    """An AI that is on: its login, and what its chats start with."""
+    info = app.health.ai_info(ai)
+    model, effort = app.config.user_value(f"{ai}.model"), app.config.user_value(f"{ai}.effort")
+    efforts = {effort_name: effort_name for effort_name in info.efforts_of(model)}
+    permissions = app.config.user_value(f"{ai}.permissions")
+
+    return [
+        check_row(app.health.ai(ai)),
+        parts.setting_item(text("settings.model"), control=_ai_name_choice(
+            f"{ai}.model", model, {known.id: known.name for known in info.models})),
+        parts.setting_item(text("settings.effort"), text=text("settings.effortDetail"),
+                           control=_ai_name_choice(f"{ai}.effort", effort, efforts)),
+        parts.setting_item(text("settings.permissions"), text=text(f"permissions.{permissions}.{ai}"),
+                           control=setting_choice(f"{ai}.permissions", permissions)),
+    ]
+
+
+def _ai_list(app: App, ai: str, default: str) -> dict:
+    is_on = ai in app.config.ais_on()
+    switch = None if ai == default else parts.switch(text("settings.aiOn", ai=AI_NAMES[ai]), is_on, SET_ACTION,
+                                                     {"key": f"{ai}.on", "value": not is_on})
+    rows = _ai_rows(app, ai) if is_on else [parts.setting_item(text("settings.aiOff"), quiet=True)]
+
+    return parts.setting_list(rows, title=AI_NAMES[ai], control=switch)
+
+
 def ai_page(app: App) -> dict:
     ai = app.config.user_value("ai")
     choice_row = parts.setting_item(text("settings.aiChoice"), text=text("settings.aiChoiceDetail"),
                                     control=setting_choice("ai", ai))
     header = parts.page_header(text("settings.ai"), eyebrow=text("settings.allProjects"))
-    check = check_row(app.health.ai(ai))
-    body = [parts.setting_list([choice_row]), parts.setting_list([check], control=check_again_button())]
+    body = [parts.setting_list([choice_row], control=check_again_button()),
+            *(_ai_list(app, listed, ai) for listed in AI_NAMES)]
 
     return _page(app, AI, header, body, recheck=check_again_data())
 
@@ -277,7 +322,7 @@ def set_setting(app: App, data: dict) -> dict:
     else:
         if key not in config.USER_KEYS or key == "port":
             raise ApiError(HTTPStatus.BAD_REQUEST, text("error.brokenRequest"))
-        saved = value
+        saved = None if value == AI_DEFAULT and key in config.AI_NAME_KEYS else value
         save = lambda: app.config.set_user(key, saved)
 
     if saved is not None and not config.is_allowed(key, saved):
