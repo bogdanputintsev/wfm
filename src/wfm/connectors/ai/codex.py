@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from wfm import __version__
-from wfm.core import ai
+from wfm.core import ai, diffs
 from wfm.core.ai import AiInfo, Answer, AskedQuestion, ChatOptions, Choice, CommandNotSupported, Model, Question
 from wfm.core.processes import IS_WINDOWS
 
@@ -44,6 +44,14 @@ ACCEPT_WITH_RULE = "acceptWithExecpolicyAmendment"
 DECLINE = "decline"
 USUAL_DECISIONS = (ACCEPT, ACCEPT_FOR_SESSION, DECLINE)
 
+TODO_STATES = {"pending": "todo", "inProgress": "running", "completed": "done"}
+ITEM_ACTIONS = {"fileChange": ai.EDIT, "webSearch": ai.SEARCH, "imageView": ai.READ}
+COMMAND_ACTIONS = {"read": ai.READ, "listFiles": ai.READ, "search": ai.SEARCH}
+BACKGROUND_LIST = "thread/backgroundTerminals/list"
+BACKGROUND_STOP = "thread/backgroundTerminals/terminate"
+STEER = "turn/steer"
+START_TURN = "turn/start"
+
 INFO_METHODS = ("model/list", "skills/list", "windowsSandbox/readiness")
 START_METHODS = ("initialize", "thread/start", "thread/resume", "turn/start")
 TOOL_ITEMS = ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall", "imageView",
@@ -79,13 +87,34 @@ def _failed(error: str, reason: str | None, resets_at: int | None = None) -> dic
     return {"kind": "turnEnded", "state": ai.FAILED, "reason": reason, "error": error, "resetsAt": resets_at}
 
 
-def _changes_text(item: dict) -> str:
-    return "\n\n".join(f"{change.get('path')}\n{change.get('diff') or ''}".rstrip() for change in item.get("changes") or [])
+def _changes(item: dict) -> list[dict]:
+    """Codex gives the whole content of a new or deleted file, and hunks for a changed one."""
+    changes = []
+    for change in item.get("changes") or []:
+        kind, diff = (change.get("kind") or {}).get("type"), change.get("diff") or ""
+        is_content = kind in ("add", "delete") and not diff.startswith("@@")
+        changes.append({"path": str(change.get("path")),
+                        "diff": diffs.whole_file(diff, is_removed=kind == "delete") if is_content else diff})
+
+    return changes
+
+
+def _action(item: dict) -> str:
+    """A command that only reads or searches counts as that, as in Codex's own terminal."""
+    if item["type"] != "commandExecution":
+        return ITEM_ACTIONS.get(item["type"], ai.OTHER)
+    parsed = {COMMAND_ACTIONS.get(action.get("type"), ai.RUN) for action in item.get("commandActions") or []}
+
+    return parsed.pop() if len(parsed) == 1 else ai.RUN
 
 
 def _item_title(item: dict) -> str:
     if item["type"] == "commandExecution":
-        return str(item.get("command") or "")
+        actions = item.get("commandActions") or []
+        if _action(item) != ai.RUN:
+            return ", ".join(str(action.get("query") or action.get("name") or action.get("path") or action.get("command"))
+                             for action in actions)
+        return str((actions[0].get("command") if len(actions) == 1 else None) or item.get("command") or "")
     if item["type"] == "fileChange":
         return ", ".join(str(change.get("path")) for change in item.get("changes") or [])
 
@@ -96,7 +125,7 @@ def _item_output(item: dict) -> str:
     if item["type"] == "commandExecution":
         return item.get("aggregatedOutput") or ""
     if item["type"] == "fileChange":
-        return _changes_text(item)
+        return ""
     result = item.get("error") or item.get("result")
 
     return json.dumps(result, ensure_ascii=False) if result else ""
@@ -161,6 +190,13 @@ class CodexAdapter:
         self._effort = options.effort
         self._numbers = itertools.count(1)
         self._own_requests: dict[int, str] = {}
+        self._steered: dict[int, list[dict]] = {}
+        self._background: list[dict] = []
+        self._subagent_turns: dict[str, str] = {}
+        self._is_turn_starting = False
+        self._is_interrupt_wanted = False
+        self._stopped_items: set[str] = set()
+        self._left_items: set[str] = set()
         self._asked: dict[str, dict] = {}
         self._waiting_texts: list[str] = []
         self._running_items: dict[str, dict] = {}
@@ -217,19 +253,20 @@ class CodexAdapter:
         if options.extra_rules:
             parameters["developerInstructions"] = options.extra_rules
         if options.conversation:
-            return self._request("thread/resume", {**parameters, "threadId": options.conversation})
+            return self._request("thread/resume", {**parameters, "threadId": options.conversation, "excludeTurns": True})
 
         return self._request("thread/start", parameters)
 
     def say(self, text: str) -> list[dict]:
-        """Before the thread is open the text waits; during a turn it goes into that turn."""
-        if not self._thread:
+        """Before the thread is open, or while a turn is starting, the text waits; during a turn it goes into that turn."""
+        if not self._thread or self._is_turn_starting:
             self._waiting_texts.append(text)
             return []
         user_input = [{"type": "text", "text": text}]
         if self._turn:
-            return [self._request("turn/steer", {"threadId": self._thread, "input": user_input,
-                                                 "expectedTurnId": self._turn})]
+            steer = self._request(STEER, {"threadId": self._thread, "input": user_input, "expectedTurnId": self._turn})
+            self._steered[steer["id"]] = user_input
+            return [steer]
 
         return [self._start_turn(user_input)]
 
@@ -245,13 +282,30 @@ class CodexAdapter:
             mode = PLAN_MODE if self._mode == ai.PLAN_MODE else DEFAULT_MODE
             parameters["collaborationMode"] = {"mode": mode, "settings": settings}
 
-        return self._request("turn/start", parameters)
+        self._is_turn_starting = True
 
-    def interrupt(self) -> list[dict]:
-        if not self._turn:
+        return self._request(START_TURN, parameters)
+
+    def interrupt(self) -> list[dict] | None:
+        """A turn that is only starting has no id yet, so it is interrupted once it has. Codex lets the turn's commands run
+        on, so wfm ends them after it."""
+        if self._is_turn_starting:
+            self._is_interrupt_wanted = True
             return []
+        if not self._turn:
+            return None
+        self._stopped_items = set(self._running_items) - self._left_items
 
         return [self._request("turn/interrupt", {"threadId": self._thread, "turnId": self._turn})]
+
+    def stop_background(self, item_id: str) -> list[dict]:
+        if item_id in self._subagent_turns:
+            return [self._request("turn/interrupt", {"threadId": item_id, "turnId": self._subagent_turns[item_id]})]
+
+        return [self._request(BACKGROUND_STOP, {"threadId": self._thread, "processId": item_id}), self._ask_background()]
+
+    def _ask_background(self) -> dict:
+        return self._request(BACKGROUND_LIST, {"threadId": self._thread})
 
     def set_mode(self, mode: str) -> list[dict]:
         """Counts from the next message."""
@@ -301,21 +355,74 @@ class CodexAdapter:
         return {"decision": asked["decisions"][answer.choice]}
 
     def read(self, message: dict) -> tuple[list[dict], list[dict]]:
+        happened, replies = self._read(message)
+        if self._turn and self._is_turn_starting:
+            replies = replies + self._on_turn_started()
+
+        return happened, replies
+
+    def _on_turn_started(self) -> list[dict]:
+        """Sends what waited for the turn's id."""
+        self._is_turn_starting = False
+        texts, self._waiting_texts = self._waiting_texts, []
+        messages = [message for text in texts for message in self.say(text)]
+        if self._is_interrupt_wanted:
+            self._is_interrupt_wanted = False
+            messages += self.interrupt() or []
+
+        return messages
+
+    def _read(self, message: dict) -> tuple[list[dict], list[dict]]:
         if "method" in message and "id" in message:
             return self._read_request(message)
         if "method" in message:
-            return self._read_notification(message["method"], message.get("params") or {}), []
+            happened = self._read_notification(message["method"], message.get("params") or {})
+            return happened, self._after_notification(message["method"])
 
         method = self._own_requests.pop(message.get("id"), None)
+        steered = self._steered.pop(message.get("id"), None)
+        if "error" in message and steered:
+            self._turn = None
+            return [], [self._start_turn(steered)]
         if "error" in message:
             return self._read_refusal(method, message["error"] or {}), []
 
         return self._read_result(method, message.get("result") or {})
 
+    def _after_notification(self, method: str) -> list[dict]:
+        """Codex doesn't tell which commands run on by themselves, so wfm asks after each turn and when one ends."""
+        is_between_turns = self._thread is not None and self._turn is None
+        if method == "turn/completed" and is_between_turns:
+            return [self._ask_background()]
+        if method == "item/completed" and is_between_turns and self._background:
+            return [self._ask_background()]
+
+        return []
+
+    def _read_background(self, result: dict) -> tuple[list[dict], list[dict]]:
+        """During a turn the list also holds the commands of that turn, which aren't left running yet."""
+        terminals = result.get("data") or []
+        stopped = [terminal for terminal in terminals if terminal.get("itemId") in self._stopped_items]
+        is_between_turns = self._turn is None and not self._is_turn_starting
+        left = [terminal for terminal in terminals
+                if terminal not in stopped and (is_between_turns or terminal.get("itemId") in self._left_items)]
+        self._left_items = {terminal.get("itemId") for terminal in left}
+        self._background = [{"id": terminal["processId"], "title": terminal.get("command") or "",
+                             "tool": terminal.get("itemId")} for terminal in left]
+        self._stopped_items = set()
+        stops = [self._request(BACKGROUND_STOP, {"threadId": self._thread, "processId": terminal["processId"]})
+                 for terminal in stopped]
+
+        return [{"kind": "background", "items": self._background}], stops
+
     def _read_refusal(self, method: str | None, error: dict) -> list[dict]:
         text = str(error.get("message") or error)
         if method in INFO_METHODS:
             self._add_info(method, {})
+        if method == BACKGROUND_LIST:
+            return []
+        if method == START_TURN:
+            self._is_turn_starting = self._is_interrupt_wanted = False
         if method in START_METHODS:
             is_lost = method == "thread/resume" and NO_CONVERSATION_WORDS in text
             return [_failed(text, ai.NO_CONVERSATION if is_lost else None)]
@@ -331,9 +438,13 @@ class CodexAdapter:
             self._model = self._model or result.get("model")
             texts, self._waiting_texts = self._waiting_texts, []
             started = {"kind": "started", "conversation": self._thread, "model": result.get("model")}
-            return [started], [message for text in texts for message in self.say(text)]
+            return [started], self.say("\n\n".join(texts)) if texts else []
         if method in INFO_METHODS:
             self._add_info(method, result)
+        if method == BACKGROUND_LIST:
+            return self._read_background(result)
+        if method == START_TURN and not self._turn:
+            self._turn = (result.get("turn") or {}).get("id")
 
         return [], []
 
@@ -387,18 +498,18 @@ class CodexAdapter:
     def _approval(self, asked: dict, choices: tuple[Choice, ...]) -> Question:
         parameters = asked["params"]
         is_command = asked["method"] == COMMAND_APPROVAL
-        if is_command:
-            main = str(parameters.get("command") or "")
-        else:
-            main = _changes_text(self._running_items.get(parameters.get("itemId"), {}))
+        main = str(parameters.get("command") or "") if is_command else ""
+        changes = [] if is_command else _changes(self._running_items.get(parameters.get("itemId"), {}))
         others = {name: parameters[name] for name in APPROVAL_FIELDS if parameters.get(name)}
         folder = parameters.get("cwd")
         if folder and Path(folder) != self._options.folder:
             others["cwd"] = folder
-        detail = "\n\n".join(part for part in (main, ai.fields_text(others)) if part) or ai.fields_text(parameters)
+        detail = "\n\n".join(part for part in (main, ai.fields_text(others)) if part)
+        if not detail and not changes:
+            detail = ai.fields_text(parameters)
 
         return Question(str(asked["id"]), ai.PERMISSION, "Shell" if is_command else "Edit", detail,
-                        str(parameters.get("reason") or ""), choices)
+                        str(parameters.get("reason") or ""), choices, tool=parameters.get("itemId"), changes=tuple(changes))
 
     def _is_own_thread(self, parameters: dict) -> bool:
         """A subagent has a thread of its own."""
@@ -421,6 +532,9 @@ class CodexAdapter:
             review = parameters.get("review") or {}
             is_denied = review.get("status") == "denied"
             return [_refused("auto_review", str(review.get("rationale") or ""))] if is_denied else []
+        if method == "turn/started" and not self._is_own_thread(parameters):
+            self._subagent_turns[parameters["threadId"]] = parameters["turn"]["id"]
+            return []
         if method in QUIET_METHODS or not self._is_own_thread(parameters):
             return []
 
@@ -438,13 +552,14 @@ class CodexAdapter:
         if method == "item/agentMessage/delta":
             return [{"kind": "textPart", "text": parameters.get("delta") or ""}]
         if method == "turn/plan/updated":
-            items = [{"text": step["step"], "state": step["status"]} for step in parameters.get("plan") or []]
+            items = [{"id": str(number), "text": step["step"], "state": TODO_STATES.get(step["status"], "todo")}
+                     for number, step in enumerate(parameters.get("plan") or [])]
             return [{"kind": "todo", "items": items}]
         if method == "thread/tokenUsage/updated":
             usage = parameters["tokenUsage"]
             return [{"kind": "usage", "input": usage["total"].get("inputTokens"),
                      "output": usage["total"].get("outputTokens"), "cost": None,
-                     "context": usage.get("modelContextWindow")}]
+                     "used": (usage.get("last") or {}).get("totalTokens"), "context": usage.get("modelContextWindow")}]
         if method == "error":
             self._last_error = parameters.get("error") or {}
             return [_note(str(self._last_error.get("message")))] if parameters.get("willRetry") else []
@@ -464,11 +579,13 @@ class CodexAdapter:
 
         if kind in TOOL_ITEMS and not is_completed:
             subagent = None if is_own else parameters.get("threadId")
-            return [{"kind": "toolStarted", "id": item["id"], "name": kind, "title": _item_title(item),
-                     "subagent": subagent}]
+            started = {"kind": "toolStarted", "id": item["id"], "name": kind, "action": _action(item),
+                       "title": _item_title(item), "subagent": subagent}
+            return [started | ({"changes": _changes(item)} if kind == "fileChange" else {})]
         if kind in TOOL_ITEMS:
-            return [{"kind": "toolEnded", "id": item["id"], "output": _item_output(item),
-                     "failed": item.get("status") in ("failed", "declined")}]
+            ended = {"kind": "toolEnded", "id": item["id"], "output": _item_output(item),
+                     "failed": item.get("status") in ("failed", "declined"), "exitCode": item.get("exitCode")}
+            return [ended | ({"changes": _changes(item)} if kind == "fileChange" else {})]
         if kind == "subAgentActivity":
             return self._read_subagent(item) if is_completed else []
         if kind in QUIET_ITEMS or not is_completed or not is_own:

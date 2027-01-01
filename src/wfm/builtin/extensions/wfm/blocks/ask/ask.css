@@ -1,0 +1,130 @@
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.ask-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ask-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ask-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ask-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ask-text {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ask-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 calc(var(--space-2) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ask-option:hover {
+  background: var(--text-soft);
+}
+
+/* The row Enter picks. */
+.ask-option.is-active {
+  background: var(--selected-bg);
+}
+
+.ask-number,
+.ask-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius-small);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ask-check .icon {
+  visibility: hidden;
+}
+
+.ask-option[aria-pressed="true"] .ask-check {
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.ask-option[aria-pressed="true"] .ask-check .icon {
+  visibility: visible;
+}
+
+.ask-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ask-option-detail {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ask-write {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) 40px;
+}
+
+.ask-write .field {
+  flex: 1;
+}
+
+.ask-question[hidden],
+.ask-write[hidden] {
+  display: none;
+}

@@ -1,6 +1,7 @@
 /*
  * The AI's plain words in a section: a few short paragraphs, code words as small chips.
  *   paragraphs  [text or HTML], one per paragraph
+ *   body        what the AI wrote in a chat, already turned into HTML (lists, code), instead of paragraphs
  *   lead        the larger text that opens a section (the Brief)
  */
 (function () {
@@ -13,6 +14,6 @@
       return html`<p>${paragraph}</p>`;
     });
 
-    return html`<div class="prose${data.lead ? " is-lead" : ""}">${paragraphs}</div>`;
+    return html`<div class="prose${data.lead ? " is-lead" : ""}">${paragraphs}${data.body}</div>`;
   });
 }());

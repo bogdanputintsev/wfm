@@ -84,62 +84,18 @@
   <script src="../blocks/run-list/run-list.js"></script>
   <script src="../core/page.js"></script>
   <script src="mock-data.js"></script>
+  <script src="mock-chat.js"></script>
   <script src="mock-panels.js"></script>
   <script>
     "use strict";
 
     const html = ui.html;
 
-    const AUTO = "Auto";
-
-    /** The workflow. Auto is a chat that starts the right workflow when you ask for one; a workflow's line shows its steps and their levels. */
-    const WORKFLOW_CHOICE = {
-      button: { label: AUTO, icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" },
-      width: 380,
-      items: [
-        { label: AUTO, detail: "Talk first; it starts a workflow, or leads the work itself", current: true },
-        { separator: true },
-        { label: "Fix a bug", detail: "Fix (strong) · Try it yourself · Diff" },
-        { label: "New feature", detail: "Questions (balanced) · Spec (strong) · Implement (strong) · Diff" },
-        { label: "Small tweak", detail: "Implement (balanced) · Diff" },
-        { label: "Review a merge request", detail: "Review (balanced)" },
-        { label: "Look at my changes", detail: "Diff of the project folder's changes" },
-        { label: "Release check", detail: "Release check (fast)", disabled: true,
-          tip: "Can't run: Static analysis needs pvs-studio. Set where it is in Settings › Tools." },
-        { separator: true },
-        { label: "Manage workflows", icon: "gear", href: "settings.html?state=workflows" }
-      ]
-    };
-
-    /** The chat's level, only with Auto. A workflow's steps have their own levels. */
-    const AI_CHOICE = {
-      button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "The chat's AI and level" },
-      width: 260,
-      items: [
-        { label: "fast", value: "Claude · fast", detail: "haiku" },
-        { label: "balanced", value: "Claude · balanced", detail: "sonnet", current: true },
-        { label: "strong", value: "Claude · strong", detail: "opus" },
-        { separator: true },
-        { label: "AI settings", icon: "gear", href: "settings.html?state=ai" }
-      ]
-    };
-
-    const FOLDER_CHOICE = {
-      button: { label: "Project folder", icon: "folder", look: "ghost", small: true, tip: "Where the task works" },
-      width: 280,
-      items: [
-        { label: "Project folder", detail: "MyGame, branch main", current: true },
-        { label: "New worktree", detail: "Its own folder and branch" }
-      ]
-    };
-
     const PROBLEMS = [
       { level: "error", text: "glab isn't logged in to gitlab.example.com, so merge requests are off.",
         command: "glab auth login --hostname gitlab.example.com" },
       { level: "error", text: "Claude Code isn't found on this computer.",
         action: { label: "AI settings", href: "settings.html?state=ai" } },
-      { level: "error", text: "Static analysis can't run: pvs-studio isn't set. Affects the Release check workflow.",
-        action: { label: "Settings › Tools", href: "settings.html?state=tools" } },
       { level: "info", text: "Git LFS isn't installed, so pictures stored with LFS show as text in diffs." }
     ];
 
@@ -152,14 +108,20 @@
     function homePage(stateId) {
       const isEmpty = stateId === "empty";
       const start = ui.use("start-box", {
-        placeholder: "Describe a bug, a feature or a question, or paste a merge request link",
-        choices: [WORKFLOW_CHOICE, AI_CHOICE, FOLDER_CHOICE]
+        placeholder: "Describe a bug, a feature or a question",
+        choices: [
+          mock.chat.projectChoice(["MyGame"]),
+          mock.chat.modelChoice("Opus"),
+          mock.chat.effortChoice,
+          mock.chat.modeChoice("Ask first"),
+          mock.chat.worktreeChoice
+        ]
       });
       const problems = stateId === "problems" ? ui.use("problems", { items: PROBLEMS }) : "";
 
       return ui.use("app-frame", {
-        topbar: { projects: mock.projects },
-        sidebar: ui.use("task-list", { groups: isEmpty ? [] : mock.taskGroups, empty: "No tasks yet." }),
+        topbar: {},
+        sidebar: ui.use("task-list", { groups: isEmpty ? [] : mock.chat.groups, empty: "No chats yet." }),
         main: html`<div class="home"><h1>What do you want to do?</h1>${start}${problems}</div>`,
         strip: { tools: mock.tools },
         floating: stateId === "notices" ? ui.use("notices", { items: NOTICES }) : ""
@@ -170,38 +132,9 @@
 
     // --- the mock's clicks ---
 
-    /** Workflows that don't change the project folder: a review works in its own copy, Look at my changes only reads. */
-    const READ_ONLY_WORKFLOWS = ["Review a merge request", "Look at my changes"];
-
-    /**
-     * The task starts right away. In the mock another task already writes in the project folder, so a workflow that
-     * changes files there opens with the question inside its first step, the same as when the Auto chat starts it.
-     */
-    function startTask() {
-      const workflow = document.querySelector(".start-box-choices > .dropdown:first-child .button-label").textContent;
-      const folder = document.querySelector(".start-box .dropdown:last-child .button-label").textContent;
-      if (workflow === AUTO) {
-        window.location.href = "chat.html";
-
-        return;
-      }
-      const isBusyFolder = folder === "Project folder" && !READ_ONLY_WORKFLOWS.includes(workflow);
-      window.location.href = isBusyFolder ? "task.html?state=busy" : "task.html";
-    }
-
-    // The level belongs to the chat, so it shows only with Auto.
-    document.addEventListener("click", function (event) {
-      const item = event.target.closest(".start-box-choices > .dropdown:first-child .menu-item");
-      if (!item || item.getAttribute("aria-disabled") === "true" || item.dataset.href) {
-        return;
-      }
-      const levelChoice = document.querySelector(".start-box-choices > .dropdown:nth-child(2)");
-      levelChoice.hidden = item.dataset.value !== AUTO;
-    });
-
     document.addEventListener("click", function (event) {
       if (event.target.closest("[data-start]")) {
-        startTask();
+        window.location.href = "chat.html";
       }
       if (event.target.closest("[data-restart]")) {
         ui.showDialog({
@@ -209,12 +142,6 @@
           text: "1 task is running. It stops now and you can continue it after the restart.",
           buttons: [{ label: "Cancel", look: "ghost" }, { label: "Stop it and restart", look: "primary" }]
         });
-      }
-    });
-
-    document.addEventListener("keydown", function (event) {
-      if (event.ctrlKey && event.key === "Enter" && event.target.classList.contains("start-box-input")) {
-        startTask();
       }
     });
   </script>

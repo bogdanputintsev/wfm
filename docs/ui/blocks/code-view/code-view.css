@@ -147,3 +147,59 @@
 .syn-number {
   color: var(--syn-number);
 }
+
+/* An edit in a chat: one line number, smaller, and as calm as the text around it. */
+.code-view.is-edit {
+  --code-number-width: 44px;
+}
+
+.code-view.is-edit .code-line {
+  grid-template-columns: var(--code-number-width) var(--code-sign-width) 1fr;
+}
+
+.code-view.is-edit .code-view-header {
+  padding: var(--space-2) var(--space-3);
+}
+
+.code-view.is-edit .code-view-path {
+  font-weight: 400;
+}
+
+.code-view.is-edit .code-view-lines {
+  padding: var(--space-1) 0;
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.code-view-counts {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.code-view-added {
+  color: var(--added-gutter);
+}
+
+.code-view-removed {
+  color: var(--removed-gutter);
+}
+
+.code-view-more {
+  width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-top: 1px solid var(--panel-border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-view-more:hover {
+  background: var(--text-soft);
+  color: var(--text);
+}

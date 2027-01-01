@@ -28,6 +28,15 @@
   background: color-mix(in srgb, var(--text-muted) 45%, transparent);
 }
 
+/* A command that ended well. */
+.status.is-passed::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--added-gutter);
+}
+
 .status.is-failed::after {
   content: "";
   width: 8px;

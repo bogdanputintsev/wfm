@@ -263,6 +263,22 @@ Conclusions for the design:
 - **Our code hands the agent the rules of every extra project** (Claude: the environment variable; Codex: the instructions).
 - **The connector events need more kinds** than message, tool, approval, subagent, usage and done: a question for the user, the plan to approve, the to-do list, a mode change, a compaction, a reset, a worktree entered, and a background subagent still running.
 
+### The chat through wfm's own engine, run on 2027-01-01
+
+One chat with each AI on a small project, through the engine the page uses. Claude Code with Haiku 5.5 and Codex with GPT-6-Luna, both on low effort.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Edits | `tool_use_result.structuredPatch` has the real line numbers, also for a new file | the same as a diff text; a new file comes as `@@ -0,0 +1,2 @@` too |
+| Exit code | only in the text of a failed command (`Exit code 128`); none when it worked | `exitCode`. PowerShell answers 1 when git itself ended with 128 |
+| To-do list | `Task #1 created successfully: ...` gives the number; updates use it | this model says it has no such tool, so there is no list |
+| Helper | its report can come as a turn of its own after the answer, also after the user's next message | its report is part of the same answer |
+| Context used | `modelUsage.<model>.contextWindow` | `modelContextWindow` |
+| Stop | took 0.1 s, the program stays. The stopped command gets a result with a note Claude wrote for itself, so wfm drops it | took 0.1 s, the program stays. **The command it was running goes on**, so wfm ends it |
+| Message while it works | read after the running command | read after the running command (`turn/steer`) |
+| Left running | its background command shows and can be stopped | this model used `Start-Process`, which Codex doesn't list, so the page can't show it. It ended with the chat |
+| Resume in a new process | works | works; without `excludeTurns: true` Codex sends a deprecation notice |
+
 ## 9. Still open
 
 - macOS and Linux: process groups instead of job objects, and the same tests in general.

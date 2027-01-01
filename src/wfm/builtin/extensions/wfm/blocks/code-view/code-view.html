@@ -1,0 +1,20 @@
+<section class="code-view">
+  <div class="code-view-header">
+    <code class="code-view-path" data-tip-if-cut data-text="path"></code>
+    <span class="code-view-counts">
+      <span class="code-view-added" data-if="added" data-text="added"></span>
+      <span class="code-view-removed" data-if="removed" data-text="removed"></span>
+    </span>
+  </div>
+  <div class="code-view-lines" data-if="lines">
+    <template data-each="lines">
+      <div class="code-gap" data-if="isGap">⋯</div>
+      <div class="code-line" data-if="!isGap" data-class="is-{kind}">
+        <span class="code-number" data-text="number"></span>
+        <span class="code-sign" data-text="sign"></span>
+        <span class="code-text" data-text="code"></span>
+      </div>
+    </template>
+  </div>
+  <div class="code-view-more" data-if="more" data-part="more"></div>
+</section>

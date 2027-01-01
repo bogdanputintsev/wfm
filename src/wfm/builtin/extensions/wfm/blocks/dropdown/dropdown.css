@@ -18,6 +18,11 @@
   list-style: none;
 }
 
+.dropdown.is-end .menu {
+  right: 0;
+  left: auto;
+}
+
 .dropdown.is-open .menu {
   display: block;
   animation: menu-in var(--motion-fast) ease-out;

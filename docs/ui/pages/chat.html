@@ -16,25 +16,31 @@
   <link rel="stylesheet" href="../blocks/field/field.css">
   <link rel="stylesheet" href="../blocks/field-group/field-group.css">
   <link rel="stylesheet" href="../blocks/app-frame/app-frame.css">
+  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../blocks/topbar/topbar.css">
   <link rel="stylesheet" href="../blocks/tool-strip/tool-strip.css">
-  <link rel="stylesheet" href="../blocks/page-header/page-header.css">
-  <link rel="stylesheet" href="../blocks/request/request.css">
-  <link rel="stylesheet" href="../blocks/location/location.css">
-  <link rel="stylesheet" href="../blocks/thread/thread.css">
+  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
+  <link rel="stylesheet" href="../blocks/start-box/start-box.css">
+  <link rel="stylesheet" href="../blocks/suggestions/suggestions.css">
+  <link rel="stylesheet" href="../blocks/work-bar/work-bar.css">
+  <link rel="stylesheet" href="../blocks/ask/ask.css">
   <link rel="stylesheet" href="../blocks/activity/activity.css">
-  <link rel="stylesheet" href="../blocks/composer/composer.css">
+  <link rel="stylesheet" href="../blocks/thread/thread.css">
+  <link rel="stylesheet" href="../blocks/prose/prose.css">
+  <link rel="stylesheet" href="../blocks/code-view/code-view.css">
+  <link rel="stylesheet" href="../blocks/ai-cursor/ai-cursor.css">
+  <link rel="stylesheet" href="../blocks/request/request.css">
+  <link rel="stylesheet" href="../blocks/card/card.css">
   <link rel="stylesheet" href="../blocks/dialog/dialog.css">
   <link rel="stylesheet" href="../blocks/tag/tag.css">
+  <link rel="stylesheet" href="../blocks/toggle-group/toggle-group.css">
   <link rel="stylesheet" href="../blocks/facts/facts.css">
-  <link rel="stylesheet" href="../blocks/task-list/task-list.css">
   <link rel="stylesheet" href="../blocks/panel/panel.css">
   <link rel="stylesheet" href="../blocks/log/log.css">
   <link rel="stylesheet" href="../blocks/action-list/action-list.css">
   <link rel="stylesheet" href="../blocks/note-list/note-list.css">
   <link rel="stylesheet" href="../blocks/search/search.css">
   <link rel="stylesheet" href="../blocks/run-list/run-list.css">
-  <link rel="stylesheet" href="../blocks/column/column.css">
   <link rel="stylesheet" href="../core/design.css">
 </head>
 <body>
@@ -55,16 +61,22 @@
   <script src="../blocks/column/column.js"></script>
   <script src="../blocks/topbar/topbar.js"></script>
   <script src="../blocks/tool-strip/tool-strip.js"></script>
-  <script src="../blocks/page-header/page-header.js"></script>
-  <script src="../blocks/request/request.js"></script>
-  <script src="../blocks/location/location.js"></script>
-  <script src="../blocks/thread/thread.js"></script>
+  <script src="../blocks/task-list/task-list.js"></script>
+  <script src="../blocks/start-box/start-box.js"></script>
+  <script src="../blocks/suggestions/suggestions.js"></script>
+  <script src="../blocks/work-bar/work-bar.js"></script>
+  <script src="../blocks/ask/ask.js"></script>
   <script src="../blocks/activity/activity.js"></script>
-  <script src="../blocks/composer/composer.js"></script>
+  <script src="../blocks/thread/thread.js"></script>
+  <script src="../blocks/prose/prose.js"></script>
+  <script src="../blocks/code-view/code-view.js"></script>
+  <script src="../blocks/ai-cursor/ai-cursor.js"></script>
+  <script src="../blocks/request/request.js"></script>
+  <script src="../blocks/card/card.js"></script>
   <script src="../blocks/dialog/dialog.js"></script>
   <script src="../blocks/tag/tag.js"></script>
+  <script src="../blocks/toggle-group/toggle-group.js"></script>
   <script src="../blocks/facts/facts.js"></script>
-  <script src="../blocks/task-list/task-list.js"></script>
   <script src="../blocks/panel/panel.js"></script>
   <script src="../blocks/log/log.js"></script>
   <script src="../blocks/action-list/action-list.js"></script>
@@ -73,33 +85,31 @@
   <script src="../blocks/run-list/run-list.js"></script>
   <script src="../core/page.js"></script>
   <script src="mock-data.js"></script>
+  <script src="mock-chat.js"></script>
   <script src="mock-panels.js"></script>
   <script>
     "use strict";
 
     const html = ui.html;
-    const TASK_TITLE = "Fix importer crash";
+    const TITLE = "Fix importer crash";
+    const PROJECTS = ["MyGame", "BuildTools"];
     const IMPORTER_FILE = "Source/Import/Importer.cpp";
     const DIALOG_FILE = "Source/UI/ImportDialog.cpp";
+    const SERVER_COMMAND = "npm run dev";
 
-    /** How the chat shows in the side list, by page state. */
-    const OPEN_TASK = {
-      "": { detail: "Reading the importer", state: "running", stateLabel: "Running" },
-      answered: { detail: "Waits for your reply", state: "needs-you", stateLabel: "Needs you" },
-      offer: { detail: "Fixing", state: "running", stateLabel: "Running" },
-      lead: { detail: "Led by Claude: Speed up", state: "running", stateLabel: "Running" }
+    /** How the chat shows in the side list, by page state; the states not here are running. */
+    const ASKS = { detail: "Asks you something", state: "needs-you", stateLabel: "Needs you" };
+    const ANSWERED = { state: "info", stateLabel: "Open" };
+    const LIST_ROWS = {
+      answered: ANSWERED,
+      background: ANSWERED,
+      commands: ANSWERED,
+      files: ANSWERED,
+      command: ASKS,
+      questions: ASKS,
+      plan: ASKS,
+      limit: { detail: "Paused until 15:40", state: "needs-you", stateLabel: "Needs you" }
     };
-
-    /** No single workflow fits, so the chat leads the work itself, without asking: the task gets steps one by one. */
-    const LEAD_TITLE = "Speed up the importer";
-    const LEAD_LOG = [
-      you("The importer is slow on big levels. Find out why and make it faster."),
-      {
-        message: "No single workflow fits this: I have to measure first, and what comes next depends on what I find. "
-          + "So I'll lead it: I pick each step as we go, and you check the diff before it ends. Tell me here if you want it done differently."
-      },
-      { work: "Leads the work", state: "running", stateLabel: "Running", href: "task.html?state=lead", time: "Measure, then Speed up" }
-    ];
 
     function read(target) {
       return { kind: "read", target: target };
@@ -109,92 +119,261 @@
       return { kind: "search", target: target };
     }
 
-    function you(text) {
-      return { you: "You", body: html`<p>${text}</p>` };
-    }
+    // --- the conversation ---
 
-    const FIRST_MESSAGE = you("Why does the importer crash when I leave the asset path empty?");
-    const LOOKING = { message: "I'll look at how the importer gets the path." };
-
-    const READ_ACTIONS = [read(IMPORTER_FILE), search("LoadAsset("), read("Source/Import/Importer.h"), read(DIALOG_FILE)];
-
-    const ANSWER = [
-      FIRST_MESSAGE,
-      LOOKING,
-      { work: "Read 3 files and searched the code", state: "done", stateLabel: "Done", time: "1 min", actions: READ_ACTIONS },
+    const QUESTION = [
+      { sent: "The importer crashes when I leave the asset path empty. Fix it, and show an error in the dialog instead." },
+      { say: html`<p>I'll look at how the importer gets the path.</p>` },
       {
-        message: "LoadAsset opens the path without checking it. With an empty path, ReadAsset gets nothing to open and dereferences "
-          + "a null file handle. The import dialog doesn't stop an empty path either, so the click on Import goes straight there."
+        work: "Read 3 files, searched the code", state: "done", stateLabel: "Done",
+        actions: [read(IMPORTER_FILE), search("LoadAsset("), read("Source/Import/Importer.h"), read(DIALOG_FILE)]
+      },
+      {
+        agent: "Explore", work: "Look for other callers of LoadAsset", state: "done", stateLabel: "Done", time: "9 tools · 48 s",
+        actions: [search("LoadAsset("), read("Source/Editor/AssetBrowser.cpp"), read("Source/Game/LevelLoader.cpp")]
       }
     ];
 
-    /** The chat starts the workflow that fits by itself and says so; its row leads to the task. */
-    const STARTED = { work: "Runs Fix a bug", state: "running", stateLabel: "Running", href: "task.html", time: "Fix, Try it yourself, then Diff" };
+    const EDIT = {
+      change: {
+        path: IMPORTER_FILE, added: 5, removed: 1,
+        lines: [
+          { old: 21, new: 21, code: "bool LoadAsset(const std::string& path)" },
+          { old: 22, new: 22, code: "{" },
+          { old: 23, type: "removed", code: "    return ReadAsset(path);" },
+          { new: 23, type: "added", code: "    if (path.empty())" },
+          { new: 24, type: "added", code: "    {" },
+          { new: 25, type: "added", code: "        return Fail(ImportError::EmptyPath);" },
+          { new: 26, type: "added", code: "    }" },
+          { new: 27, type: "added", code: "    return ReadAsset(path);" },
+          { old: 24, new: 28, code: "}" }
+        ]
+      }
+    };
 
-    function logOf(stateId) {
-      if (stateId === "lead") {
-        return LEAD_LOG;
-      }
-      if (stateId === "answered") {
-        return ANSWER;
-      }
-      if (stateId === "offer") {
-        return ANSWER.concat([
-          you("Ok, fix it. Show the error under the path field."),
-          { message: "I'll run Fix a bug: it fixes the importer, you try it in the game, then you check the diff. Tell me here if you want it done differently." },
-          STARTED
-        ]);
-      }
+    const FIX = QUESTION.concat([
+      { say: html`<p>The crash is in <code>LoadAsset</code>: it opens the path without checking it. I'll return early with an error there, then show it in the dialog.</p>` },
+      EDIT,
+      { change: { path: DIALOG_FILE, added: 9, removed: 2, more: 8, lines: [
+        { new: 31, type: "added", code: "    if (error == ImportError::EmptyPath)" },
+        { new: 32, type: "added", code: "    {" },
+        { new: 33, type: "added", code: "        PathField.ShowError(\"Pick a file first\");" }
+      ] } }
+    ]);
 
-      return [
-        FIRST_MESSAGE,
-        LOOKING,
-        { work: "Reading the importer", state: "running", stateLabel: "Working", open: true, actions: READ_ACTIONS.slice(0, 2) }
-      ];
+    const TESTS = {
+      command: "Scripts/RunTests.bat Importer", state: "passed", stateLabel: "Passed", time: "34 s", more: 21,
+      lines: ["[ OK ] Importer.LoadsAsset", "[ OK ] Importer.RefusesEmptyPath", "14 passed, 0 failed"]
+    };
+
+    const FAILED_TESTS = {
+      command: "Scripts/RunTests.bat Importer", state: "failed", stateLabel: "Failed", time: "exit code 1", more: 12,
+      lines: ["[FAIL] Importer.RefusesEmptyPath", "  expected ImportError::EmptyPath, got ImportError::None"]
+    };
+
+    const ANSWER = FIX.concat([
+      FAILED_TESTS,
+      { say: html`<p>The test still expects the old result. I'll change it and run the tests again.</p>` },
+      TESTS,
+      {
+        say: html`
+          <p>The importer no longer crashes on an empty path.</p>
+          <ul>
+            <li><code>LoadAsset</code> refuses an empty path and returns <code>ImportError::EmptyPath</code>.</li>
+            <li>The import dialog shows "Pick a file first" under the path field.</li>
+            <li>A new test covers it, and all 14 importer tests pass.</li>
+          </ul>
+          <p>Nobody else calls <code>LoadAsset</code> with an empty path, so nothing else changes.</p>`
+      }
+    ]);
+
+    const LIMIT_CARD = ui.use("card", {
+      title: "Claude's limit is used up until 15:40",
+      text: "Claude goes on by itself then. Or let Codex go on now: it gets your messages, Claude's answers and the list of changed files.",
+      body: ui.use("button-row", { small: true, buttons: [{ label: "Continue with Codex", attrs: html`data-go="codex"` }] })
+    });
+
+    const HANDED_OVER = html`<p>Codex got your 3 messages, Claude's answers and the list of 2 changed files. Command output was left out to save tokens.</p>`;
+
+    const PLAN_TEXT = html`
+      <h3>Plan</h3>
+      <ol>
+        <li>Make <code>LoadAsset</code> refuse an empty path and return an error.</li>
+        <li>Show the error under the path field in the import dialog.</li>
+        <li>Add a test for the empty path, and run the importer tests.</li>
+      </ol>
+      <p>Only <code>Importer.cpp</code>, <code>ImportDialog.cpp</code> and the tests change.</p>`;
+
+    const WORKFLOW_ROW = { work: "Runs Fix a bug", state: "running", stateLabel: "Running", href: "task.html", time: "Fix, Try it yourself, then Diff" };
+    const LEAD_ROW = { work: "Leads the work", state: "running", stateLabel: "Running", href: "task.html?state=lead", time: "Measure, then Speed up" };
+
+    /** What a chat shows, by page state. */
+    const LOGS = {
+      "": FIX.concat([
+        { command: "Scripts/RunTests.bat Importer", state: "running", stateLabel: "Running", time: "12 s" },
+        { now: "Working", time: "1 min 12 s" }
+      ]),
+      answered: ANSWER,
+      command: FIX.concat([{ command: "Scripts/RunTests.bat Importer", state: "needs-you", stateLabel: "Waits for your answer" }]),
+      questions: QUESTION,
+      plan: QUESTION.concat([{ say: PLAN_TEXT }]),
+      background: ANSWER.concat([
+        { sent: "Start the dev server, I want to look at it." },
+        { command: SERVER_COMMAND, state: "running", stateLabel: "Runs in the background", lines: ["ready on http://localhost:5173"] },
+        { say: html`<p>The dev server runs on <code>http://localhost:5173</code>. It keeps running until you stop it.</p>` }
+      ]),
+      limit: FIX.concat([{ html: LIMIT_CARD }]),
+      codex: FIX.concat([
+        { mark: "Codex goes on from here", body: HANDED_OVER },
+        { say: html`<p>I'll check the two changed files first, then run the tests.</p>` },
+        { work: "Reading Importer.cpp", state: "running", stateLabel: "Running" },
+        { now: "Working", time: "6 s" }
+      ]),
+      long: [{ mark: "Claude summarized the conversation to free space" }].concat(ANSWER),
+      offer: QUESTION.concat([{ say: html`<p>I'll run Fix a bug: it fixes the importer, you try it in the game, then you check the diff.</p>` }, WORKFLOW_ROW]),
+      lead: [
+        { sent: "The importer is slow on big levels. Find out why and make it faster." },
+        { say: html`<p>I have to measure first, and what comes next depends on what I find. So I'll lead it and pick each step as we go.</p>` },
+        LEAD_ROW
+      ]
+    };
+
+    // --- what the AI waits for, in the place of the message box ---
+
+    const DENY = { label: "No, and tell Claude what to do instead", write: "What should Claude do instead?" };
+
+    const QUESTIONS = {
+      command: {
+        questions: [{
+          title: "Claude wants to run a command",
+          text: "Run the importer tests to check the fix",
+          body: ui.use("command", { text: "Scripts/RunTests.bat Importer" }),
+          options: [{ label: "Yes" }, { label: "Yes, and don't ask again for Scripts/RunTests.bat in MyGame" }, DENY]
+        }]
+      },
+      questions: {
+        questions: [
+          {
+            title: "Where should the error show?",
+            options: [
+              { label: "Under the path field", detail: "Next to what has to change" },
+              { label: "In a popup", detail: "Can't be missed, but has to be closed" },
+              { label: "Something else", write: "Say it in your words" }
+            ]
+          },
+          {
+            title: "What else should I check?",
+            options: [
+              { label: "The path exists", many: true },
+              { label: "The file type is right", many: true },
+              { label: "The file isn't too large", many: true }
+            ]
+          }
+        ]
+      },
+      plan: {
+        questions: [{
+          title: "Start with this plan?",
+          options: [
+            { label: "Yes, and accept edits", detail: "Edits files without asking, asks before commands" },
+            { label: "Yes, and ask before each edit" },
+            { label: "No, keep planning", write: "What should change in the plan?" }
+          ]
+        }]
+      }
+    };
+
+    /** After an answer the chat goes on in this state. */
+    const AFTER_ANSWER = { command: "answered", questions: "", plan: "" };
+
+    // --- the message box ---
+
+    const COMMANDS = [
+      { name: "/compact", detail: "Summarize the conversation to free space", current: true },
+      { name: "/code-review", detail: "Review the changes for bugs" },
+      { name: "/context", detail: "Show what fills the context" },
+      { name: "/commit", detail: "Write a commit message and commit", from: "MyGame" },
+      { name: "/brainstorming", detail: "Think an idea through before building it", from: "superpowers" }
+    ];
+
+    const FILES = [
+      { name: IMPORTER_FILE, from: "MyGame", current: true },
+      { name: "Source/Import/Importer.h", from: "MyGame" },
+      { name: "Tests/ImporterTests.cpp", from: "MyGame" },
+      { name: "scripts/import_assets.py", from: "BuildTools" }
+    ];
+
+    const TYPED = {
+      commands: { text: "/", suggestions: { items: COMMANDS } },
+      files: { text: "Look at @impo", suggestions: { items: FILES } }
+    };
+
+    const WORKING_STATES = ["", "codex", "offer", "lead"];
+
+    function messageBox(stateId) {
+      const isCodex = stateId === "codex";
+
+      return ui.use("start-box", Object.assign({
+        chat: true,
+        rows: 1,
+        label: "Message",
+        placeholder: isCodex ? "Reply to Codex" : "Reply to Claude",
+        stop: WORKING_STATES.includes(stateId),
+        choices: [
+          mock.chat.projectChoice(PROJECTS),
+          mock.chat.modelChoice(isCodex ? "Codex" : "Opus"),
+          mock.chat.effortChoice,
+          mock.chat.modeChoice(stateId === "plan" ? "Plan" : "Ask first")
+        ],
+        hint: "/ for commands, @ for files",
+        facts: isCodex ? "4% of context used" : "38% of context used",
+        factsTip: isCodex ? "11k of 272k tokens" : "76k of 200k tokens. Claude's limit: 61% used, resets at 15:40"
+      }, TYPED[stateId]));
     }
 
-    /** The box to talk, by page state. While Claude works, a message is a question it answers without stopping. */
-    function composerOf(stateId) {
-      const send = { label: "Send", icon: "paper-plane", look: "primary" };
-      if (stateId === "answered") {
-        return { note: "Ask more, or ask for a change: Claude starts the workflow that fits.", placeholder: "Reply to Claude", buttons: [send] };
-      }
-      if (stateId === "lead") {
-        return { note: "Claude leads the work. Your message can change the plan.", placeholder: "Reply to Claude", buttons: [send] };
-      }
-      if (stateId === "offer") {
-        return { note: "Fix a bug runs. Your message can change it.", placeholder: "Reply to Claude", buttons: [send] };
-      }
-      const stop = { label: "Stop", icon: "stop", tip: "Stop Claude to tell it something" };
+    const TODO = {
+      now: "Run the importer tests", done: 2, count: 3,
+      items: [
+        { text: "Refuse an empty path in the importer", state: "done" },
+        { text: "Show the error in the dialog", state: "done" },
+        { text: "Run the importer tests", state: "running" }
+      ]
+    };
 
-      return { note: "Claude keeps reading while you ask.", placeholder: "Ask about the work", buttons: [stop, Object.assign(send, { label: "Ask" })] };
+    function bottom(stateId) {
+      if (QUESTIONS[stateId]) {
+        return ui.use("ask", QUESTIONS[stateId]);
+      }
+      const workBar = {
+        todo: stateId === "" ? TODO : null,
+        running: stateId === "background" ? [{ text: SERVER_COMMAND, time: "12 min" }] : []
+      };
+
+      return html`${ui.use("work-bar", workBar)}${messageBox(stateId)}`;
     }
+
+    // --- the page ---
+
+    let shownState = "";
 
     function chatPage(stateId) {
-      const title = stateId === "lead" ? LEAD_TITLE : TASK_TITLE;
-      const openTask = Object.assign({ title: title }, OPEN_TASK[stateId] || OPEN_TASK[""]);
-      const header = ui.use("page-header", {
-        eyebrow: "Auto",
-        title: "Chat",
-        meta: [
-          { icon: "robot", text: "Claude · balanced", tip: "The chat's AI and level" },
-          { icon: "eye", text: "Reads only", tip: "Changes go through a workflow the chat starts" }
-        ],
-        divider: true
-      });
+      shownState = stateId;
+      const title = stateId === "lead" ? "Speed up the importer" : TITLE;
+      const openChat = Object.assign({ title: title, state: "running", stateLabel: "Running", tags: PROJECTS }, LIST_ROWS[stateId]);
+      const close = ui.use("button", { label: "Close", icon: "check", small: true, look: "ghost", tip: "Move the chat to Closed" });
+      const isAiActive = openChat.state === "running" || QUESTIONS[stateId] !== undefined;
 
       return ui.use("app-frame", {
         topbar: {
-          projects: mock.projects,
-          crumbs: [{ label: title, menu: mock.openTaskMenu(openTask), tip: "Switch task" }],
-          actions: [mock.taskMenu(false)]
+          crumbs: [{ label: title, menu: mock.chat.switchMenu(openChat), tip: "Switch task" }],
+          actions: [isAiActive ? "" : close, mock.taskMenu(true)]
         },
-        sidebar: ui.use("task-list", { groups: mock.taskGroupsWithOpen(openTask) }),
-        main: html`
-          ${ui.use("column", {
-            body: html`${header}${ui.use("activity", { items: logOf(stateId) })}`,
-            bottom: ui.use("composer", composerOf(stateId))
-          })}`,
+        sidebar: ui.use("task-list", { groups: mock.chat.groupsWithOpen(openChat) }),
+        main: ui.use("column", {
+          body: ui.use("activity", { items: LOGS[stateId] || LOGS[""] }),
+          bottom: bottom(stateId),
+          jump: true
+        }),
         strip: { tools: mock.tools }
       });
     }
@@ -202,15 +381,37 @@
     ui.page(chatPage);
 
     // The conversation opens at its newest end.
-    function scrollToEnd() {
+    function onDraw() {
       const log = document.querySelector("[data-log]");
       if (log) {
         log.scrollTop = log.scrollHeight;
       }
+      const input = document.querySelector(".start-box-input");
+      if (input) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
     }
 
-    new MutationObserver(scrollToEnd).observe(document.getElementById("app"), { childList: true });
-    scrollToEnd();
+    new MutationObserver(onDraw).observe(document.getElementById("app"), { childList: true });
+    onDraw();
+
+    // --- the mock's clicks ---
+
+    document.addEventListener("ask-answered", function () {
+      ui.redraw(AFTER_ANSWER[shownState]);
+    });
+
+    document.addEventListener("click", function (event) {
+      const go = event.target.closest("[data-go]");
+      if (go) {
+        ui.redraw(go.dataset.go);
+      } else if (event.target.closest("[data-stop]")) {
+        ui.redraw("answered");
+      } else if (event.target.closest("[data-send]")) {
+        ui.redraw("");
+      }
+    });
   </script>
 </body>
 </html>

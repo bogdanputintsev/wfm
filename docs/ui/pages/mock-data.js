@@ -202,9 +202,8 @@
     if (!event.target.closest(".menu-item[data-value='Delete the task']")) {
       return;
     }
-    // The first menu in the crumbs is the project switcher, the second one is the task.
-    const taskCrumb = document.querySelectorAll(".topbar-crumbs > .dropdown")[1];
-    const title = taskCrumb.querySelector(".button-label").textContent;
+    const taskCrumb = document.querySelector(".topbar-crumbs [data-tip='Switch task'] .button-label");
+    const title = taskCrumb.textContent;
     ui.showDialog({
       title: "Delete " + title + "?",
       text: "The task and everything it made are deleted. This can't be undone.",

@@ -27,6 +27,7 @@
   let coverKind = null;
   let usualTitle = "";
   let tellWorker = function () {};
+  let tellChat = function () {};
 
   function isLooking() {
     return document.visibilityState === "visible" && document.hasFocus();
@@ -85,6 +86,15 @@
     });
   }
 
+  /** Redraws the live parts that changed. parts: their new data by name. */
+  function drawLiveParts(parts) {
+    Object.keys(parts).forEach(function (name) {
+      if (liveParts.has(name)) {
+        drawPart(liveParts.get(name), parts[name]);
+      }
+    });
+  }
+
   /** Asks for the page's live parts as they are now, and redraws those that changed. */
   async function refreshLiveParts() {
     if (!liveParts.size || hasStopped) {
@@ -103,11 +113,7 @@
 
         return;
       }
-      Object.keys(answer.parts).forEach(function (name) {
-        if (liveParts.has(name)) {
-          drawPart(liveParts.get(name), answer.parts[name]);
-        }
-      });
+      drawLiveParts(answer.parts);
     } catch (error) {
       console.error(error);
       const willRefreshOnReturn = cover !== null;
@@ -162,6 +168,7 @@
     }
     hideCover();
     refreshLiveParts();
+    tellChat(null);
   }
 
   function showNotices(notices) {
@@ -192,8 +199,10 @@
   function onMessage(message) {
     if (message.kind === "connected") {
       onConnected(message);
-    } else if (message.kind === "tasks") {
+    } else if (message.kind === "tasks" || message.kind === "health") {
       refreshLiveParts();
+    } else if (message.kind === "chat") {
+      tellChat(message.task);
     } else if (message.kind === "lost" && !hasStopped) {
       if (message.lostForMs >= NOT_RUNNING_AFTER_MS) {
         showCover("notRunning", texts.notRunningPage, true);
@@ -267,7 +276,14 @@
     document.addEventListener("keyup", drawWaiting);
   }
 
+  /** listener gets the id of a task whose chat changed, null when any chat may have. */
+  function onChatChanged(listener) {
+    tellChat = listener;
+  }
+
   Object.assign(window.wfm, {
+    drawLiveParts: drawLiveParts,
+    onChatChanged: onChatChanged,
     addLivePart: addLivePart,
     refreshLiveParts: refreshLiveParts,
     startLive: startLive

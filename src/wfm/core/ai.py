@@ -8,15 +8,18 @@ An event is a dict with "kind" and these fields:
     text           text: a finished message of the AI
     textPart       text: a piece of a message while it is written
     thinking       text
-    toolStarted    id, name, title (one line: the command or the file), subagent
-    toolEnded      id, output, failed
+    toolStarted    id, name, action (what kind of work), title (one line: the command or the file), subagent,
+                   changes [{path, diff}] of an edit, agent (the kind of helper the AI starts)
+    toolEnded      id, output, failed, exitCode, changes (what an edit really changed)
     asks           question (a Question)
     questionGone   id: the AI doesn't wait for this answer any more
-    todo           items [{text, state}]
-    subagentStarted, subagentEnded   id, title
+    todo           items [{id, text, state (todo, running or done)}]
+    subagentStarted, subagentEnded   id, title, tool (the id of the tool call that started it)
+    background     items [{id, title, tool}]: every command that runs on by itself now; tool: the id of the tool call
+                   that still counts as running with it, if any
     mode           mode
     compacted, cleared
-    usage          input, output, cost, context
+    usage          input, output, cost, used (tokens in the conversation now), context (how many fit)
     refused        title, text: the AI or wfm refused an action without asking the user
     note           text: anything the user may want to know, also a message wfm doesn't understand
     turnStarted
@@ -57,6 +60,14 @@ PERMISSION = "permission"
 QUESTIONS = "questions"
 PLAN = "plan"
 
+READ = "read"
+SEARCH = "search"
+EDIT = "edit"
+RUN = "run"
+DELEGATE = "delegate"
+OTHER = "other"
+"""What a tool does, whatever the AI calls it."""
+
 ALLOW = "allow"
 ALLOW_ALWAYS = "always"
 ALLOW_FOR_SESSION = "session"
@@ -66,7 +77,8 @@ DENY = "deny"
 @dataclass(frozen=True)
 class ChatOptions:
     """How a chat starts. model and effort: None is the AI's own default. conversation: the one to go on with.
-    extra_rules: the rules files of the extra folders, for an AI that doesn't read them itself."""
+    extra_rules: the rules files of the extra folders, for an AI that doesn't read them itself.
+    todo: the AI's to-do list so far, for an AI that only says what changes in it."""
 
     folder: Path
     extra_folders: tuple[Path, ...] = ()
@@ -76,6 +88,7 @@ class ChatOptions:
     permissions: str = FOLLOW_AI
     mode: str = NORMAL_MODE
     conversation: str | None = None
+    todo: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,7 +113,8 @@ class AskedQuestion:
 class Question:
     """What the AI waits for. kind: a permission, its own questions, or a plan to approve.
     title: the tool; detail: the exact command, the change or the plan; why: the AI's own words.
-    can_say_why: a Deny can tell the AI what to do instead."""
+    can_say_why: a Deny can tell the AI what to do instead. tool: the id of the tool call it is about.
+    changes: the edit it is about, [{path, diff}]; detail then holds only what the edit doesn't show."""
 
     id: str
     kind: str
@@ -110,6 +124,8 @@ class Question:
     choices: tuple[Choice, ...] = ()
     questions: tuple[AskedQuestion, ...] = ()
     can_say_why: bool = False
+    tool: str | None = None
+    changes: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -188,8 +204,11 @@ class Adapter(Protocol):
 
     def answer(self, question_id: str, answer: Answer) -> list[dict]: ...
 
-    def interrupt(self) -> list[dict]:
-        """Like Esc: the turn ends and the AI listens."""
+    def interrupt(self) -> list[dict] | None:
+        """Like Esc: the turn ends and the AI listens. None when no turn runs."""
+
+    def stop_background(self, item_id: str) -> list[dict]:
+        """Ends a command that runs on by itself, or a subagent."""
 
     def set_mode(self, mode: str) -> list[dict]: ...
 

@@ -1,0 +1,94 @@
+/* A lower part of the page than the box: the same width less its corners, and it ends at the box's top edge. */
+.work-bar {
+  margin: 0 var(--space-4);
+  border: 1px solid var(--panel-border);
+  border-bottom: none;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.work-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 2px var(--space-3);
+  color: var(--text-muted);
+  list-style: none;
+}
+
+.work-bar > * + * {
+  border-top: 1px solid var(--panel-border);
+}
+
+summary.work-bar-row {
+  cursor: pointer;
+}
+
+summary.work-bar-row:hover {
+  color: var(--text);
+}
+
+.work-bar-row::-webkit-details-marker {
+  display: none;
+}
+
+.work-bar-icon {
+  width: 16px;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.work-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-bar-time {
+  flex: none;
+}
+
+/* The row opens upwards, so the arrow points up while it is closed. */
+.work-bar-chevron {
+  font-size: 10px;
+  transform: rotate(180deg);
+  transition: transform var(--motion-normal) ease;
+}
+
+.work-bar-todo[open] .work-bar-chevron {
+  transform: none;
+}
+
+.work-bar-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  list-style: none;
+}
+
+.work-bar-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.work-bar-item.is-done,
+.work-bar-item.is-todo {
+  color: var(--text-muted);
+}
+
+.work-bar-empty {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 4px;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+}

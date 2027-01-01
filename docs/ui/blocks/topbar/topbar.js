@@ -1,6 +1,7 @@
 /*
  * The bar on top of every page.
- *   projects  the project switcher's rows: [{ name, path, current, waits, missing }]
+ *   projects  none on Home and in a chat: a chat picks its projects itself. The project switcher of the older pages;
+ *             its rows: [{ name, path, current, waits, missing }]
  *             current: the open project, with a button to its settings; waits: a task there needs the user;
  *             missing: its folder is gone, greyed, with a button to remove it from the list
  *   crumbs    where the page is, after the project: [{ label, href, menu, tip, number, note }]; the last one is the open page and has no link.
@@ -67,12 +68,12 @@
     const current = projects.find(function (project) {
       return project.current;
     }) || { name: "" };
-    const switcher = ui.use("dropdown", {
+    const switcher = !projects.length ? "" : ui.use("dropdown", {
       button: { label: current.name, look: "ghost", tip: "Switch project" },
       items: projectItems(projects),
       width: 320
     });
-    const crumbs = (data.crumbs || []).map(function (crumb) {
+    const crumbs = (data.crumbs || []).map(function (crumb, index) {
       const number = crumb.number ? html`<span class="topbar-number">${crumb.number}</span>` : "";
       const note = crumb.note ? html`<span class="topbar-note">· ${crumb.note}</span>` : "";
 
@@ -82,7 +83,9 @@
 
       const label = crumb.dot ? html`<span class="topbar-crumb-marked">${crumbLabel(crumb)}${dot}</span>` : crumbLabel(crumb);
 
-      return html`<span class="topbar-separator" aria-hidden="true"></span>${number}${label}${note}`;
+      const separator = switcher || index > 0 ? html`<span class="topbar-separator" aria-hidden="true"></span>` : "";
+
+      return html`${separator}${number}${label}${note}`;
     });
     const sidebarToggle = data.noSidebar
       ? ""

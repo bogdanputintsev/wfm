@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 KEPT_EVENTS = 200
 TASKS_CHANGED = "tasks"
+CHAT_CHANGED = "chat"
+HEALTH_CHANGED = "health"
 APP_STOPPED = "stopped"
 
 ASKS = "asks"
@@ -28,9 +30,12 @@ class Notice:
 
 @dataclass(frozen=True)
 class Event:
+    """task_id: whose chat changed."""
+
     number: int
     kind: str
     notice: Notice | None = None
+    task_id: str | None = None
 
 
 class Events:
@@ -50,10 +55,14 @@ class Events:
         with self._changed:
             return self._is_closed
 
-    def publish(self, kind: str, notice: Notice | None = None) -> None:
+    def publish(self, kind: str, notice: Notice | None = None, task_id: str | None = None) -> None:
+        """A chat changes many times a second, so only its last change is kept: the others would push out the notices."""
         with self._changed:
+            if kind == CHAT_CHANGED:
+                kept = [event for event in self._events if (event.kind, event.task_id) != (kind, task_id)]
+                self._events = deque(kept, maxlen=KEPT_EVENTS)
             self._last_number += 1
-            self._events.append(Event(self._last_number, kind, notice))
+            self._events.append(Event(self._last_number, kind, notice, task_id))
             self._changed.notify_all()
 
     def after(self, number: int, wait_seconds: float) -> list[Event]:

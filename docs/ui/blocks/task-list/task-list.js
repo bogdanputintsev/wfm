@@ -3,6 +3,7 @@
  *   groups  [{ title, items: [{ title, detail, state, icon, href, current }], more, clearCount }]
  *           state: a blocks/status state; icon instead of a state (a merge request);
  *           more: a link under the group, for example "Show all 24";
+ *           tags: the names of its projects;
  *           current: the task open on this page;
  *           clearCount: the group's tasks can be deleted (Done): Clear all in its heading deletes all of them
  *           (this many, shown or not), and each row has a remove button under the mouse. Both ask first.
@@ -25,6 +26,9 @@
           <span class="task-list-text">
             <span class="task-list-title" data-tip-if-cut>${item.title}</span>
             ${item.detail ? html`<span class="task-list-detail" data-tip-if-cut>${item.detail}</span>` : ""}
+            ${item.tags ? html`<span class="task-list-tags">${item.tags.map(function (tag) {
+              return ui.use("tag", { label: tag, name: true });
+            })}</span>` : ""}
           </span>
         </a>
         ${canRemove ? ui.use("button", { label: "Delete the task", icon: "xmark", iconOnly: true, small: true, look: "ghost", attrs: html`data-task-remove` }) : ""}

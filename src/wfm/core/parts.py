@@ -24,11 +24,16 @@ SWITCH = "wfm.blocks.switch"
 NOTIFICATION_PERMISSION = "wfm.blocks.notification-permission"
 NOTICE = "wfm.blocks.notice"
 FIELD = "wfm.blocks.field"
-QUESTION_LIST = "wfm.blocks.question-list"
+ACTIVITY = "wfm.blocks.activity"
+CODE_VIEW = "wfm.blocks.code-view"
+PROSE = "wfm.blocks.prose"
+ASK = "wfm.blocks.ask"
+WORK_BAR = "wfm.blocks.work-bar"
+START_CHOICES = "wfm.blocks.start-choices"
 DIALOG = "wfm.shells.default.dialog"
 
 BUTTON_LOOKS = ("primary", "secondary", "ghost", "danger")
-STATUS_STATES = ("needs-you", "running", "current", "done", "read", "stopped", "failed", "todo", "info")
+STATUS_STATES = ("needs-you", "running", "current", "done", "passed", "read", "stopped", "failed", "todo", "info")
 DEFAULT_MENU_WIDTH_PX = 300
 CONFIRM_HOOK = "confirm"
 CLOSE_HOOK = "close"
@@ -98,10 +103,11 @@ def menu_item(
     href: str | None = None,
     action: str | None = None,
     send: dict | None = None,
+    confirm: dict | None = None,
 ) -> dict:
     """One row of a drop-down. value: what the button shows once this row is picked (default: the label).
     pick: what a drop-down with a name sends for this row.
-    action: sent to the server when the row is picked, with the send values."""
+    action: sent to the server when the row is picked, with the send values; confirm: a dialog part asked first."""
     return {
         "label": label,
         "value": value or label,
@@ -115,6 +121,7 @@ def menu_item(
         "href": href,
         "action": action,
         "send": send,
+        "confirm": confirm,
     }
 
 
@@ -124,13 +131,15 @@ def dropdown(
     choose: bool = False,
     width: int = DEFAULT_MENU_WIDTH_PX,
     name: str | None = None,
+    end: bool = False,
 ) -> dict:
     """A button that opens a menu under it. choose: a pick becomes the current row and shows on the button.
+    end: the menu is aligned to the button's right edge.
     name: the field an action around it sends, with the current row's pick."""
     opener = dict(button_part, menu=True, menuPopup="menu", menuExpanded="false", hook=DROPDOWN_BUTTON_HOOK)
 
     return {"template": DROPDOWN, "button": opener, "items": items, "choose": choose, "width": width,
-            "name": name, "picked": next((item["pick"] for item in items if item["current"]), "")}
+            "end": end, "name": name, "picked": next((item["pick"] for item in items if item["current"]), "")}
 
 
 def status(state: str, label: str) -> dict:
@@ -153,24 +162,63 @@ def task_list(groups: list[dict], empty: str) -> dict:
     return {"template": TASK_LIST, "groups": shown_groups, "isEmpty": not shown_groups, "empty": empty}
 
 
-def start_box(placeholder: str, label: str, choices: list[dict], efforts: list[dict], start: dict,
-              project_ais: dict[str, str]) -> dict:
-    """Where a task starts: the user's words, the choices (drop-down parts) and the Start button.
-    efforts: a drop-down per AI and model, [{ai, part}]; only the picked one's shows. project_ais: what a project
-    starts with, until the user picks an AI."""
-    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "efforts": efforts,
-            "start": start, "projectAis": project_ais}
+def start_box(placeholder: str, label: str, choices: dict | None, start: dict) -> dict:
+    """Where a task starts: the user's words, the choices (a start_choices part) and the Start button. Enter starts."""
+    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": choices, "start": start,
+            "chat": None, "rows": "3"}
+
+
+def chat_box(placeholder: str, label: str, tags: list[dict], send: dict, stop: dict, hint: str, facts: dict) -> dict:
+    """The message box of a chat. send: {action, data}, sent with what the user wrote as "text". stop and facts are
+    live parts: Stop is there while the AI works, and Send takes its place once something is typed."""
+    send_button = button(text("chat.send"), icon="arrow-up", icon_only=True, tip=text("chat.sendTip"), hook="send")
+
+    return {"template": START_BOX, "placeholder": placeholder, "label": label, "choices": tags, "start": None, "rows": "1",
+            "chat": {"send": send_button, "stop": stop, "hint": hint, "facts": facts},
+            "sendAction": send["action"], "sendData": send["data"]}
+
+
+def start_choices(choices: list[dict], efforts: list[dict], project_ais: dict[str, str]) -> dict:
+    """The drop-downs of a new task. efforts: one per AI and model, [{ai, part}]; only the picked one's shows.
+    project_ais: what a project starts with, until the user picks an AI."""
+    return {"template": START_CHOICES, "choices": choices, "efforts": efforts, "projectAis": project_ais}
+
+
+def prose(nodes: list) -> dict:
+    """What the AI wrote, from `markdown.nodes`."""
+    return {"template": PROSE, "nodes": nodes}
+
+
+def code_view(path: str, lines: list[dict], added: int, removed: int, more: dict | None = None) -> dict:
+    """An edited file: lines [{kind (same, added, removed or gap), number, sign, code}]; more: the button for the rest."""
+    return {"template": CODE_VIEW, "path": path, "lines": lines, "added": f"+{added}" if added else None,
+            "removed": f"−{removed}" if removed else None, "more": more}
+
+
+def activity(kind: str, number: int | None = None, **fields) -> dict:
+    """One entry of a chat. kind: its look; the other fields are those of the template."""
+    return {"template": ACTIVITY, "kind": kind, "number": number, **fields}
+
+
+def work_bar(todo: dict | None, running: list[dict]) -> dict | None:
+    """What stays in sight over the message box: the AI's to-do list {now, count, items [{text, state, status}]}, and
+    the commands it left running [{text, since, status, stop}]."""
+    if not todo and not running:
+        return None
+
+    return {"template": WORK_BAR, "todo": todo, "running": running}
+
+
+def ask(questions: list[dict], action: str, send: dict) -> dict:
+    """What the AI waits for, in the place of the message box, one question at a time; the answer to the last one sends
+    the action. A question: {title, text, body, options, count, back, next}. An option: {label, detail, mark, many,
+    value, write}; write: a field for the user's own words that opens under it, {field, button, isOpen}."""
+    return {"template": ASK, "questions": questions, "action": action, "send": send}
 
 
 def field(name: str, label: str, placeholder: str = "") -> dict:
     """A few lines to write in, sent with the action of a button around it."""
     return {"template": FIELD, "name": name, "label": label, "placeholder": placeholder}
-
-
-def question_list(questions: list[dict]) -> dict:
-    """The AI's questions: [{text, options, own}]. options: [{type, name, value, detail}], radio buttons or check
-    boxes; own: a field part for the user's own words."""
-    return {"template": QUESTION_LIST, "questions": questions}
 
 
 def page_header(title: str, eyebrow: str | None = None, text: str | None = None, meta: list[dict] | None = None) -> dict:

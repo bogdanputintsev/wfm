@@ -266,15 +266,37 @@
     mountAll(mounts);
   }
 
-  /** Adds a part after the last child of a container; returns its first element. */
-  function append(container, part) {
+  /** Draws a part and lets place put it on the page; returns its first element. */
+  function drawInto(part, place) {
     const mounts = [];
     const content = drawParts(part, mounts);
     const first = content.firstElementChild;
-    container.append(content);
+    place(content);
     mountAll(mounts);
 
     return first;
+  }
+
+  /** Adds a part after the last child of a container; returns its first element. */
+  function append(container, part) {
+    return drawInto(part, function (content) {
+      container.append(content);
+    });
+  }
+
+  /** Adds a part before the first child of a container; returns its first element. */
+  function prepend(container, part) {
+    return drawInto(part, function (content) {
+      container.prepend(content);
+    });
+  }
+
+  /** Draws a part in the place of an element; returns its first element. */
+  function replace(element, part) {
+    return drawInto(part, function (content) {
+      removeAll(element);
+      element.replaceWith(content);
+    });
   }
 
   /** Copies the text and shows on the button whether it worked. tips: { copiedTip, copyFailedTip }. */
@@ -416,6 +438,11 @@
     return Object.assign(values, data.send || {});
   }
 
+  function showError(error) {
+    console.error(error);
+    showDialog(Object.assign({}, pageTexts.errorDialog, { text: error.message }));
+  }
+
   document.addEventListener("click", async function (event) {
     const button = event.target.closest("[data-action]");
     if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") {
@@ -430,8 +457,7 @@
         isLeaving = Boolean(answer.go || answer.reload);
       }
     } catch (error) {
-      console.error(error);
-      showDialog(Object.assign({}, pageTexts.errorDialog, { text: error.message }));
+      showError(error);
     } finally {
       button.disabled = isLeaving;
     }
@@ -517,6 +543,10 @@
     sendAction: sendAction,
     post: post,
     render: render,
+    append: append,
+    prepend: prepend,
+    replace: replace,
+    showError: showError,
     copyText: copyText,
     closeDialog: function () {
       closeDialog(false);

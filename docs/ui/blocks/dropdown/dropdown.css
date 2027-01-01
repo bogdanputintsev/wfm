@@ -23,6 +23,11 @@
   left: auto;
 }
 
+.dropdown.is-up .menu {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+
 .dropdown.is-open .menu {
   display: block;
   animation: menu-in var(--motion-fast) ease-out;

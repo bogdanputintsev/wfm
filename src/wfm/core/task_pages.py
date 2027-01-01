@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Callable
 
 from wfm import __version__
 from wfm.core import ai, parts, paths, shell, tasks, urls
-from wfm.core.ai import Answer, AskedQuestion, Choice, Question
+from wfm.core.ai import Answer, Question
 from wfm.core.api import ApiError, text_value
+from wfm.core.chat_page import OWN_WORDS_FIELD, PICKED_FIELD, STOP_ACTION, chat_changes, chat_part, chat_parts
 from wfm.core.connectors import AI_NAMES
 from wfm.core.health import AI_LOGIN_COMMANDS
 from wfm.core.tasks import Task
@@ -21,28 +22,24 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-TASK_PAGE = "wfm.shells.default.task"
 TASK_CRUMB = "wfm.shells.default.task-crumb"
 REQUEST = "wfm.shells.default.request"
-ANSWER_ACTION = "wfm.task.answer"
 CONTINUE_ACTION = "wfm.task.continue"
-STOP_ACTION = "wfm.task.stop"
 CLOSE_ACTION = "wfm.task.close"
 DELETE_ACTION = "wfm.task.delete"
 DELETE_CLOSED_ACTION = "wfm.task.deleteClosed"
 SIDE_LIST_PART = "tasks"
 CLOSED_PART = "closed"
-TASK_PART = "task"
+ACTIONS_PART = "taskActions"
 CRUMB_PART = "taskCrumb"
 SHOWN_CLOSED_TASKS = 10
-FOLLOW_HOOK = "follow"
-PICKED_FIELD = "picked-{}"
-OWN_WORDS_FIELD = "own-{}"
+TASK_MENU_WIDTH_PX = 240
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 
 MARK_OF_STATE = {tasks.RUNNING: "running", tasks.ASKS: "needs-you", tasks.ANSWERED: "needs-you",
                  tasks.FAILED: "failed", tasks.STOPPED: "stopped", tasks.INTERRUPTED: "stopped",
                  tasks.PAUSED: "stopped"}
+PROBLEM_STATES = (tasks.FAILED, tasks.PAUSED, tasks.INTERRUPTED)
 MARK_OF_GROUP = {tasks.OPEN_GROUP: "info", tasks.CLOSED_GROUP: "done"}
 
 
@@ -62,12 +59,14 @@ def _project_tags(app: App, task: Task) -> list[dict]:
     ]
 
 
-def _delete_button(task: Task, icon_only: bool) -> dict:
-    confirm = parts.confirm_dialog(text("task.deleteQuestion", task=task.title), text("task.deleteWarning"),
-                                   text("task.delete"))
+def _delete_dialog(task: Task) -> dict:
+    return parts.confirm_dialog(text("task.deleteQuestion", task=task.title), text("task.deleteWarning"),
+                                text("task.delete"))
 
-    return parts.button(text("task.delete"), icon="trash", icon_only=icon_only, small=True, look="ghost",
-                        action=DELETE_ACTION, send={"task": task.id}, confirm=confirm)
+
+def _delete_button(task: Task) -> dict:
+    return parts.button(text("task.delete"), icon="trash", icon_only=True, small=True, look="ghost",
+                        action=DELETE_ACTION, send={"task": task.id}, confirm=_delete_dialog(task))
 
 
 def _task_button(task: Task, key: str, icon: str, action: str, icon_only: bool = False, look: str = "ghost") -> dict:
@@ -81,9 +80,9 @@ def _row_buttons(task: Task) -> list[dict]:
         return [_task_button(task, "task.stop", "stop", STOP_ACTION, icon_only=True)]
     if task.group == tasks.OPEN_GROUP:
         return [_task_button(task, "task.close", "check", CLOSE_ACTION, icon_only=True),
-                _delete_button(task, icon_only=True)]
+                _delete_button(task)]
     if task.group == tasks.CLOSED_GROUP:
-        return [_delete_button(task, icon_only=True)]
+        return [_delete_button(task)]
 
     return []
 
@@ -168,12 +167,15 @@ def _why_it_waits(task: Task) -> str:
     return step.text or text(f"task.request.{task.state}")
 
 
-def _problem(task: Task) -> dict:
-    """An error, a pause, or work that was stopped."""
+def _problem(task: Task) -> dict | None:
+    """An error, a pause, or work that was interrupted, with the button that goes on."""
+    if task.is_closed or task.state not in PROBLEM_STATES:
+        return None
     key, icon = _continue_label(task)
     details = _details(task)
 
     return {
+        "template": REQUEST,
         "title": text(f"task.state.{task.state}"),
         "text": _why_it_waits(task),
         "body": parts.command(AI_LOGIN_COMMANDS[task.choice.ai]) if task.step.reason == ai.LOGIN else None,
@@ -187,82 +189,6 @@ def _problem(task: Task) -> dict:
     }
 
 
-def _answer_button(task: Task, question: Question, label: str, choice: str, look: str = "secondary") -> dict:
-    return parts.button(label, small=True, look=look, action=ANSWER_ACTION,
-                        send={"task": task.id, "question": question.id, "choice": choice})
-
-
-def _choice_label(question: Question, choice: Choice) -> str:
-    if choice.subject:
-        return text("task.ask.always", subject=choice.subject)
-
-    return text(f"task.ask.{question.kind}.{choice.id}")
-
-
-def _choice_buttons(task: Task, question: Question) -> list[dict]:
-    """A button per choice. Deny opens a field for the reason when the AI takes one."""
-    buttons = []
-    for choice in question.choices:
-        label = _choice_label(question, choice)
-        if choice.id == ai.DENY and question.can_say_why:
-            buttons.append(parts.button(label, small=True, look="ghost", hook=FOLLOW_HOOK))
-        else:
-            look = {ai.ALLOW: "primary", ai.DENY: "ghost"}.get(choice.id, "secondary")
-            buttons.append(_answer_button(task, question, label, choice.id, look))
-
-    return buttons
-
-
-def _asked_question(number: int, asked: AskedQuestion) -> dict:
-    options = [
-        {"type": "checkbox" if asked.many else "radio", "name": PICKED_FIELD.format(number), "value": label, "detail": detail}
-        for label, detail in asked.options
-    ]
-    own_label = text("task.ask.ownWords") if options else text("task.ask.yourAnswer")
-
-    return {"text": asked.text, "options": options,
-            "own": parts.field(OWN_WORDS_FIELD.format(number), own_label)}
-
-
-def _waiting_question(task: Task, question: Question) -> dict:
-    """What the AI waits for: a permission, its own questions or a plan."""
-    ai_name = AI_NAMES[task.choice.ai]
-    title = text(f"task.ask.{question.kind}", ai=ai_name, tool=question.title)
-    if question.kind == ai.QUESTIONS:
-        body = parts.question_list([_asked_question(number, asked) for number, asked in enumerate(question.questions)])
-        send = _answer_button(task, question, text("task.ask.send"), ai.ALLOW, "primary")
-        return {"title": title, "body": body, "buttons": parts.button_row([send])}
-
-    follow = None
-    if question.can_say_why:
-        deny_label = text(f"task.ask.{question.kind}.{ai.DENY}")
-        follow = {"field": parts.field("why", text("task.ask.instead", ai=ai_name)),
-                  "button": _answer_button(task, question, deny_label, ai.DENY, "primary")}
-    is_plan = question.kind == ai.PLAN
-
-    return {
-        "title": title,
-        "text": question.why,
-        "code": None if is_plan else question.detail,
-        "prose": question.detail if is_plan else None,
-        "buttons": parts.button_row(_choice_buttons(task, question)),
-        "follow": follow,
-    }
-
-
-def _request(app: App, task: Task) -> dict | None:
-    """What waits for the user in the task: a question, an error, or work that was stopped."""
-    if task.is_closed or task.state in (tasks.RUNNING, tasks.ANSWERED):
-        return None
-    if task.state != tasks.ASKS:
-        return {"template": REQUEST, **_problem(task)}
-    question = app.tasks.question(task.id)
-    if not question:
-        return None
-
-    return {"template": REQUEST, **_waiting_question(task, question)}
-
-
 def _state_key(task: Task) -> str:
     return "task.group.closed" if task.is_closed else f"task.state.{task.state}"
 
@@ -273,26 +199,21 @@ def _ai_tag(task: Task) -> dict:
     return parts.tag(" · ".join(part for part in (AI_NAMES[choice.ai], choice.model, choice.effort) if part))
 
 
-def _task_body(app: App, task: Task) -> dict:
+def _actions(app: App, task: Task) -> dict:
+    """The chat's buttons in the top bar. Closing ends what the AI left running, so then it asks first."""
     buttons = []
-    if task.is_active:
-        buttons.append(_task_button(task, "task.stop", "stop", STOP_ACTION, look="secondary"))
-    elif not task.is_closed:
-        buttons.append(_task_button(task, "task.close", "check", CLOSE_ACTION, look="secondary"))
-    buttons.append(_delete_button(task, icon_only=False))
-    request = _request(app, task)
+    if not task.is_active and not task.is_closed:
+        confirm = None
+        if app.chats.has_background(task.id):
+            confirm = parts.confirm_dialog(text("task.closeQuestion", task=task.title), text("task.closeWarning"),
+                                           text("task.close"), danger=False)
+        buttons.append(parts.button(text("task.close"), icon="check", small=True, look="ghost", tip=text("task.closeTip"),
+                                    action=CLOSE_ACTION, send={"task": task.id}, confirm=confirm))
+    opener = parts.button(text("task.menu"), icon="ellipsis", icon_only=True)
+    delete = parts.menu_item(text("task.delete"), icon="trash", action=DELETE_ACTION, send={"task": task.id},
+                             confirm=_delete_dialog(task))
 
-    return {
-        "template": TASK_PAGE,
-        "title": task.title,
-        "tags": [*_project_tags(app, task), _ai_tag(task)],
-        "message": task.message if task.message != task.title else None,
-        "answer": task.step.text if task.state == tasks.ANSWERED else None,
-        "status": None if request else _status(task),
-        "state": None if request else text(_state_key(task)),
-        "request": request,
-        "buttons": parts.button_row(buttons),
-    }
+    return parts.button_row([*buttons, parts.dropdown(opener, [delete], width=TASK_MENU_WIDTH_PX, end=True)])
 
 
 def _crumb(app: App, task: Task) -> dict:
@@ -311,7 +232,8 @@ def _crumb(app: App, task: Task) -> dict:
 
 
 def task_parts(app: App, task: Task) -> dict:
-    return {**side_list_part(app, task), TASK_PART: _task_body(app, task), CRUMB_PART: _crumb(app, task)}
+    return {**side_list_part(app, task), CRUMB_PART: _crumb(app, task), ACTIONS_PART: _actions(app, task),
+            **chat_parts(app, task, _problem(task))}
 
 
 def side_list(app: App) -> dict:
@@ -321,7 +243,15 @@ def side_list(app: App) -> dict:
 def task_page(app: App, task: Task) -> dict:
     live_parts = {name: parts.live(name, part) for name, part in task_parts(app, task).items()}
 
-    return shell.frame(live_parts[TASK_PART], live_parts[SIDE_LIST_PART], [shell.part_crumb(live_parts[CRUMB_PART])])
+    chat = chat_part(app, task, live_parts, [*_project_tags(app, task), _ai_tag(task)])
+
+    return shell.frame(chat, live_parts[SIDE_LIST_PART], [shell.part_crumb(live_parts[CRUMB_PART])],
+                       live_parts[ACTIONS_PART])
+
+
+def changes(app: App, data: dict) -> dict:
+    """What changed in an open chat (`chat_page.chat_changes`)."""
+    return chat_changes(app, data, lambda task: {ACTIONS_PART: _actions(app, task), **chat_parts(app, task, _problem(task))})
 
 
 def closed_page(app: App) -> dict:
@@ -375,6 +305,24 @@ def answer_question(app: App, data: dict) -> dict:
     return _change(lambda: app.tasks.answer(task_id, question.id, answer))
 
 
+def say(app: App, data: dict) -> dict:
+    """The user's next message, also while the AI works."""
+    task_id, message = text_value(data, "task"), text_value(data, "text").strip()
+    if not message:
+        raise ApiError(HTTPStatus.BAD_REQUEST, text("chat.textMissing"))
+
+    return _change(lambda: app.tasks.say(task_id, message))
+
+
+def stop_background(app: App, data: dict) -> dict:
+    """Stops a command the AI left running. One that has ended by itself meanwhile is fine too."""
+    task_id, item_id = text_value(data, "task"), text_value(data, "item")
+    if app.tasks.find(task_id) and item_id in [item["id"] for item in app.chats.of(task_id).background]:
+        return _change(lambda: app.tasks.stop_background(task_id, item_id))
+
+    return {}
+
+
 def continue_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
@@ -396,8 +344,18 @@ def close_task(app: App, data: dict) -> dict:
 def delete_task(app: App, data: dict) -> dict:
     task_id = text_value(data, "task")
 
-    return _change(lambda: app.tasks.delete(task_id))
+    try:
+        return _change(lambda: app.tasks.delete(task_id))
+    finally:
+        _forget_deleted(app)
+
+
+def _forget_deleted(app: App) -> None:
+    app.chats.keep_only({task.id for task in app.tasks.all()})
 
 
 def delete_closed_tasks(app: App, data: dict) -> dict:
-    return _change(app.tasks.delete_closed)
+    try:
+        return _change(app.tasks.delete_closed)
+    finally:
+        _forget_deleted(app)

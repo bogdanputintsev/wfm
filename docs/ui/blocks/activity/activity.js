@@ -13,6 +13,17 @@
  *        actions: [{ kind: "read" | "edit" | "search" | "run", target, added, removed }];
  *        body: what waits for the user from this burst (HTML, usually blocks/request), right under its row;
  *        href: a helper's own log, for a helper's row in the main agent's log (the row is a link then)
+ *     In a chat, close to how the AI's own terminal shows them: each message and action of the AI starts with a
+ *     blocks/status dot, wfm's own lines have none:
+ *     { sent }  the user's message
+ *     { say }  the AI's words, already turned into HTML (blocks/prose)
+ *     { command, state, stateLabel, time, lines, more }  a command with the first lines of its output;
+ *        state: "running", "needs-you" (waits for a permission), "passed" or "failed";
+ *        more: how many lines are behind "Show more"
+ *     { change }  an edited file (blocks/code-view data)
+ *     { mark, body }  a thin line across: the conversation was summarized, another AI goes on; body unfolds
+ *     { now, time }  the last line while the AI works: what it does and for how long
+ *     { html }  another block between them, for example blocks/card with what stopped the AI
  *     { group, text, folded, items }  a round: its items fold under its title
  */
 (function () {
@@ -84,7 +95,64 @@
       </li>`;
   }
 
+  function commandRun(item) {
+    const lines = item.lines && item.lines.length
+      ? html`<pre class="activity-output">${item.lines.join("\n")}</pre>`
+      : "";
+    const more = item.more ? html`<button class="activity-more" type="button">Show ${item.more} more lines</button>` : "";
+
+    return html`
+      <li class="activity-item activity-run">
+        <div class="activity-head">
+          ${ui.use("status", { state: item.state, label: item.stateLabel })}
+          <code class="activity-title" data-tip-if-cut>${item.command}</code>
+          ${item.time ? html`<span class="activity-time">${item.time}</span>` : ""}
+        </div>
+        ${lines || more ? html`<div class="activity-run-body">${lines}${more}</div>` : ""}
+      </li>`;
+  }
+
+  function mark(item) {
+    return item.body
+      ? html`<li class="activity-item"><details class="activity-mark"><summary><span>${item.mark}</span></summary><div class="activity-mark-body">${item.body}</div></details></li>`
+      : html`<li class="activity-item activity-mark"><span>${item.mark}</span></li>`;
+  }
+
+  function chatEntry(item) {
+    if (item.sent) {
+      return html`<li class="activity-item activity-sent"><p>${item.sent}</p></li>`;
+    }
+    if (item.say) {
+      return html`<li class="activity-item activity-dotted">${ui.use("status", { state: "done", label: "Done" })}${ui.use("prose", { body: item.say })}</li>`;
+    }
+    if (item.command) {
+      return commandRun(item);
+    }
+    if (item.change) {
+      return html`
+        <li class="activity-item activity-dotted is-change">
+          ${ui.use("status", { state: "done", label: "Edited" })}
+          ${ui.use("code-view", Object.assign({ edit: true }, item.change))}
+        </li>`;
+    }
+    if (item.mark) {
+      return mark(item);
+    }
+    if (item.now) {
+      return html`<li class="activity-item activity-now" role="status"><span>${item.now}</span><span class="activity-time">${item.time}</span></li>`;
+    }
+    if (item.html) {
+      return html`<li class="activity-item">${item.html}</li>`;
+    }
+
+    return null;
+  }
+
   function entry(item) {
+    const ofChat = chatEntry(item);
+    if (ofChat) {
+      return ofChat;
+    }
     if (item.group) {
       return group(item);
     }

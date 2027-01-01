@@ -1,0 +1,28 @@
+<section class="ask" data-behavior>
+  <div class="ask-question" data-each="questions" data-hook="question" data-attr="hidden: hidden; data-picked: picked">
+    <header class="ask-head">
+      <template data-part="status"></template>
+      <span class="ask-title" data-text="title"></span>
+      <span class="ask-count" data-if="count"><template data-part="back"></template><span data-text="count"></span></span>
+    </header>
+    <p class="ask-text" data-if="text" data-text="text"></p>
+    <template data-part="body"></template>
+    <div class="ask-options">
+      <div data-each="options" data-hook="row">
+        <button class="ask-option" type="button" data-hook="option" data-attr="data-value: value; aria-pressed: pressed">
+          <span class="ask-number" data-if="mark" data-text="mark"></span>
+          <span class="ask-check" data-if="many"><svg class="icon" aria-hidden="true"><use href="#fa-check"></use></svg></span>
+          <span class="ask-option-text">
+            <span class="ask-option-label" data-text="label"></span>
+            <span class="ask-option-detail" data-if="detail" data-text="detail"></span>
+          </span>
+        </button>
+        <div class="ask-write" data-if="write" data-hook="write" hidden>
+          <template data-part="write.field"></template>
+          <template data-part="write.button"></template>
+        </div>
+      </div>
+    </div>
+    <div data-if="next" data-part="next"></div>
+  </div>
+</section>

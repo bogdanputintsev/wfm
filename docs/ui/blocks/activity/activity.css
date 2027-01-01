@@ -219,3 +219,111 @@ a.activity-head:hover {
     transform: none;
   }
 }
+
+/* --- a chat --- */
+
+/* The user's words: a soft box on the right, so each turn is easy to find while scrolling. */
+.activity-sent {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--selected-bg);
+  white-space: pre-wrap;
+}
+
+.activity-item:not(:first-child).activity-sent {
+  margin-top: var(--space-4);
+}
+
+/* Each message and action of the AI starts with a dot; everything else of it lines up after the dot. */
+.activity-dotted {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.activity-dotted > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-dotted > .status {
+  margin-top: 4px;
+}
+
+.activity-dotted.is-change > .status {
+  margin-top: 10px;
+}
+
+
+.activity-run code.activity-title {
+  font-size: 13px;
+}
+
+/* The output, tied to its command by a thin line, as a burst's actions are. */
+.activity-run-body {
+  margin: var(--space-2) 0 0 7px;
+  padding-left: 20px;
+  border-left: 1px solid var(--panel-border);
+}
+
+.activity-output {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.activity-more {
+  padding: var(--space-1) 0 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.activity-more:hover {
+  color: var(--text);
+}
+
+.activity-mark:not(details),
+.activity-mark summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.activity-mark summary {
+  cursor: pointer;
+}
+
+.activity-mark:not(details)::before,
+.activity-mark:not(details)::after,
+.activity-mark summary::before,
+.activity-mark summary::after {
+  height: 1px;
+  flex: 1;
+  background: var(--panel-border);
+  content: "";
+}
+
+.activity-mark-body {
+  padding: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.activity-now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-left: 28px;
+  color: var(--text-muted);
+  font-size: 14px;
+}

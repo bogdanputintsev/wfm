@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 
 from wfm.connectors.ai import claude, codex
-from wfm.core import agents, ai, tasks
-from wfm.core.agents import AgentRunner, EventLog
+from wfm.core import agents, ai, diffs, tasks
+from wfm.core.agents import AgentRunner
 from wfm.core.ai import Answer, ChatOptions
+from wfm.core.chat_log import ChatLogs, EventLog
 from wfm.core.config import Config
 from wfm.core.events import Events
 from wfm.core.process_tree import groups_below
@@ -23,6 +24,7 @@ from wfm.core.tasks import AiChoice, Tasks
 
 FAKE_AI = str(Path(__file__).with_name("fake_ai.py"))
 WAIT_SECONDS = 40
+SETTLE_SECONDS = 0.5
 POLL_SECONDS = 0.02
 STILL_ACTIVE = 259
 QUERY_LIMITED_INFORMATION = 0x1000
@@ -33,13 +35,20 @@ def ai_name(request, app_home, monkeypatch):
     monkeypatch.setattr(claude, "CHAT_COMMAND", [sys.executable, FAKE_AI, "claude"])
     monkeypatch.setattr(codex, "COMMAND", [sys.executable, FAKE_AI, "codex"])
     monkeypatch.setattr(agents, "SUBAGENT_RESULT_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(agents, "NEXT_TURN_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(agents, "STOP_WAIT_SECONDS", 1)
 
     return request.param
 
 
 @pytest.fixture
-def all_tasks(ai_name):
-    all_tasks = Tasks(Events(), AgentRunner(Config()))
+def chats():
+    return ChatLogs()
+
+
+@pytest.fixture
+def all_tasks(ai_name, chats):
+    all_tasks = Tasks(Events(), AgentRunner(Config(), chats))
     yield all_tasks
     all_tasks.interrupt_all()
 
@@ -95,7 +104,7 @@ def test_a_task_gets_its_answer_and_keeps_what_happened(all_tasks, ask, ai_name)
     assert task.step.text == "Done: hello"
     assert task.step.conversation == f"{ai_name}-chat"
     kinds = [event["kind"] for event in EventLog(task.id).all()]
-    assert kinds[0] == "message" and "text" in kinds and kinds[-1] == "turnEnded"
+    assert kinds[0] == "message" and "text" in kinds and kinds[-2:] == ["turnEnded", "answered"]
 
 
 @pytest.mark.parametrize("choice", [ai.ALLOW, ai.ALLOW_ALWAYS, ai.DENY])
@@ -191,6 +200,186 @@ def test_an_ai_that_dies_is_noticed_while_its_child_lives_on(all_tasks, ask):
     wait_for(all_tasks, ask("orphan"), tasks.FAILED)
 
 
+def test_messages_go_to_the_same_program_also_while_it_works(all_tasks, ask):
+    task = wait_for(all_tasks, ask("hello"), tasks.ANSWERED)
+    run = all_tasks._runs[task.id]
+
+    all_tasks.say(task.id, "wait")
+    all_tasks.say(task.id, "be quick")
+
+    assert wait_for(all_tasks, task, tasks.ANSWERED).step.text == "Also: be quick"
+    assert all_tasks._runs[task.id] is run
+
+
+@pytest.mark.parametrize("message", ["wait", "ask"])
+def test_stop_ends_only_the_answer(all_tasks, ask, message):
+    task = ask(message)
+    wait_until(lambda: all_tasks.find(task.id).step.conversation)
+    if message == "ask":
+        wait_for(all_tasks, task, tasks.ASKS)
+    run = all_tasks._runs[task.id]
+
+    all_tasks.stop(task.id)
+    wait_for(all_tasks, task, tasks.STOPPED)
+    all_tasks.say(task.id, "go on")
+
+    assert wait_for(all_tasks, task, tasks.ANSWERED).step.text == "Done: go on"
+    assert all_tasks._runs[task.id] is run
+
+
+def test_stop_also_ends_the_command_it_ran(all_tasks, chats, ask):
+    task = ask("long")
+    wait_until(lambda: any(item["kind"] == "command" for item in chats.of(task.id).latest(100)[0]))
+
+    all_tasks.stop(task.id)
+    wait_for(all_tasks, task, tasks.STOPPED)
+    all_tasks.say(task.id, "go on")
+    wait_for(all_tasks, task, tasks.ANSWERED)
+    time.sleep(SETTLE_SECONDS)
+
+    command = next(item for item in chats.of(task.id).latest(100)[0] if item["kind"] == "command")
+    assert command["state"] == "stopped" and not chats.has_background(task.id)
+
+
+def test_stop_keeps_what_an_earlier_answer_left_running(all_tasks, chats, ask):
+    task = wait_for(all_tasks, ask("background"), tasks.ANSWERED)
+    wait_until(lambda: chats.has_background(task.id))
+    all_tasks.say(task.id, "long")
+    wait_until(lambda: any(item.get("title") == "sleep" for item in chats.of(task.id).latest(100)[0]))
+
+    all_tasks.stop(task.id)
+    wait_for(all_tasks, task, tasks.STOPPED)
+    all_tasks.say(task.id, "go on")
+    wait_for(all_tasks, task, tasks.ANSWERED)
+    time.sleep(SETTLE_SECONDS)
+
+    assert [left["title"] for left in chats.of(task.id).background] == ["npm run dev"]
+
+
+def test_stop_while_wfm_waits_for_one_more_turn_keeps_the_program(all_tasks, ask, monkeypatch):
+    monkeypatch.setattr(agents, "NEXT_TURN_WAIT_SECONDS", WAIT_SECONDS)
+    task = ask("wait")
+    wait_until(lambda: all_tasks.find(task.id).step.conversation)
+    run = all_tasks._runs[task.id]
+    all_tasks.say(task.id, "be quick")
+    wait_until(lambda: any(event["kind"] == "turnEnded" for event in EventLog(task.id).all()))
+
+    all_tasks.stop(task.id)
+
+    assert wait_for(all_tasks, task, tasks.STOPPED) and all_tasks._runs[task.id] is run
+
+
+def test_stop_ends_a_subagent_that_works_alone_and_keeps_the_program(all_tasks, ask, monkeypatch):
+    monkeypatch.setattr(agents, "STOP_WAIT_SECONDS", WAIT_SECONDS)
+    task = ask("lone-subagent")
+    wait_until(lambda: any(event["kind"] == "turnEnded" for event in EventLog(task.id).all()))
+    run = all_tasks._runs[task.id]
+
+    all_tasks.stop(task.id)
+
+    assert wait_for(all_tasks, task, tasks.STOPPED) and all_tasks._runs[task.id] is run
+
+
+def test_a_message_after_a_failed_start_brings_the_first_one_along(all_tasks, ask):
+    task = wait_for(all_tasks, ask("crash"), tasks.FAILED)
+
+    all_tasks.say(task.id, "go on")
+
+    assert wait_for(all_tasks, task, tasks.ANSWERED).step.text == "Done: crash\n\ngo on"
+
+
+def unread_texts(events):
+    return [message.text for message in agents._work_left(events)[0]]
+
+
+def test_a_message_sent_during_a_turn_is_read_only_after_a_result_of_the_ai_itself():
+    sent = [{"kind": "turnStarted"}, {"kind": "toolStarted", "id": "main"}, {"kind": "message", "text": "Also this"},
+            {"kind": "toolStarted", "id": "helper", "subagent": "sub"}, {"kind": "toolEnded", "id": "helper"}, {"kind": "text"}]
+
+    assert unread_texts(sent) == ["Also this"]
+    assert unread_texts([*sent, {"kind": "toolEnded", "id": "main"}, {"kind": "text"}]) == []
+    assert unread_texts([*sent, {"kind": "turnEnded"}, {"kind": "answered"}]) == []
+
+
+def test_a_second_message_before_the_first_turn_isnt_read_by_it():
+    sent = [{"kind": "message", "text": "One"}, {"kind": "message", "text": "Two"}, {"kind": "turnStarted"}, {"kind": "text"}]
+
+    assert unread_texts(sent) == ["Two"]
+
+
+def test_a_message_the_user_stopped_comes_back_only_as_context():
+    left = agents._work_left([{"kind": "message", "text": "Delete it"}, {"kind": "stopped"}])[0]
+
+    assert agents._said_again(left) == "Delete it"
+    said = agents._said_again([*left, agents._Unread("What is this?")])
+    assert said == f"{agents.STOPPED_TEXT}\n\nDelete it\n\n{agents.WANTED_TEXT}\n\nWhat is this?"
+
+
+@pytest.mark.parametrize("ai_name", ["codex"], indirect=True)
+def test_stop_ends_the_current_command_after_an_older_one_was_stopped(all_tasks, chats, ask):
+    task = wait_for(all_tasks, ask("background"), tasks.ANSWERED)
+    wait_until(lambda: chats.has_background(task.id))
+    all_tasks.say(task.id, "long")
+    wait_until(lambda: any(item.get("title") == "sleep" for item in chats.of(task.id).latest(100)[0]))
+    all_tasks.stop_background(task.id, chats.of(task.id).background[0]["id"])
+    wait_until(lambda: not chats.has_background(task.id))
+
+    all_tasks.stop(task.id)
+    wait_for(all_tasks, task, tasks.STOPPED)
+    all_tasks.say(task.id, "go on")
+    wait_for(all_tasks, task, tasks.ANSWERED)
+    time.sleep(SETTLE_SECONDS)
+
+    assert not chats.has_background(task.id)
+
+
+def test_an_ai_that_starts_again_by_itself_is_followed(all_tasks, ask):
+    task = ask("wake")
+
+    wait_until(lambda: all_tasks.find(task.id).step.text == "Woke up")
+
+
+def test_what_the_ai_left_running_shows_until_the_user_stops_it(all_tasks, chats, ask):
+    task = wait_for(all_tasks, ask("background"), tasks.ANSWERED)
+    wait_until(lambda: chats.has_background(task.id))
+    left = chats.of(task.id).background[0]
+    assert left["title"] == "npm run dev"
+
+    all_tasks.stop_background(task.id, left["id"])
+
+    wait_until(lambda: not chats.has_background(task.id))
+
+
+def test_closing_a_chat_ends_its_ai_and_a_message_opens_it_again(all_tasks, ask):
+    task = wait_for(all_tasks, ask("hello"), tasks.ANSWERED)
+    process = all_tasks._runner._agents[task.id]._tree.process
+
+    all_tasks.close(task.id)
+    wait_until(lambda: process.poll() is not None)
+    all_tasks.say(task.id, "again")
+
+    assert wait_for(all_tasks, task, tasks.ANSWERED).step.text == "Done: again"
+    assert not all_tasks.find(task.id).is_closed
+
+
+def test_the_chat_shows_the_same_from_both_ais_and_after_a_restart(all_tasks, chats, ask, project_folder):
+    task = wait_for(all_tasks, ask("work"), tasks.ANSWERED)
+    chat = chats.of(task.id)
+    items = chat.latest(100)[0]
+
+    assert [item["kind"] for item in items] == ["sent", "say", "look", "change", "command", "command", "say"]
+    assert [action["action"] for action in items[2]["actions"]] == [ai.READ, ai.SEARCH]
+    lines = diffs.lines_of(items[3]["changes"][0]["diff"])
+    assert [(line.kind, line.number, line.code) for line in lines[1:3]] == [("removed", 8, "old"), ("added", 8, "new")]
+    assert [(item["state"], item["exitCode"] or 0) for item in items[4:6]] == [("failed", 1), ("done", 0)]
+    assert [(item["text"], item["state"]) for item in chat.todo] == [("Fix it", "done"), ("Test it", "running")]
+
+    def shown(chat_log):
+        return [{name: value for name, value in item.items() if name != "revision"} for item in chat_log.latest(100)[0]]
+
+    assert shown(ChatLogs().of(task.id)) == shown(chat)
+
+
 def test_a_message_wfm_cant_understand_never_leaves_the_task_hanging(all_tasks, ask):
     task = wait_for(all_tasks, ask("nonsense"), tasks.FAILED)
 
@@ -240,8 +429,8 @@ def test_a_permission_question_hides_nothing():
 def test_an_answer_to_a_question_of_an_earlier_run_is_refused(all_tasks, ask):
     task = wait_for(all_tasks, ask("ask"), tasks.ASKS)
     old = all_tasks.question(task.id).id
-    all_tasks.stop(task.id)
-    all_tasks._save(tasks.replace(all_tasks.find(task.id), steps=(tasks.replace(task.step, state=tasks.STOPPED, conversation=None),)))
+    all_tasks.interrupt_all()
+    all_tasks._is_stopping = False
     all_tasks.resume(task.id)
     wait_for(all_tasks, task, tasks.ASKS)
 
@@ -268,13 +457,12 @@ def test_a_task_waits_for_its_subagents(all_tasks, ask, message, answer):
 
 def test_a_conversation_the_ai_lost_starts_over(all_tasks, ask, ai_name):
     task = wait_for(all_tasks, ask("crash"), tasks.FAILED)
-    lost = tasks.replace(task, message="hello", steps=(tasks.replace(task.step, conversation="gone"),))
-    all_tasks._save(lost)
+    all_tasks._save(tasks.replace(task, steps=(tasks.replace(task.step, conversation="gone"),)))
 
-    all_tasks.resume(task.id)
+    all_tasks.say(task.id, "hello")
 
     step = wait_for(all_tasks, task, tasks.ANSWERED).step
-    assert (step.text, step.conversation) == ("Done: hello", f"{ai_name}-chat")
+    assert (step.text, step.conversation) == ("Done: crash\n\nhello", f"{ai_name}-chat")
 
 
 def test_the_ai_says_its_models_and_their_efforts(ai_name, project_folder):

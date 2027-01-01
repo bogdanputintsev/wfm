@@ -1,0 +1,4 @@
+/* The drop-downs sit in the start box's row as if this weren't there. */
+.start-choices {
+  display: contents;
+}

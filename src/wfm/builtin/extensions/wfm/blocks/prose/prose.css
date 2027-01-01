@@ -1,0 +1,95 @@
+/* Not wider than a comfortable line. */
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 90ch;
+}
+
+.prose.is-lead {
+  font-size: 17px;
+}
+
+.prose code {
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--text-soft);
+}
+
+/* What the AI writes in a chat can hold lists, headings, code and tables. */
+.prose ul,
+.prose ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.prose h2,
+.prose h3 {
+  margin-top: var(--space-2);
+  font-size: 16px;
+}
+
+.prose pre {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.prose {
+  overflow-wrap: anywhere;
+}
+
+.prose p {
+  white-space: pre-line;
+}
+
+.prose h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.prose blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--panel-border);
+  color: var(--text-muted);
+}
+
+.prose hr {
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--panel-border);
+}
+
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.prose th,
+.prose td {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--panel-border);
+  text-align: left;
+}

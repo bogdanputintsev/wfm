@@ -29,7 +29,7 @@ window.ui.pages = [
       { id: "", label: "Normal" },
       { id: "problems", label: "Problems" },
       { id: "notices", label: "Notices" },
-      { id: "empty", label: "New project" }
+      { id: "empty", label: "No chats yet" }
     ]
   },
   {
@@ -43,10 +43,19 @@ window.ui.pages = [
     file: "chat.html",
     title: "Chat",
     states: [
-      { id: "", label: "Reads, right after Start" },
+      { id: "", label: "Works" },
       { id: "answered", label: "Answered, waits for your reply" },
-      { id: "offer", label: "Starts a workflow" },
-      { id: "lead", label: "No workflow fits: leads the work itself" }
+      { id: "command", label: "Asks to run a command" },
+      { id: "questions", label: "Asks you questions" },
+      { id: "plan", label: "Shows a plan to approve" },
+      { id: "commands", label: "You type /" },
+      { id: "files", label: "You type @" },
+      { id: "background", label: "Answered, a command still runs" },
+      { id: "limit", label: "Paused: Claude's limit is used up" },
+      { id: "codex", label: "Codex goes on" },
+      { id: "long", label: "A long chat, summarized" },
+      { id: "offer", label: "Later: starts a workflow" },
+      { id: "lead", label: "Later: leads the work itself" }
     ]
   },
   {

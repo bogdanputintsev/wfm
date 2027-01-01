@@ -162,7 +162,7 @@ def test_continue_waits_until_the_old_run_has_ended(app, runner, project, monkey
         calls.append(("stop", run))
 
     monkeypatch.setattr(runner, "stop", slow_stop)
-    monkeypatch.setattr(runner, "resume", lambda task, run: calls.append(("resume", run)))
+    monkeypatch.setattr(runner, "resume", lambda task, run, text: calls.append(("resume", run)))
     task = new_task(app, "Fix it", [project])
     old_run = runner.runs[-1]
     stopping = threading.Thread(target=app.tasks.stop, args=(task.id,))

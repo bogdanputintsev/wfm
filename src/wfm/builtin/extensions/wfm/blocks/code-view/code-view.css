@@ -1,0 +1,100 @@
+/* An edited file in a chat: its path and how many lines changed, then the lines. */
+.code-view {
+  --code-number-width: 44px;
+  --code-sign-width: 20px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.code-view-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.code-view-path {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-view-lines {
+  padding: var(--space-1) 0;
+  overflow-x: auto;
+  border-top: 1px solid var(--panel-border);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.code-line {
+  display: grid;
+  grid-template-columns: var(--code-number-width) var(--code-sign-width) 1fr;
+  min-width: max-content;
+}
+
+.code-number {
+  padding-right: var(--space-3);
+  color: var(--text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.code-sign {
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.code-text {
+  padding-right: var(--space-5);
+  white-space: pre;
+}
+
+.code-line.is-added {
+  background: var(--added-bg);
+  box-shadow: inset 3px 0 0 var(--added-gutter);
+}
+
+.code-line.is-added .code-sign {
+  color: var(--added-gutter);
+}
+
+.code-line.is-removed {
+  background: var(--removed-bg);
+  box-shadow: inset 3px 0 0 var(--removed-gutter);
+}
+
+.code-line.is-removed .code-sign {
+  color: var(--removed-gutter);
+}
+
+.code-gap {
+  margin: var(--space-1) 0;
+  padding: 2px 0 2px calc(var(--code-number-width) + var(--space-3));
+  background: var(--text-soft);
+  color: var(--text-muted);
+}
+
+.code-view-counts {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.code-view-added {
+  color: var(--added-gutter);
+}
+
+.code-view-removed {
+  color: var(--removed-gutter);
+}
+
+.code-view-more {
+  border-top: 1px solid var(--panel-border);
+}

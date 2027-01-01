@@ -1,5 +1,4 @@
-/* A request's behavior: Copy details puts the raw error on the clipboard and says whether it worked; Deny opens a field
- * for the reason in place of the buttons. */
+/* A request's behavior: Copy details puts the raw error on the clipboard and says whether it worked. */
 (function () {
   "use strict";
 
@@ -9,15 +8,6 @@
       if (copy && data.details) {
         copy.addEventListener("click", function () {
           wfm.copyText(copy, data.details, data);
-        });
-      }
-      const follow = request.querySelector("[data-hook='follow']");
-      if (follow) {
-        follow.addEventListener("click", function () {
-          const followUp = request.querySelector("[data-hook='follow-up']");
-          request.querySelector("[data-hook='answers']").hidden = true;
-          followUp.hidden = false;
-          followUp.querySelector("textarea").focus();
         });
       }
     }

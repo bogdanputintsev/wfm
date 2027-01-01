@@ -516,10 +516,10 @@
       sections: [
         {
           block: "status",
-          text: "The small round mark for a state. Only needs you and failed have color; only running moves, because the user waits for it.",
+          text: "The small round mark for a state. Only needs you, failed and passed (a command that ended well) have color; only running moves, because the user waits for it.",
           draw: function () {
             const states = [
-              ["running", "Running"], ["done", "Done"], ["needs-you", "Needs you"], ["failed", "Failed"], ["stopped", "Stopped"],
+              ["running", "Running"], ["done", "Done"], ["passed", "Passed"], ["needs-you", "Needs you"], ["failed", "Failed"], ["stopped", "Stopped"],
               ["current", "Reading now"], ["read", "Read"], ["todo", "Not started"], ["info", "Good to know"]
             ];
 
@@ -729,16 +729,51 @@
       sections: [
         {
           block: "start-box",
-          text: "Where a task starts: the text and three choices (workflow, the AI and its level, the folder).",
+          text: "Where the user writes to the AI, the same box on Home and in a chat: the text and the choices under it. Enter sends, Shift+Enter starts a new line. While the AI works, Stop takes Send's place until something is typed.",
           draw: function () {
-            return example("Home", ui.use("start-box", {
-              placeholder: "Describe a bug, a feature or a question, or paste a merge request link",
-              choices: [
-                { button: { label: "Auto", icon: "wand-magic-sparkles", look: "ghost", small: true, tip: "Workflow" }, items: [{ label: "Auto", current: true }, { label: "Fix a bug" }] },
-                { button: { label: "Claude · balanced", icon: "robot", look: "ghost", small: true, tip: "The chat's AI and level" }, items: [{ label: "balanced", value: "Claude · balanced", current: true }] },
-                { button: { label: "Project folder", icon: "folder", look: "ghost", small: true, tip: "Where the task works" }, items: [{ label: "Project folder", current: true }, { label: "New worktree" }] }
-              ]
+            const choices = [mock.chat.projectChoice(["MyGame"]), mock.chat.modelChoice("Opus"), mock.chat.effortChoice, mock.chat.modeChoice("Ask first")];
+
+            return [
+              example("Home", ui.use("start-box", { placeholder: "Describe a bug, a feature or a question", choices: choices.concat([mock.chat.worktreeChoice]) })),
+              example("In a chat", ui.use("start-box", { chat: true, rows: 1, placeholder: "Reply to Claude", label: "Message", choices: choices, hint: "/ for commands, @ for files", facts: "38% of context used" })),
+              example("In a chat, while the AI works", ui.use("start-box", { chat: true, rows: 1, stop: true, placeholder: "Reply to Claude", label: "Message", choices: choices }))
+            ];
+          }
+        },
+        {
+          block: "suggestions",
+          text: "What the message box offers after / (commands and skills) or @ (files of the chat's projects), right above the box.",
+          draw: function () {
+            return example("After /", ui.use("suggestions", { items: [
+              { name: "/compact", detail: "Summarize the conversation to free space", current: true },
+              { name: "/brainstorming", detail: "Think an idea through before building it", from: "superpowers" }
+            ] }));
+          }
+        },
+        {
+          block: "work-bar",
+          text: "What a chat keeps in sight right above its box: the AI's to-do list, and the commands it left running, each with Stop.",
+          draw: function () {
+            return example("A to-do list and a dev server", ui.use("work-bar", {
+              todo: { now: "Run the importer tests", done: 1, count: 2, items: [{ text: "Refuse an empty path", state: "done" }, { text: "Run the importer tests", state: "running" }] },
+              running: [{ text: "npm run dev", time: "12 min" }]
             }));
+          }
+        },
+        {
+          block: "ask",
+          text: "What the AI waits for in a chat, in the place of the message box: a permission, its questions, a plan. The answers are numbered rows, as in the AI's own terminal; the number keys, the arrows and Enter work too.",
+          draw: function () {
+            return [
+              example("A permission", ui.use("ask", { questions: [{
+                title: "Claude wants to run a command", text: "Run the importer tests to check the fix",
+                body: ui.use("command", { text: "Scripts/RunTests.bat Importer" }),
+                options: [{ label: "Yes" }, { label: "Yes, and don't ask again for Scripts/RunTests.bat in MyGame" }, { label: "No, and tell Claude what to do instead", write: "What should Claude do instead?" }]
+              }] })),
+              example("Several answers", ui.use("ask", { questions: [{
+                title: "What else should I check?", options: [{ label: "The path exists", many: true }, { label: "The file type is right", many: true }]
+              }] }))
+            ];
           }
         },
         {
@@ -777,7 +812,7 @@
           block: "activity",
           text: "An agent's log, oldest first: its short messages and its work in bursts that unfold to every file read, edit, search and command; a helper's row links to its own log; what waits for the user sits under its burst; what was sent to the agent; rounds fold.",
           draw: function () {
-            return example("A step's log", ui.use("activity", { items: [
+            const steps = example("A step's log", ui.use("activity", { items: [
               { group: "Round 1", text: "Fixed the crash", folded: true, items: [{ message: "The crash is in LoadAsset." }] },
               { you: "Your diff comments", body: ui.use("draft-list", { items: [{ location: { path: "Source/UI/ImportDialog.cpp", line: 31 }, text: "Grey out Import while the path is empty." }] }) },
               { message: "I'll grey out Import while the path is empty." },
@@ -785,11 +820,23 @@
               { agent: "Explore", helper: true, work: "Read the strings in Strings.h", state: "done", stateLabel: "Done", href: "#" },
               { work: "Editing the import dialog", state: "running", stateLabel: "Working", open: true, actions: [{ kind: "edit", target: "Source/UI/ImportDialog.cpp", added: 4, removed: 1 }, { kind: "run", target: "Scripts/RunTests.bat Importer" }] }
             ] }));
+            const chat = example("A chat: a dot starts each message and action of the AI; wfm's own lines have none", ui.use("activity", { items: [
+              { sent: "Fix the crash on an empty path." },
+              { work: "Read 2 files", state: "done", stateLabel: "Done", actions: [{ kind: "read", target: "Source/Import/Importer.cpp" }] },
+              { say: html`<p>The crash is in <code>LoadAsset</code>. I'll return early there.</p>` },
+              { change: { path: "Source/Import/Importer.cpp", added: 1, removed: 1, lines: [{ old: 23, type: "removed", code: "return ReadAsset(path);" }, { new: 23, type: "added", code: "return path.empty() ? Fail() : ReadAsset(path);" }] } },
+              { command: "Scripts/RunTests.bat Importer", state: "passed", stateLabel: "Passed", time: "34 s", lines: ["14 passed, 0 failed"], more: 21 },
+              { mark: "Codex goes on from here" },
+              { work: "Reading Importer.cpp", state: "running", stateLabel: "Running" },
+              { now: "Working", time: "6 s" }
+            ] }));
+
+            return [steps, chat];
           }
         },
         {
           block: "composer",
-          text: "The box at the bottom to talk to the AI while it works, with a line that says who reads the message and what happens.",
+          text: "The box at the bottom of a workflow step (a chat has start-box) to talk to the AI while it works, with a line that says who reads the message and what happens.",
           draw: function () {
             return [
               example("While Claude works: Ask never stops the work, Stop does", ui.use("composer", { note: "Ask how it goes. Claude keeps working while you ask.", placeholder: "Ask about the work", buttons: [{ label: "Stop", icon: "stop" }, { label: "Ask", icon: "paper-plane", look: "primary" }] })),

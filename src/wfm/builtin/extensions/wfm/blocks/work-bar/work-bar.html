@@ -1,0 +1,22 @@
+<div class="work-bar" data-behavior>
+  <details class="work-bar-todo" data-if="todo" data-hook="todo">
+    <summary class="work-bar-row">
+      <svg class="icon work-bar-icon" aria-hidden="true"><use href="#fa-list-check"></use></svg>
+      <span class="work-bar-text" data-text="todo.now"></span>
+      <span class="work-bar-time" data-text="todo.count"></span>
+      <svg class="icon work-bar-chevron" aria-hidden="true"><use href="#fa-chevron-down"></use></svg>
+    </summary>
+    <ul class="work-bar-items">
+      <li class="work-bar-item" data-each="todo.items" data-class="is-{state}">
+        <template data-part="status"></template>
+        <span data-text="text"></span>
+      </li>
+    </ul>
+  </details>
+  <div class="work-bar-row" data-each="running">
+    <template data-part="status"></template>
+    <code class="work-bar-text" data-tip-if-cut data-text="text"></code>
+    <span class="work-bar-time" data-attr="data-since: since"></span>
+    <template data-part="stop"></template>
+  </div>
+</div>

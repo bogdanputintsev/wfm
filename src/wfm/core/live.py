@@ -10,7 +10,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Iterator
 
 from wfm import __version__
-from wfm.core import shell, task_pages, texts, urls
+from wfm.core import home, shell, task_pages, texts, urls
 from wfm.core.api import ApiError, text_value
 from wfm.core.config import NOTICE_SETTINGS, NO_NOTIFICATIONS
 from wfm.core.events import Event, Notice
@@ -28,11 +28,11 @@ def page_parts(app: App, data: dict) -> dict:
     """The live parts of the page at "path". "looking": the user has this tab in front, so an answer there is seen.
     A page of a deleted task leads Home."""
     path = text_value(data, "path")
-    running_count = app.tasks.active_count()
+    running_count = sum(1 for task in app.tasks.all() if task.is_active or app.chats.has_background(task.id))
     live_parts = {shell.STOP_ICON_PART: shell.stop_button(running_count=running_count),
                   shell.STOP_BUTTON_PART: shell.stop_button(icon_only=False, running_count=running_count)}
     if path == urls.HOME:
-        live_parts |= task_pages.side_list_part(app)
+        live_parts |= task_pages.side_list_part(app) | home.live_parts(app, app.health.known())
     elif path == urls.CLOSED_TASKS:
         live_parts |= task_pages.side_list_part(app) | task_pages.closed_part(app)
     elif path.startswith(urls.TASKS_PREFIX):
@@ -64,7 +64,7 @@ def _line(message: dict) -> bytes:
 
 def _event_line(app: App, event: Event) -> bytes:
     return _line({"kind": event.kind, "number": event.number,
-                  "notice": _notice(app, event.notice) if event.notice else None})
+                  "notice": _notice(app, event.notice) if event.notice else None, "task": event.task_id})
 
 
 def event_lines(app: App, data: dict) -> Iterator[bytes]:

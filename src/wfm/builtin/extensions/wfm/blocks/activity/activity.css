@@ -1,0 +1,232 @@
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-head {
+  list-style: none;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% + 16px);
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.activity-agent {
+  flex: none;
+  font-weight: 600;
+}
+
+.activity-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.activity-chevron {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  transition: transform var(--motion-normal) ease;
+}
+
+/* The actions: a quiet list a step in, on a thin line that ties them to their row. */
+.activity-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-2) 0 0 7px;
+  padding: 0 0 0 20px;
+  border-left: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  font-size: 13px;
+  list-style: none;
+}
+
+.activity-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.activity-action-icon {
+  flex: none;
+  width: 13px;
+}
+
+.activity-action-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-action-text code {
+  color: var(--text);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+/* Entries out of sight cost nothing to draw; the row's hover reaches a little over its edge. */
+.activity-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+  overflow-clip-margin: 8px;
+}
+
+summary.activity-head {
+  cursor: pointer;
+}
+
+summary.activity-head::-webkit-details-marker {
+  display: none;
+}
+
+summary.activity-head:hover {
+  background: var(--text-soft);
+}
+
+.activity-title.is-quiet {
+  color: var(--text-muted);
+}
+
+details:not([open]) > .activity-head .activity-chevron {
+  transform: rotate(-90deg);
+}
+
+/* The user's words: a soft box on the right, so each turn is easy to find while scrolling. */
+.activity-sent {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--selected-bg);
+}
+
+.activity-sent p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.activity-item + .activity-sent {
+  margin-top: var(--space-4);
+}
+
+/* Each message and action of the AI starts with a dot; everything else of it lines up after the dot. */
+.activity-dotted {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.activity-dotted > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-dotted > .status {
+  margin-top: 4px;
+}
+
+.activity-dotted.is-change > .status {
+  margin-top: 10px;
+}
+
+
+.activity-run code.activity-title {
+  font-size: 13px;
+}
+
+/* The output, tied to its command by a thin line, as a burst's actions are. */
+.activity-run-body {
+  margin: var(--space-2) 0 0 7px;
+  padding-left: 20px;
+  border-left: 1px solid var(--panel-border);
+}
+
+.activity-output {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.activity-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.activity-mark::before,
+.activity-mark::after {
+  height: 1px;
+  flex: 1;
+  background: var(--panel-border);
+  content: "";
+}
+
+.activity-now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-left: 28px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.activity-sent p,
+.activity-note {
+  overflow-wrap: anywhere;
+}
+
+.activity-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.activity-note,
+.activity-problem {
+  padding-left: 28px;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: pre-line;
+}
+
+.activity-problem {
+  padding-left: 0;
+}
+
+/* The button's words line up with the output above it. */
+.activity-run-body .button {
+  margin-left: calc(-1 * var(--space-3));
+}

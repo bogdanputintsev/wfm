@@ -45,7 +45,8 @@ def stop_button(icon_only: bool = True, running_count: int = 0) -> dict:
                         action=STOP_APP_ACTION, confirm=confirm)
 
 
-def topbar(crumbs: list[dict], has_sidebar: bool) -> dict:
+def topbar(crumbs: list[dict], has_sidebar: bool, actions: dict | None = None) -> dict:
+    """actions: the open page's own buttons, before the app's."""
     sidebar_toggle = (
         parts.button(text("frame.toggleSidebar"), icon="bars", icon_only=True, hook="sidebar-toggle")
         if has_sidebar
@@ -58,16 +59,17 @@ def topbar(crumbs: list[dict], has_sidebar: bool) -> dict:
         "name": text("app.name"),
         "home": urls.HOME,
         "crumbs": crumbs,
+        "actions": actions,
         "settings": parts.button(text("topbar.settings"), icon="gear", icon_only=True, href=urls.SETTINGS),
         "stop": parts.live(STOP_ICON_PART, stop_button()),
     }
 
 
-def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None) -> dict:
+def frame(main: dict, sidebar: dict | None, crumbs: list[dict] | None = None, actions: dict | None = None) -> dict:
     """The frame: the top bar, the side list (None: no side list), the page and the tool strip."""
     return {
         "template": FRAME,
-        "topbar": topbar(crumbs or [], has_sidebar=sidebar is not None),
+        "topbar": topbar(crumbs or [], sidebar is not None, actions),
         "sidebar": sidebar,
         "noSidebar": sidebar is None,
         "resizeLabel": text("frame.resizeSidebar"),

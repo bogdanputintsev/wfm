@@ -73,6 +73,13 @@
   white-space: nowrap;
 }
 
+.task-list-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
 .task-list-more {
   display: inline-block;
   margin: var(--space-1) 0 0 36px;

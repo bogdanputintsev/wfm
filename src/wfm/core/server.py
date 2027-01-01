@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
 from wfm import __version__
-from wfm.core import live, pages, routes, shell, texts
+from wfm.core import live, pages, routes, shell, task_pages, texts
 from wfm.core.api import ApiError
 from wfm.core.paths import BUILTIN_PACKAGE_FOLDER, PAGE_RUNTIME_FOLDER
 from wfm.core.texts import text
@@ -49,6 +49,7 @@ COMMAND_PREFIX = "/command/"
 API_ACTION_PATH = "/api/action"
 API_PARTS_PATH = "/api/parts"
 API_EVENTS_PATH = "/api/events"
+API_CHAT_PATH = "/api/chat"
 COMMAND_PING_PATH = "/command/ping"
 COMMAND_OPEN_PATH = "/command/open"
 
@@ -239,6 +240,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 payload = self._run_action(self._read_json_body())
             elif path == API_PARTS_PATH:
                 payload = live.page_parts(self.server.app, self._read_json_body())
+            elif path == API_CHAT_PATH:
+                payload = task_pages.changes(self.server.app, self._read_json_body())
             else:
                 self._discard_body()
                 raise ApiError(HTTPStatus.NOT_FOUND, text("error.noAddress"))

@@ -9,6 +9,8 @@
   /** The server says something at least every 15 seconds; a longer silence is a dead connection. */
   const SILENCE_MS = 40000;
   const FORBIDDEN = 403;
+  /** Events about a change; every other one is about the connection. */
+  const CHANGE_KINDS = ["tasks", "chat", "health"];
   const NOTICE_WAIT_MS = 1000;
   const SHOWN_WAIT_MS = 1000;
   /** A tab in front says so every 10 seconds; one that went silent has crashed. */
@@ -165,7 +167,7 @@
   function onEvent(message) {
     if (message.kind === "connected") {
       connected = message;
-    } else if (message.kind !== "tasks") {
+    } else if (!CHANGE_KINDS.includes(message.kind)) {
       connected = null;
     }
     tellAll(message);

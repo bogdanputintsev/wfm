@@ -8,7 +8,8 @@ import secrets
 import threading
 
 from wfm import __version__
-from wfm.core import paths, processes, run_file
+from wfm.core import events, paths, processes, run_file
+from wfm.core.chat_log import ChatLogs
 from wfm.core.config import Config
 from wfm.core.events import Events
 from wfm.core.health import HealthCheck
@@ -27,11 +28,11 @@ PAUSE_CHECK_SECONDS = 30
 
 
 class App:
-    """runner: what does the work of tasks (the AI connector); without one no task can start.
+    """runner: what does the work of tasks (the AI connector); without one no task can start. chats: what it writes.
     start_id: new on every start, so a page knows whether the events it saw are of this start.
     The port is taken before the tasks are read: another wfm on it may still be running them."""
 
-    def __init__(self, port: int, runner: Runner | None = None):
+    def __init__(self, port: int, runner: Runner | None = None, chats: ChatLogs | None = None):
         self.home = paths.app_home()
         self.config = Config()
         self.projects = ProjectList()
@@ -39,8 +40,11 @@ class App:
         self.start_id = secrets.token_hex(START_ID_BYTES)
         self.server = AppServer(self, port)
         self.events = Events()
+        self.chats = chats or ChatLogs()
+        self.chats.tell = lambda task_id: self.events.publish(events.CHAT_CHANGED, task_id=task_id)
         self.tasks = Tasks(self.events, runner)
-        self.health = HealthCheck(self.config, self.projects, self.tasks)
+        self.health = HealthCheck(self.config, self.projects, self.tasks,
+                                  on_change=lambda: self.events.publish(events.HEALTH_CHANGED))
         self.assets = PageAssets.load()
         self.login = Login(paths.data_folder() / LOGIN_FILE_NAME, port)
         self.command_key = secrets.token_urlsafe(COMMAND_KEY_BYTES)

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Callable
 
-from wfm.core import events, settings_pages, setup, shell, task_pages, urls
+from wfm.core import chat_page, events, settings_pages, setup, shell, task_pages, urls
 from wfm.core.api import ApiError, text_value, trusted_project
 from wfm.core.health_parts import CHECK_AGAIN_ACTION
 from wfm.core.home import ADD_PROJECT_ACTION, START_ACTION, home_page, start_task
@@ -29,8 +29,7 @@ class Page:
 
 def page(app: App, path: str) -> Page:
     if path == urls.HOME:
-        checks = app.health.report()
-        return Page(HTTPStatus.OK, home_page(app, checks, task_pages.side_list(app)), text("page.title"))
+        return Page(HTTPStatus.OK, home_page(app, app.health.known(), task_pages.side_list(app)), text("page.title"))
 
     if path == urls.CLOSED_TASKS:
         return Page(HTTPStatus.OK, task_pages.closed_page(app), text("page.title"))
@@ -90,7 +89,11 @@ def _stop_app(app: App, data: dict) -> dict:
 
 
 def _check_again(app: App, data: dict) -> dict:
-    app.health.recheck(trusted_project(app, data) if "project" in data else None)
+    """Without a project it is for Home, which shows only what is known: so this waits for the new answers."""
+    project = trusted_project(app, data) if "project" in data else None
+    app.health.recheck(project)
+    if not project:
+        app.health.report()
 
     return {"reload": True}
 
@@ -107,9 +110,11 @@ ACTIONS: dict[str, Callable[[App, dict], dict]] = {
     setup.NOT_NOW_ACTION: setup.not_now,
     setup.CHOOSE_ACTION: setup.choose,
     setup.CONTINUE_ACTION: setup.go_on,
-    task_pages.ANSWER_ACTION: task_pages.answer_question,
+    chat_page.ANSWER_ACTION: task_pages.answer_question,
+    chat_page.SAY_ACTION: task_pages.say,
+    chat_page.STOP_BACKGROUND_ACTION: task_pages.stop_background,
     task_pages.CONTINUE_ACTION: task_pages.continue_task,
-    task_pages.STOP_ACTION: task_pages.stop_task,
+    chat_page.STOP_ACTION: task_pages.stop_task,
     task_pages.CLOSE_ACTION: task_pages.close_task,
     task_pages.DELETE_ACTION: task_pages.delete_task,
     task_pages.DELETE_CLOSED_ACTION: task_pages.delete_closed_tasks,

@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 HOME = "wfm.shells.default.home"
 ADD_PROJECT_ACTION = "wfm.projects.add"
 START_ACTION = "wfm.task.start"
+CHOICES_PART = "startChoices"
+HEALTH_PART = "health"
 MODEL_SEPARATOR = "/"
 """Between the AI and its model in what the AI menu sends; only the AI for its own default model."""
 TITLE_LENGTH = 80
@@ -96,8 +98,9 @@ def _last_project(app: App) -> Project:
     return (usable or projects)[0]
 
 
-def _start_box(app: App) -> dict:
-    infos = {ai: app.health.ai_info(ai) for ai in app.config.ais_on()}
+def _start_choices(app: App) -> dict:
+    """The drop-downs under the text. An AI that hasn't said yet what it can do offers what it said last time."""
+    infos = {ai: app.health.known_ai_info(ai) for ai in app.config.ais_on()}
     models = {ai: _models(app, ai, info) for ai, info in infos.items()}
     project = _last_project(app)
     project_ais = {}
@@ -110,14 +113,15 @@ def _start_box(app: App) -> dict:
         for ai, names in models.items() for model in names
     ]
 
-    return parts.start_box(
-        placeholder=text("home.placeholder"),
-        label=text("home.title"),
-        choices=[_project_choice(app, project), _ai_choice(models, project_ais[project.id])],
-        efforts=efforts,
-        start=parts.button(text("home.start"), icon="arrow-right", icon_after=True, look="primary", action=START_ACTION),
-        project_ais=project_ais,
-    )
+    return parts.start_choices([_project_choice(app, project), _ai_choice(models, project_ais[project.id])], efforts,
+                               project_ais)
+
+
+def _start_box(choices: dict) -> dict:
+    start = parts.button(text("home.start"), icon="arrow-right", icon_after=True, look="primary", tip=text("home.startTip"),
+                         action=START_ACTION)
+
+    return parts.start_box(text("home.placeholder"), text("home.title"), choices, start)
 
 
 def _title_of(message: str) -> str:
@@ -150,9 +154,17 @@ def start_task(app: App, data: dict) -> dict:
     return {"go": urls.task(task.id)}
 
 
+def live_parts(app: App, checks: list[Check]) -> dict:
+    """What Home redraws when a check is done or an AI has said its models."""
+    choices = {CHOICES_PART: _start_choices(app)} if app.projects.all() else {}
+
+    return {**choices, HEALTH_PART: health_box(checks)}
+
+
 def home_page(app: App, checks: list[Check], side_list: dict) -> dict:
-    if app.projects.all():
-        main = {"template": HOME, "title": text("home.title"), "start": _start_box(app)}
+    live = {name: parts.live(name, part) for name, part in live_parts(app, checks).items()}
+    if CHOICES_PART in live:
+        main = {"template": HOME, "title": text("home.title"), "start": _start_box(live[CHOICES_PART])}
     else:
         main = {
             "template": HOME,
@@ -160,6 +172,6 @@ def home_page(app: App, checks: list[Check], side_list: dict) -> dict:
             "text": text("home.firstProjectText"),
             "start": [parts.command(shell.START_COMMAND), add_project_form()],
         }
-    main["problems"] = health_box(checks)
+    main["problems"] = live[HEALTH_PART]
 
     return shell.frame(main, side_list)

@@ -6,6 +6,8 @@
  *             type: "same" | "added" | "removed" | "gap" (lines not shown; code says how many);
  *             threads: HTML under the line (blocks/thread)
  *   comments  the lines can be commented on and asked about: two small buttons show on the line under the mouse
+ *   edit      an edit in a chat: only the path and how many lines changed on top, then the changed lines;
+ *             added, removed: the counts; more: how many lines are not shown, behind "Show all"
  *   ai        the AI's name ("Claude"), for the button that asks it about a line
  * The real app draws the code with its code editor; this mock draws plain lines with a few syntax colors.
  */
@@ -54,13 +56,24 @@
 
     return html`
       <div class="code-line is-${codeLine.type || "same"}">
-        <span class="code-number">${codeLine.old || ""}</span>
-        <span class="code-number">${codeLine.new || ""}</span>
+        ${data.edit ? "" : html`<span class="code-number">${codeLine.old || ""}</span>`}
+        <span class="code-number">${codeLine.new || (data.edit ? codeLine.old : "") || ""}</span>
         <span class="code-sign">${SIGN_OF[codeLine.type || "same"]}</span>
         <span class="code-text">${highlight(codeLine.code)}</span>
         ${data.comments ? lineActions(data.ai || DEFAULT_AI_NAME) : ""}
       </div>
       ${threads}`;
+  }
+
+  function editHeader(data) {
+    return html`
+      <div class="code-view-header">
+        <code class="code-view-path" data-tip-if-cut>${data.path}</code>
+        <span class="code-view-counts">
+          ${data.added ? html`<span class="code-view-added">+${data.added}</span>` : ""}
+          ${data.removed ? html`<span class="code-view-removed">−${data.removed}</span>` : ""}
+        </span>
+      </div>`;
   }
 
   function header(data) {
@@ -81,9 +94,10 @@
     });
 
     return html`
-      <section class="code-view" data-ai="${data.ai || ""}">
-        ${header(data)}
+      <section class="code-view${data.edit ? " is-edit" : ""}" data-ai="${data.ai || ""}">
+        ${data.edit ? editHeader(data) : header(data)}
         <div class="code-view-lines">${lines}</div>
+        ${data.more ? html`<button class="code-view-more" type="button">Show ${data.more} more lines</button>` : ""}
       </section>`;
   });
 

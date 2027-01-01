@@ -27,12 +27,26 @@ class SilentRunner:
         self.runs = []
         self.stopped = []
         self.answers = []
+        self.said = []
 
     def start(self, task, run):
         self.runs.append(run)
 
-    def resume(self, task, run):
+    def resume(self, task, run, text):
         self.runs.append(run)
+        self.said.append(text)
+
+    def say(self, task, run, text):
+        self.said.append(text)
+        run.works()
+
+        return True
+
+    def interrupt(self, task, run):
+        return False
+
+    def stop_background(self, task, run, item_id):
+        return True
 
     def stop(self, task, run):
         self.stopped.append(task.id)

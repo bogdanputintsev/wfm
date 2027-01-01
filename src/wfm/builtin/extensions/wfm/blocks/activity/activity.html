@@ -1,0 +1,42 @@
+<div class="activity-item" role="listitem" data-class="activity-{kind}; activity-dotted: dotted; is-change: isChange" data-attr="data-number: number; data-tip: tip">
+  <p data-if="sent" data-text="sent"></p>
+  <template data-part="status"></template>
+  <div class="activity-entry" data-if="dotted">
+    <code data-if="title" data-text="title"></code>
+    <template data-part="body"></template>
+    <p class="activity-problem" data-if="problem" data-text="problem"></p>
+  </div>
+  <details data-if="work">
+    <summary class="activity-head">
+      <template data-part="work.status"></template>
+      <span class="activity-agent" data-if="work.agent" data-text="work.agent"></span>
+      <span class="activity-title" data-tip-if-cut data-class="is-quiet: work.isQuiet" data-text="work.title"></span>
+      <span class="activity-time" data-if="work.since" data-attr="data-since: work.since"></span>
+      <span class="activity-time" data-if="work.time" data-text="work.time"></span>
+      <svg class="icon activity-chevron" aria-hidden="true"><use href="#fa-chevron-down"></use></svg>
+    </summary>
+    <ul class="activity-actions">
+      <li class="activity-action" data-each="work.actions">
+        <svg class="icon activity-action-icon" aria-hidden="true"><use data-icon="icon"></use></svg>
+        <span class="activity-action-text" data-tip-if-cut><span data-text="label"></span> <code data-text="target"></code></span>
+      </li>
+    </ul>
+  </details>
+  <div class="activity-run" data-if="command">
+    <div class="activity-head">
+      <template data-part="command.status"></template>
+      <code class="activity-title" data-tip-if-cut data-text="command.title"></code>
+      <span class="activity-time" data-if="command.since" data-attr="data-since: command.since"></span>
+      <span class="activity-time" data-if="command.time" data-text="command.time"></span>
+    </div>
+    <div class="activity-run-body" data-if="command.output">
+      <pre class="activity-output" data-text="command.output"></pre>
+      <template data-part="command.more"></template>
+    </div>
+  </div>
+  <span data-if="mark" data-text="mark"></span>
+  <span data-if="note" data-text="note"></span>
+  <span data-if="fact" data-text="fact"></span>
+  <span data-if="now" role="status" data-text="now"></span>
+  <span class="activity-time" data-if="since" data-attr="data-since: since"></span>
+</div>

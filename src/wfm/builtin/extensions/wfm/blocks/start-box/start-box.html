@@ -1,10 +1,19 @@
-<form class="start-box" data-fields data-behavior>
-  <textarea class="start-box-input" rows="3" name="text" data-hook="input" data-attr="placeholder: placeholder; aria-label: label"></textarea>
-  <div class="start-box-bar">
-    <span class="start-box-choices">
-      <template data-part="choices"></template>
-      <span data-each="efforts" data-hook="effort" data-attr="data-ai: ai"><template data-part="part"></template></span>
-    </span>
-    <template data-part="start"></template>
+<div class="start-box-frame">
+  <form class="start-box" data-class="is-chat: chat" data-fields data-behavior>
+    <textarea class="start-box-input" name="text" data-hook="input" data-attr="rows: rows; placeholder: placeholder; aria-label: label"></textarea>
+    <div class="start-box-bar">
+      <span class="start-box-choices"><template data-part="choices"></template></span>
+      <span class="start-box-buttons">
+        <template data-part="start"></template>
+        <template data-if="chat">
+          <template data-part="chat.stop"></template>
+          <span class="start-box-send"><template data-part="chat.send"></template></span>
+        </template>
+      </span>
+    </div>
+  </form>
+  <div class="start-box-footer" data-if="chat">
+    <span data-text="chat.hint"></span>
+    <template data-part="chat.facts"></template>
   </div>
-</form>
+</div>

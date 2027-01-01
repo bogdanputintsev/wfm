@@ -7,6 +7,7 @@ import logging
 from wfm.core import logs
 from wfm.core.agents import AgentRunner
 from wfm.core.app import App
+from wfm.core.chat_log import ChatLogs
 from wfm.core.cli import EXIT_FAILED, EXIT_OK, EXIT_PORT_BUSY, find_running_app, port_busy_message
 from wfm.core.config import Config, SettingsError
 from wfm.core.server import PortBusyError
@@ -29,7 +30,8 @@ def main() -> int:
         return EXIT_FAILED
 
     try:
-        app = App(port, AgentRunner(Config()))
+        chats = ChatLogs()
+        app = App(port, AgentRunner(Config(), chats), chats)
     except PortBusyError:
         log.error("%s", port_busy_message(port))
         return EXIT_PORT_BUSY

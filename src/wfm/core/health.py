@@ -9,11 +9,12 @@ import threading
 import time
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+from typing import Callable
 
-from wfm.core import agents, git, processes, urls
-from wfm.core.ai import AiInfo
+from wfm.core import agents, git, paths, processes, storage, urls
+from wfm.core.ai import AiInfo, Model
 from wfm.core.config import Config
 from wfm.core.connectors import AI_NAMES, HOST_NAMES, HOST_PROGRAMS, NO_HOST
 from wfm.core.process_tree import ProgramMissing
@@ -26,6 +27,7 @@ CLI_TIMEOUT_SECONDS = 20
 ANSWER_MAX_AGE_SECONDS = 5 * 60
 INFO_SHOWN_WAIT_SECONDS = 5
 """How long a page waits for what an AI can do; without it the page offers only the AI's defaults."""
+AI_INFO_FILE_NAME = "ai-info.json"
 OK = "ok"
 ERROR = "error"
 INFO = "info"
@@ -102,6 +104,25 @@ def read_ai_info(ai: str) -> AiInfo | None:
         return None
 
 
+def _saved_ai_infos() -> dict[str, AiInfo]:
+    """What each AI said about itself last time, so a page doesn't have to wait for it."""
+    info_file = paths.data_folder() / AI_INFO_FILE_NAME
+    try:
+        saved = storage.read_json(info_file)
+        return {
+            ai: AiInfo(
+                tuple(Model(model["id"], model["name"], model["detail"], tuple(model["efforts"])) for model in info["models"]),
+                tuple(info["default_efforts"]), tuple((name, detail) for name, detail in info["commands"]),
+                info["needs_sandbox"] is True)
+            for ai, info in saved.items()
+        }
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        log.error("%s can't be used (%s); the AIs are asked again", info_file, error)
+        return {}
+
+
 def _no_answer(subject: str, result: processes.Result, command: list[str]) -> Check:
     if result.could_not_start:
         return Check(subject, ERROR, "health.couldNotStart", command=" ".join(command))
@@ -163,31 +184,58 @@ class KeptAnswer:
 
 class HealthCheck:
     """The health check. Each check's answer is kept for a while and shared by every page that needs it. An old
-    answer is shown while a new one runs, so only the very first page waits. Check again forgets the answers."""
+    answer is shown while a new one runs, so only the very first page waits. Check again forgets the answers.
+    on_change is called when a check has an answer."""
 
-    def __init__(self, config: Config, projects: ProjectList, tasks: Tasks):
+    def __init__(self, config: Config, projects: ProjectList, tasks: Tasks, on_change: Callable[[], None] = lambda: None):
+        self._on_change = on_change
         self._config = config
         self._projects = projects
         self._tasks = tasks
         self._lock = threading.Lock()
         self._answers: dict[tuple, KeptAnswer] = {}
+        self._infos_lock = threading.Lock()
+        self._infos = _saved_ai_infos()
 
     def report(self) -> list[Check]:
         """Every check of the whole app: git, each AI that is on, each project's host, and wfm's own files."""
-        projects = self._projects.all()
-        ais = self._config.ais_on()
-        hosts = {project.id: self._config.local_value(project.id, "host") for project in projects}
-        for ai in ais:
-            self._start_ai(ai)
-            self._start_info(ai)
-        for project in projects:
-            if hosts[project.id] in HOST_PROGRAMS and not project.is_missing:
-                self._start_host(project, hosts[project.id])
+        running = self._start_all()
+        for answer in running:
+            answer.result()
 
-        checks = [self.git()] + [self.ai(ai) for ai in ais] + [self._sandbox(ai) for ai in ais]
+        return self._checks()
+
+    def known(self) -> list[Check]:
+        """The checks that have their answer, without waiting for the others."""
+        self._start_all()
+
+        return self._checks()
+
+    def _hosts(self) -> dict[str, str | None]:
+        return {project.id: self._config.local_value(project.id, "host") for project in self._projects.all()}
+
+    def _start_all(self) -> list[Future]:
+        hosts = self._hosts()
+        answers = [self._start_git()]
+        for ai in self._config.ais_on():
+            answers += [self._start_ai(ai), self._start_info(ai)]
+        for project in self._projects.all():
+            if hosts[project.id] in HOST_PROGRAMS and not project.is_missing:
+                answers.append(self._start_host(project, hosts[project.id]))
+
+        return answers
+
+    def _checks(self) -> list[Check]:
+        """What is known now; a check that still runs is left out."""
+        projects, hosts, ais = self._projects.all(), self._hosts(), self._config.ais_on()
+        checks = [self.git()] if self._start_git().done() else []
+        checks += [self.ai(ai) for ai in ais if self._start_ai(ai).done()]
+        checks += [self._sandbox(ai) for ai in ais]
         for project in projects:
-            subject = f"{project.name} · {HOST_NAMES.get(hosts[project.id], '')}".rstrip(" ·")
-            checks.append(self.host(project, hosts[project.id], subject))
+            host = hosts[project.id]
+            is_running = host in HOST_PROGRAMS and not project.is_missing and not self._start_host(project, host).done()
+            if not is_running:
+                checks.append(self.host(project, host, f"{project.name} · {HOST_NAMES.get(host, '')}".rstrip(" ·")))
         checks += self._file_problems([project.id for project in projects])
 
         return [check for check in checks if check is not None]
@@ -199,21 +247,47 @@ class HealthCheck:
             self._start_host(project, host)
 
     def git(self) -> Check:
-        return self._answer(("git",), "git", check_git).result()
+        return self._start_git().result()
+
+    def _start_git(self) -> Future:
+        return self._answer(("git",), "git", check_git)
 
     def ai(self, ai: str) -> Check:
         return replace(self._start_ai(ai).result(), settings_url=urls.settings_group("ai"))
 
     def ai_info(self, ai: str) -> AiInfo:
-        """What the AI can do; empty while it doesn't say."""
+        """What the AI can do; while it doesn't say, what it said last time."""
         try:
-            return self._start_info(ai).result(INFO_SHOWN_WAIT_SECONDS) or AiInfo()
+            return self._start_info(ai).result(INFO_SHOWN_WAIT_SECONDS) or self._infos.get(ai, AiInfo())
         except FutureTimeout:
             log.warning("%s hasn't said yet what it can do", AI_NAMES[ai])
-            return AiInfo()
+            return self._infos.get(ai, AiInfo())
+
+    def known_ai_info(self, ai: str) -> AiInfo:
+        """The same without waiting."""
+        answer = self._start_info(ai)
+        info = answer.result() if answer.done() else None
+
+        return info or self._infos.get(ai, AiInfo())
+
+    def _read_and_keep_info(self, ai: str) -> AiInfo | None:
+        info = read_ai_info(ai)
+        if not info:
+            return None
+        with self._infos_lock:
+            if self._infos.get(ai) == info:
+                return info
+            self._infos[ai] = info
+            try:
+                storage.write_json_atomic(paths.data_folder() / AI_INFO_FILE_NAME,
+                                          {name: asdict(known) for name, known in self._infos.items()})
+            except OSError as error:
+                log.error("What the AIs can do couldn't be saved: %s", error)
+
+        return info
 
     def _sandbox(self, ai: str) -> Check | None:
-        if not self.ai_info(ai).needs_sandbox:
+        if not self.known_ai_info(ai).needs_sandbox:
             return None
 
         return Check(AI_NAMES[ai], INFO, "health.ai.noSandbox", {"guide": CODEX_SANDBOX_GUIDE})
@@ -246,7 +320,7 @@ class HealthCheck:
         return self._answer(("ai", ai), AI_NAMES[ai], lambda: check_ai(ai))
 
     def _start_info(self, ai: str) -> Future:
-        return self._answer(("info", ai), AI_NAMES[ai], lambda: read_ai_info(ai), on_crash=None)
+        return self._answer(("info", ai), AI_NAMES[ai], lambda: self._read_and_keep_info(ai), on_crash=None)
 
     def _start_host(self, project: Project, host: str) -> Future:
         key = ("host", host, str(project.folder))
@@ -277,6 +351,7 @@ class HealthCheck:
         if isinstance(result, Check):
             log.info("Health check %s: %s", " ".join(key), result.state)
         answer.set_result(result)
+        self._on_change()
 
     def _file_problems(self, project_ids: list[str]) -> list[Check]:
         checks = []

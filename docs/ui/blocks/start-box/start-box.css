@@ -44,3 +44,57 @@
   gap: var(--space-1);
   margin-left: calc(var(--space-2) * -1);
 }
+
+.start-box-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* In a chat the box is lower, and the text is as large as the conversation's. */
+.start-box.is-chat {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.start-box.is-chat .start-box-input {
+  min-height: 0;
+  max-height: 40vh;
+  padding: 0 var(--space-1) var(--space-2);
+  font-size: 15px;
+  field-sizing: content;
+}
+
+.start-box.is-chat .start-box-choices {
+  margin-left: calc(var(--space-1) * -1);
+}
+
+/* Send is the page's main button, so it has the main button's color. */
+.start-box-send .button.is-icon-only {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.start-box-send .button.is-icon-only:hover {
+  background: color-mix(in srgb, var(--primary-bg) 88%, var(--text));
+}
+
+.start-box-frame {
+  position: relative;
+}
+
+.start-box-suggestions {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 50;
+}
+
+.start-box-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}

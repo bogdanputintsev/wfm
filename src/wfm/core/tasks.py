@@ -41,7 +41,7 @@ PAUSED = "paused"
 STATES = (RUNNING, ASKS, ANSWERED, FAILED, STOPPED, INTERRUPTED, PAUSED)
 """STOPPED: by the user. INTERRUPTED: because wfm stopped or crashed. PAUSED: the plan's limit or a login."""
 ACTIVE_STATES = (RUNNING, ASKS)
-"""The AI's process is alive: it works, or it waits for an answer."""
+"""The AI works, or it waits for an answer. Its program may stay open in every other state too."""
 RESUMABLE_STATES = (FAILED, STOPPED, INTERRUPTED, PAUSED)
 
 NEEDS_YOU_GROUP = "needsYou"
@@ -120,32 +120,43 @@ class Task:
             return CLOSED_GROUP
         if self.state == RUNNING:
             return RUNNING_GROUP
-        if self.state == ANSWERED and self.is_seen:
+        if self.state == STOPPED or self.state == ANSWERED and self.is_seen:
             return OPEN_GROUP
 
         return NEEDS_YOU_GROUP
 
 
 class Runner(Protocol):
-    """Does a task's work in the background, and tells through the Run how it goes. For one task the calls come one
-    after another: a run begins only after the one before was stopped. stop ends exactly the given run, which start or
-    resume was called with; it may have ended by itself already."""
+    """Does a task's work in the background, and tells through the Run how it goes. For one task start, resume and stop
+    come one after another: a run begins only after the one before was stopped. stop ends exactly the given run, which
+    start or resume was called with; it may have ended by itself already."""
 
     def start(self, task: Task, run: Run) -> None: ...
 
-    def resume(self, task: Task, run: Run) -> None: ...
+    def resume(self, task: Task, run: Run, text: str | None) -> None:
+        """Goes on with a chat whose program has ended. text: the user's message; None continues where it stopped."""
+
+    def say(self, task: Task, run: Run, text: str | None) -> bool:
+        """The same while the run is still open, also while the AI works. False when its program is gone."""
+
+    def interrupt(self, task: Task, run: Run) -> bool:
+        """Ends the answer but not the run, and says so through the run. False when its program is gone."""
+
+    def stop_background(self, task: Task, run: Run, item_id: str) -> bool:
+        """Ends one command the AI left running. False when its program is gone."""
 
     def stop(self, task: Task, run: Run) -> None: ...
 
     def stop_all(self) -> None:
-        """Ends everything, also what is only finishing after its task was answered: wfm stops."""
+        """Ends everything, also what stays open after an answer: wfm stops."""
 
     def answer(self, task: Task, run: Run, question_id: str, answer: Answer) -> bool:
         """Gives the user's answer to the AI; False when the AI doesn't wait for it any more."""
 
 
 class Run:
-    """One run of a task, for its runner to say how it goes. Once it ended or was stopped, what it says is ignored."""
+    """One run of a task, for its runner to say how it goes: from the start of the AI's program to its end, over as many
+    messages as the user sends. Once it ended, failed or was closed, what it says is ignored."""
 
     def __init__(self, tasks: Tasks, task_id: str):
         self._tasks = tasks
@@ -153,7 +164,7 @@ class Run:
         self.has_begun = False
 
     def works(self) -> None:
-        """Goes on after a question."""
+        """Goes on after a question or an answer."""
         self._tasks.report(self, self._task_id, RUNNING)
 
     def asks(self, question: Question) -> None:
@@ -168,6 +179,14 @@ class Run:
     def paused(self, reason: str, details: str | None, resumes_at: float | None) -> None:
         """Can't go on for a reason outside the work. With resumes_at it goes on by itself then."""
         self._tasks.report(self, self._task_id, PAUSED, None, details, reason, resumes_at)
+
+    def stopped(self) -> None:
+        """The user stopped the answer; the AI listens."""
+        self._tasks.report(self, self._task_id, STOPPED)
+
+    def ended(self) -> None:
+        """The program is gone. The next message starts a new run."""
+        self._tasks.end_of_run(self, self._task_id)
 
     def has_conversation(self, conversation: str | None) -> None:
         """The AI's own id of the chat, saved at once so a crash doesn't lose it."""
@@ -308,10 +327,6 @@ class Tasks:
         with self._lock:
             return self._tasks.get(task_id)
 
-    def active_count(self) -> int:
-        with self._lock:
-            return sum(1 for task in self._tasks.values() if task.is_active)
-
     def question(self, task_id: str) -> Question | None:
         """What the task's AI waits for now."""
         with self._lock:
@@ -338,17 +353,47 @@ class Tasks:
 
     def resume(self, task_id: str) -> bool:
         """Continue after a stop, or Try again after an error."""
+        task = self.find(task_id)
+
+        return task is not None and not task.is_closed and task.state in RESUMABLE_STATES and self._talk(task_id, None)
+
+    def say(self, task_id: str, text: str) -> bool:
+        """The user's next message, at any time, also while the AI works. A closed chat is open again with it."""
+        return self._talk(task_id, _writable(text))
+
+    def _talk(self, task_id: str, text: str | None) -> bool:
+        """Talks to the open run, or starts a new one when there is none any more."""
         with self._lock:
-            task = self._tasks.get(task_id)
-            if not self._runner or self._is_stopping or not task or task.is_closed or task.state not in RESUMABLE_STATES:
+            task, run = self._tasks.get(task_id), self._runs.get(task_id)
+            if not self._runner or self._is_stopping or not task:
                 return False
-            task = _with_state(task, RUNNING)
-            self._save(task)
-            run = self._runs[task_id] = Run(self, task_id)
+        if run and self._say_to_run(task, run, text):
+            return True
+
+        with self._lock:
+            task, current_run = self._tasks.get(task_id), self._runs.get(task_id)
+            if self._is_stopping or not task:
+                return False
+            is_ours = current_run is None or current_run is run
+            if is_ours:
+                task = replace(_with_state(task, RUNNING), is_closed=False)
+                self._save(task)
+                if current_run:
+                    self._runs_to_stop.setdefault(task_id, []).append(current_run)
+                new_run = self._runs[task_id] = Run(self, task_id)
+        if not is_ours:
+            return self._talk(task_id, text)
         log.info("Continued the task %s", task_id)
-        self._hand_over(self._runner.resume, task, run)
+        self._hand_over(lambda begun_task, begun_run: self._runner.resume(begun_task, begun_run, text), task, new_run)
 
         return True
+
+    def _say_to_run(self, task: Task, run: Run, text: str | None) -> bool:
+        """A run that is just beginning is asked again once it has begun."""
+        if run.has_begun and self._runner.say(task, run, text):
+            return True
+        with self._runner_lock(task.id):
+            return run.has_begun and self._is_current(task.id, run) and self._runner.say(task, run, text)
 
     def _runner_lock(self, task_id: str) -> threading.Lock:
         with self._lock:
@@ -391,13 +436,18 @@ class Tasks:
             if not task or self._runs.get(task_id) is not run:
                 log.info("A run of the task %s that ended before said %r", task_id, state)
                 return
-            if state not in ACTIVE_STATES:
+            if state == FAILED:
                 del self._runs[task_id]
             if question:
                 self._questions[task_id] = question
             notice = Notice(task_id, NOTICE_OF_STATE[state]) if state in NOTICE_OF_STATE else None
             self._save_or_log(_with_state(task, state, text, details, reason, resumes_at), notice)
         log.info("The task %s: %s", task_id, state)
+
+    def end_of_run(self, run: Run, task_id: str) -> None:
+        with self._lock:
+            if self._runs.get(task_id) is run:
+                del self._runs[task_id]
 
     def keep_conversation(self, run: Run, task_id: str, conversation: str | None) -> None:
         with self._lock:
@@ -429,7 +479,22 @@ class Tasks:
                 log.error("The paused task %s couldn't continue: %s", task.id, error)
 
     def stop(self, task_id: str) -> bool:
+        """Like Esc: ends the answer, and the chat stays open."""
+        with self._lock:
+            task, run = self._tasks.get(task_id), self._runs.get(task_id)
+            if not task or not run or not task.is_active:
+                return False
+        if run.has_begun and self._runner.interrupt(task, run):
+            return True
+
         return self._end_run(task_id, STOPPED)
+
+    def stop_background(self, task_id: str, item_id: str) -> bool:
+        """Ends one command the AI left running."""
+        with self._lock:
+            task, run = self._tasks.get(task_id), self._runs.get(task_id)
+
+        return bool(task and run) and self._runner.stop_background(task, run, item_id)
 
     def interrupt_all(self) -> None:
         """Stops everything that runs, because wfm stops. Nothing starts after this."""
@@ -442,18 +507,21 @@ class Tasks:
             self._runner.stop_all()
 
     def _end_run(self, task_id: str, state: str) -> bool:
-        """The runner is told outside the lock: it may wait for its threads, and they may be reporting."""
+        """Ends the AI's program and everything it started. The state is for a task that works; False for any other.
+        The runner is told outside the lock: it may wait for its threads, and they may be reporting."""
         with self._lock:
-            task = self._tasks.get(task_id)
-            if not task or not task.is_active:
+            task, run = self._tasks.get(task_id), self._runs.pop(task_id, None)
+            if not task or not run:
                 return False
-            self._runs_to_stop.setdefault(task_id, []).append(self._runs.pop(task_id))
-            self._save_or_log(_with_state(task, state))
-        log.info("The task %s: %s", task_id, state)
+            self._runs_to_stop.setdefault(task_id, []).append(run)
+            was_active = task.is_active
+            if was_active:
+                self._save_or_log(_with_state(task, state))
+        log.info("The task %s has ended its AI", task_id)
         with self._runner_lock(task_id):
             self._stop_ended_runs(task)
 
-        return True
+        return was_active
 
     def close(self, task_id: str) -> bool:
         with self._lock:
@@ -461,6 +529,7 @@ class Tasks:
             if not task or task.is_closed or task.is_active:
                 return False
             self._save(replace(task, is_closed=True, changed_at=_now()))
+        self._end_run(task_id, STOPPED)
         log.info("Closed the task %s", task_id)
 
         return True
@@ -473,8 +542,8 @@ class Tasks:
                 self._save_or_log(replace(task, is_seen=True))
 
     def delete(self, task_id: str) -> bool:
-        """Stops the task if it runs, then deletes its files."""
-        self.stop(task_id)
+        """Ends the task's AI, then deletes its files."""
+        self._end_run(task_id, STOPPED)
         with self._lock:
             task = self._tasks.get(task_id)
             if not task or task.is_active:

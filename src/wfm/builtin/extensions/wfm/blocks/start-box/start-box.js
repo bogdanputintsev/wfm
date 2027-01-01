@@ -1,56 +1,65 @@
-/* The start box's behavior: Ctrl+Enter in the box presses Start, the efforts are those of the picked model, and a
- * project brings its own AI until the user picks one. The form never submits by itself. */
+/* The start box's behavior: Enter starts or sends, Shift+Enter starts a new line. In a chat a sent message leaves the box
+ * at once, and comes back when it couldn't be sent. The form never submits by itself. */
 (function () {
   "use strict";
 
-  const AI_FIELD = "input[name='ai']";
-  const ITEM_SELECTOR = "[data-hook='menu-item']";
+  const HAS_TEXT_CLASS = "has-text";
 
-  function showEfforts(form) {
-    const picked = form.querySelector(AI_FIELD).value;
-    form.querySelectorAll("[data-hook='effort']").forEach(function (effort) {
-      const isPicked = effort.dataset.ai === picked;
-      effort.hidden = !isPicked;
-      effort.querySelector("input").disabled = !isPicked;
-    });
+  function showSendOrStop(form, input) {
+    form.classList.toggle(HAS_TEXT_CLASS, input.value.trim() !== "");
   }
 
-  function pickAi(form, ai) {
-    const items = form.querySelector(AI_FIELD).parentElement.querySelectorAll(ITEM_SELECTOR);
-    const item = Array.from(items).find(function (candidate) {
-      return candidate.dataset.pick === ai;
-    });
-    if (item) {
-      item.click();
+  async function send(form, input, data) {
+    const message = input.value;
+    if (!message.trim()) {
+      return;
+    }
+    input.value = "";
+    showSendOrStop(form, input);
+    try {
+      await wfm.sendAction(data.sendAction, Object.assign({ text: message }, data.sendData));
+    } catch (error) {
+      input.value = input.value ? message + "\n" + input.value : message;
+      showSendOrStop(form, input);
+      wfm.showError(error);
     }
   }
 
   wfm.behavior(document.currentScript, {
     mounted: function (form, data) {
-      let hasUserPickedAi = false;
-      let isPickingForProject = false;
-      showEfforts(form);
-      form.addEventListener("wfm-picked", function (event) {
-        if (event.target.name === "ai") {
-          hasUserPickedAi = hasUserPickedAi || !isPickingForProject;
-          showEfforts(form);
-        } else if (event.target.name === "project" && !hasUserPickedAi) {
-          isPickingForProject = true;
-          pickAi(form, data.projectAis[event.target.value]);
-          isPickingForProject = false;
+      const input = form.querySelector("[data-hook='input']");
+
+      function submit() {
+        if (data.chat) {
+          send(form, input, data);
+
+          return;
         }
-      });
+        const start = form.querySelector(".start-box-buttons [data-action]");
+        if (input.value.trim() && start && !start.disabled) {
+          start.click();
+        }
+      }
+
       form.addEventListener("submit", function (event) {
         event.preventDefault();
       });
-      form.addEventListener("keydown", function (event) {
-        if (event.ctrlKey && event.key === "Enter" && event.target.dataset.hook === "input") {
-          const start = form.querySelector("[data-action]");
-          if (start && !start.disabled) {
-            start.click();
-          }
+      form.addEventListener("input", function () {
+        showSendOrStop(form, input);
+      });
+      form.addEventListener("click", function (event) {
+        if (event.target.closest("[data-hook='send']")) {
+          send(form, input, data);
+          input.focus();
         }
       });
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          submit();
+        }
+      });
+      input.focus({ preventScroll: true });
     }
   });
 }());
